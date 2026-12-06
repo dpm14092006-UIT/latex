@@ -1,6 +1,6 @@
 # Kế hoạch triển khai kiểm tra chính tả tiếng Anh
 
-Ngày lập: 10/10/2026. Trạng thái: đã triển khai hai mốc bản thảo và source LaTeX trong workspace. Core, UI và Electron production Windows đã được kiểm tra. Đóng gói Windows thành công nhưng executable cuối bị Windows Application Control chặn; macOS chưa có kết quả chạy tại nền tảng đó. Phần dưới giữ thiết kế và tiêu chí ban đầu; hướng dẫn hiện hành và cách chạy qua runtime phát triển ở [ENGLISH-SPELLCHECK.md](ENGLISH-SPELLCHECK.md).
+Ngày lập: 10/10/2026. Trạng thái: đã triển khai hai mốc bản thảo và source LaTeX trong workspace. Core, UI và Electron production Windows đã được kiểm tra. Đóng gói Windows thành công nhưng executable cuối bị Windows Application Control chặn; macOS chưa có kết quả chạy tại nền tảng đó. Phần dưới giữ thiết kế và tiêu chí ban đầu; hướng dẫn hiện hành và cách chạy qua runtime phát triển ở [ENGLISH-SPELLCHECK.md](../ENGLISH-SPELLCHECK.md).
 
 ## Nhật ký triển khai
 

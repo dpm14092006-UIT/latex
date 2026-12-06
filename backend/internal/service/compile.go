@@ -25,9 +25,9 @@ import (
 
 const (
 	maxLatexBytes       = 800 << 10
-	maxDocumentImages   = 8
+	maxDocumentImages   = 30
 	maxDocumentImage    = 450 << 10
-	maxAllImageBytes    = 3500 << 10
+	maxAllImageBytes    = 12 << 20
 	maxOneAssetBytes    = 10 << 20
 	maxAllAssetBytes    = 24 << 20
 	maxAssets           = 100
@@ -169,6 +169,8 @@ type latexService struct {
 }
 
 func newLatexService() *latexService {
+	restrictTexFileAccess()
+	preferTexOnPath()
 	workers := newWorkerController()
 	s := &latexService{queue: newCompileQueue(workers.initial, 8), cache: newPDFCache(), controllers: make(map[uint64]context.CancelFunc), flights: make(map[string]*compileFlight), workers: workers, compileTimes: newDurationStats(), stopMaintain: make(chan struct{})}
 	s.warm = newWarmPool(currentWarmConfig())
@@ -487,7 +489,7 @@ func validateImages(images []encodedAsset) ([]fileAsset, error) {
 		}
 		seen[name] = struct{}{}
 		if len(image.Data) > base64.StdEncoding.EncodedLen(min(maxDocumentImage, maxAllImageBytes-total)) {
-			return nil, appError(http.StatusRequestEntityTooLarge, "Ảnh vượt giới hạn 450 KB/tệp hoặc 3,5 MB/tài liệu.")
+			return nil, appError(http.StatusRequestEntityTooLarge, imageLimitMessage("Ảnh"))
 		}
 		data, err := decodeBase64(image.Data)
 		if err != nil || len(data) == 0 || len(data) > maxDocumentImage {
@@ -495,7 +497,7 @@ func validateImages(images []encodedAsset) ([]fileAsset, error) {
 		}
 		total += len(data)
 		if total > maxAllImageBytes {
-			return nil, appError(http.StatusRequestEntityTooLarge, "Tổng dung lượng hình ảnh vượt quá 3,5 MB.")
+			return nil, appError(http.StatusRequestEntityTooLarge, fmt.Sprintf("Tổng dung lượng hình ảnh vượt quá %d MB.", maxAllImageBytes>>20))
 		}
 		if strings.HasSuffix(image.Filename, ".png") {
 			if len(data) < 8 || string(data[:8]) != "\x89PNG\r\n\x1a\n" {
@@ -507,6 +509,11 @@ func validateImages(images []encodedAsset) ([]fileAsset, error) {
 		result = append(result, fileAsset{filename: image.Filename, data: data})
 	}
 	return result, nil
+}
+
+// imageLimitMessage names the shared image limits for compile and Word import.
+func imageLimitMessage(subject string) string {
+	return fmt.Sprintf("%s vượt giới hạn %d ảnh, %d KB/tệp hoặc %d MB/tài liệu.", subject, maxDocumentImages, maxDocumentImage>>10, maxAllImageBytes>>20)
 }
 
 func validateAssets(assets []encodedAsset) ([]fileAsset, error) {
@@ -555,6 +562,8 @@ func decodeBase64(value string) ([]byte, error) {
 	return data, nil
 }
 
+var shortNamePattern = regexp.MustCompile(`~[0-9]`)
+
 func safeAssetPath(value string) bool {
 	if value == "" || len(value) > 200 || strings.ContainsAny(value, `\:<>"|?*`) || strings.IndexFunc(value, func(r rune) bool { return r < 0x20 }) >= 0 {
 		return false
@@ -564,7 +573,9 @@ func safeAssetPath(value string) bool {
 	}
 	parts := strings.Split(value, "/")
 	for _, part := range parts {
-		if part == "" || part == "." || part == ".." || strings.HasSuffix(part, ".") || strings.HasSuffix(part, " ") || windowsReservedName(part) {
+		// "DOCUME~1.TEX" is an 8.3 short name on Windows and can alias another
+		// file of the compile directory, such as document.tex.
+		if part == "" || part == "." || part == ".." || strings.HasSuffix(part, ".") || strings.HasSuffix(part, " ") || windowsReservedName(part) || shortNamePattern.MatchString(part) {
 			return false
 		}
 	}
@@ -812,7 +823,18 @@ func runBibtex(ctx context.Context, directory string) error {
 	if err != nil {
 		return err
 	}
-	_, err = runCommand(ctx, bibtex, []string{"document"}, directory, maxTexCommandTime)
+	args := []string{"document"}
+	if program == "biber" {
+		if err := rejectRemoteBibliography(directory); err != nil {
+			return err
+		}
+		config, err := biberConfigPath()
+		if err != nil {
+			return appError(http.StatusInternalServerError, "Không tạo được cấu hình Biber an toàn.")
+		}
+		args = []string{"--configfile=" + config, "document"}
+	}
+	_, err = runCommand(ctx, bibtex, args, directory, maxTexCommandTime)
 	var command *commandError
 	if errors.As(err, &command) && command.missing {
 		return appError(http.StatusServiceUnavailable, fmt.Sprintf("Không tìm thấy %s để xử lý tài liệu tham khảo. APA 7th cần Biber, biblatex-apa và csquotes trong %s.", program, texDistribution))
@@ -979,7 +1001,35 @@ func logTail(log string) string {
 	return log[start:]
 }
 
+// xelatexLookup remembers the last resolved XeLaTeX path. One compile asks
+// for it on every pass and for each companion program; without the cache each
+// call stats every candidate and may scan the whole PATH. The cache is keyed
+// by the environment that drives the search and revalidated with one stat.
+var xelatexLookup struct {
+	sync.Mutex
+	key  string
+	path string
+}
+
 func findXeLatex() (string, error) {
+	key := strings.Join([]string{os.Getenv("XELATEX_PATH"), os.Getenv("VIETLATEX_RESOURCES_PATH"), os.Getenv("VIETLATEX_APP_PATH"), os.Getenv("PATH"), os.Getenv("LOCALAPPDATA"), os.Getenv("ProgramFiles"), os.Getenv("APPDATA"), os.Getenv("SystemDrive"), os.Getenv("HOME")}, "\x00")
+	xelatexLookup.Lock()
+	defer xelatexLookup.Unlock()
+	if xelatexLookup.path != "" && xelatexLookup.key == key {
+		if info, err := os.Stat(xelatexLookup.path); err == nil && isExecutableFile(info) {
+			return xelatexLookup.path, nil
+		}
+	}
+	path, err := searchXeLatex()
+	if err != nil {
+		xelatexLookup.path = ""
+		return "", err
+	}
+	xelatexLookup.key, xelatexLookup.path = key, path
+	return path, nil
+}
+
+func searchXeLatex() (string, error) {
 	candidates := []string{os.Getenv("XELATEX_PATH")}
 	for _, root := range []string{os.Getenv("VIETLATEX_RESOURCES_PATH"), filepath.Join(os.Getenv("VIETLATEX_APP_PATH"), "tools")} {
 		if root != "" && filepath.IsAbs(root) {

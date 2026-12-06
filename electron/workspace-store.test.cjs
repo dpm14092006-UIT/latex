@@ -99,3 +99,38 @@ test('workspace and recovery snapshots are private and incomplete backups are ne
   assert.deepEqual(recovered.projects, workspace.projects)
   assert.match(recovered.recoveryMessage, /khôi phục/)
 })
+
+test('a failing periodic backup never blocks saving', async t => {
+  const userData = await mkdtemp(join(tmpdir(), 'vietlatex-workspace-backupfail-'))
+  t.after(() => rm(userData, { recursive: true, force: true }))
+  const store = createWorkspaceStore({ getPath: () => userData })
+  await store.save({ version: 1, projects: [{ id: 'first' }] })
+  // A plain file where the backups folder belongs makes every backup fail.
+  await rm(join(userData, 'backups'), { recursive: true, force: true })
+  await writeFile(join(userData, 'backups'), 'not a folder')
+  const originalError = console.error
+  console.error = () => {}
+  t.after(() => { console.error = originalError })
+  for (const id of ['second', 'third']) {
+    await store.save({ version: 1, projects: [{ id }] })
+    assert.deepEqual(JSON.parse(await readFile(join(userData, 'workspace-v1.json'), 'utf8')).projects, [{ id }])
+  }
+})
+
+test('workspace startup removes old interrupted backup copies', async t => {
+  const userData = await mkdtemp(join(tmpdir(), 'vietlatex-workspace-backuptemp-'))
+  t.after(() => rm(userData, { recursive: true, force: true }))
+  const store = createWorkspaceStore({ getPath: () => userData })
+  await store.save({ version: 1, projects: [{ id: 'kept' }] })
+  const { mkdir } = require('node:fs/promises')
+  await mkdir(join(userData, 'backups'), { recursive: true })
+  const old = join(userData, 'backups', `snapshot-1-${randomUUID()}.json.tmp`)
+  const fresh = join(userData, 'backups', `snapshot-2-${randomUUID()}.json.tmp`)
+  await writeFile(old, '{}')
+  await writeFile(fresh, '{}')
+  const dayAgo = new Date(Date.now() - 25 * 60 * 60 * 1000)
+  await utimes(old, dayAgo, dayAgo)
+  assert.deepEqual((await createWorkspaceStore({ getPath: () => userData }).load()).projects, [{ id: 'kept' }])
+  await assert.rejects(access(old), { code: 'ENOENT' })
+  await access(fresh)
+})

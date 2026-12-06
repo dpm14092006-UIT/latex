@@ -15,8 +15,13 @@ import (
 	"time"
 )
 
-const maxJSONRequestBytes = 40 << 20
-const maxInFlightRequestBodyBytes = 40 << 20
+// A compile body carries up to 12 MiB of images and 24 MiB of assets, both
+// base64-encoded (x4/3), plus the LaTeX source and JSON framing.
+const maxJSONRequestBytes = 56 << 20
+
+// Room for one maximum compile body plus a concurrent smaller request (DOI,
+// Word, parseLatex) instead of answering those 503 while a compile is read.
+const maxInFlightRequestBodyBytes = 2 * maxJSONRequestBytes
 
 type Service struct {
 	token            string

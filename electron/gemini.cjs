@@ -45,9 +45,15 @@ function createGemini({ directory, safeStorage, fetch, now = Date.now, api = API
   async function write(data) {
     await mkdir(directory, { recursive: true })
     const temporary = `${file}.${randomUUID()}.tmp`
-    const handle = await open(temporary, 'wx', 0o600)
-    try { await handle.writeFile(JSON.stringify({ version: 1, ...data }) + '\n', 'utf8'); await handle.sync() } finally { await handle.close() }
-    try { await renameWithRetry(temporary, file) } catch (error) { await rm(temporary, { force: true }); throw error }
+    try {
+      const handle = await open(temporary, 'wx', 0o600)
+      try { await handle.writeFile(JSON.stringify({ version: 1, ...data }) + '\n', 'utf8'); await handle.sync() } finally { await handle.close() }
+      await renameWithRetry(temporary, file)
+    } catch (error) {
+      // The temp holds the encrypted key; never leave it behind.
+      await rm(temporary, { force: true }).catch(() => {})
+      throw error
+    }
     await syncDirectory(directory)
   }
   async function secret() {

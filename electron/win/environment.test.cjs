@@ -17,3 +17,10 @@ test('Windows PATH deduplication respects case and slash variants', () => {
   const value = backendEnvironment({ env: { PATH: 'C:/Windows;C:/Users/u/AppData/Local/Programs/MiKTeX/miktex/bin/x64/', LOCALAPPDATA: 'c:\\users\\u\\appdata\\local' } })
   assert.deepEqual(value.PATH.split(';'), ['C:/Windows', 'C:/Users/u/AppData/Local/Programs/MiKTeX/miktex/bin/x64/'])
 })
+
+test('Windows environment puts XELATEX_PATH first and appends TinyTeX', () => {
+  const xelatex = join('D:', 'tex', 'bin', 'xelatex.exe')
+  const appData = join('C:', 'Users', 'u', 'AppData', 'Roaming')
+  const env = backendEnvironment({ env: { Path: join('C:', 'Windows'), XELATEX_PATH: xelatex, APPDATA: appData } })
+  assert.deepEqual(env.Path.split(delimiter), [join('D:', 'tex', 'bin'), join('C:', 'Windows'), join(appData, 'TinyTeX', 'bin', 'windows')])
+})

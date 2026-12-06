@@ -4,30 +4,46 @@ Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua m
 
 ## Chưa phát hành
 
+## 0.6.14 — rà soát toàn hệ thống
+
+- Soạn thảo: lịch sử hoàn tác riêng cho từng tài liệu; tìm kiếm giữ tiêu điểm, khớp qua định dạng và chữ NFD; dán văn bản thường không thành công thức; con trỏ không nhảy khi gõ `$…$`; chặn chèn công thức sai cú pháp; không tự nâng mức tin cậy mã nguồn.
+- Giao diện: hiện lại khung Abstract, bỏ viền xám quanh vùng soạn thảo, trả tiêu điểm sau khi đóng hộp thoại, tab chưa đặt tên, tên tệp sao lưu theo ngày địa phương.
+- PDF: danh sách lồng, chú thích trong tiêu đề, ô bảng có nội dung khối, liên kết có `$`, ghi chú bảng chứa giờ.
+- Backend: nhớ đường dẫn XeLaTeX, dọn tiến trình XeLaTeX ấm an toàn, giới hạn ảnh 30 ảnh/12 MiB, `openout_any=p`, cấu hình Biber riêng và chặn nguồn từ xa; tìm TeX Live/TinyTeX trên Windows.
+- Electron: lưu khi Windows đăng xuất/tắt máy, workspace chịu được tệp bị khóa tạm thời, ghi thiết lập cập nhật nguyên tử, sửa nhận diện bản cài NSIS.
+- Tài liệu cũ chuyển vào [docs/archive](archive/README.md).
+- Chi tiết: [UPGRADE-0.6.14](UPGRADE-0.6.14.md).
+
+## 0.6.6–0.6.13 — bảng Word, Abstract và đóng gói macOS
+
+- Sửa hàng tiêu đề bảng bị lặp khi nhập Word; căn giữa tiêu đề Abstract trong PDF.
+- 0.6.7–0.6.13 chỉ sửa quy trình chuẩn bị TeX Live và chữ ký khi tạo bộ cài macOS.
+- Chi tiết: [UPGRADE-0.6.6](archive/UPGRADE-0.6.6.md), [UPGRADE-0.6.13](UPGRADE-0.6.13.md).
+
 ## 0.6.5 — công thức trong ghi chú bảng
 
 - Soạn công thức ngay trong ghi chú bằng cùng hộp thoại công thức của bản thảo; chèn đúng vị trí, bấm sửa và hoàn tác/làm lại.
 - Giữ công thức trong PDF và công thức Office chỉnh sửa được khi xuất Word.
-- Chi tiết: [UPGRADE-0.6.5](UPGRADE-0.6.5.md).
+- Chi tiết: [UPGRADE-0.6.5](archive/UPGRADE-0.6.5.md).
 
 ## 0.6.4 — khôi phục form bảng học thuật
 
 - Trả mặc định về booktabs ba đường kẻ như trước lần đổi lưới; giữ đường kẻ PDF đủ rộng.
 - Nhận diện hàng đầu in đậm từ Word để bản thảo/PDF/Word có đúng hàng tiêu đề.
-- Chi tiết: [UPGRADE-0.6.4](UPGRADE-0.6.4.md).
+- Chi tiết: [UPGRADE-0.6.4](archive/UPGRADE-0.6.4.md).
 
 ## 0.6.3 — sửa đường kẻ bảng và công thức có số
 
 - Biên dịch lại longtable để đường kẻ đủ độ rộng; bảng chưa chọn kiểu mặc định kẻ lưới.
 - Render riêng công thức display/inline, giữ `\tag{1}` ở bản thảo thay vì hiện mã nguồn.
-- Chi tiết: [UPGRADE-0.6.3](UPGRADE-0.6.3.md).
+- Chi tiết: [UPGRADE-0.6.3](archive/UPGRADE-0.6.3.md).
 
 ## 0.6.2 — tối ưu backend và sửa lỗi vòng tiếp theo
 
 - Tra PDF cache trước giải mã tệp đính kèm; không lưu kết quả của tác vụ đã hủy. Đưa xử lý AST xuất Word vào worker và bỏ bản sao thừa đầu ra Pandoc.
 - Giữ văn bản khi phục hồi định dạng lỗi; sửa text rỗng, danh sách Word và mark code lồng liên kết/in đậm.
 - Chặn AI áp kết quả source cũ; tháo DMG khi mount thất bại hoặc bị hủy.
-- Chi tiết và phạm vi đo hiệu năng: [UPGRADE-0.6.2](UPGRADE-0.6.2.md).
+- Chi tiết và phạm vi đo hiệu năng: [UPGRADE-0.6.2](archive/UPGRADE-0.6.2.md).
 
 ## 0.6.1 — rà soát hệ thống và bảo toàn dữ liệu
 
@@ -35,7 +51,7 @@ Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua m
 - Chặn nhập sao lưu bị mất dữ liệu do chuẩn hóa; giữ nội dung Word trong chú thích, ảnh trùng tên khác thư mục và các ô gộp bảng lớn.
 - Sửa trạng thái cập nhật khi kiểm tra lại/tải/cài đồng thời; sao lưu nguyên tử và khôi phục app cũ khi xác minh bản thay thế thất bại.
 - Đưa kiểm tra DOCX vào worker có hỗ trợ hủy; tăng kiểm tra dữ liệu gốc trước nâng cấp.
-- Chi tiết: [UPGRADE-0.6.1](UPGRADE-0.6.1.md).
+- Chi tiết: [UPGRADE-0.6.1](archive/UPGRADE-0.6.1.md).
 
 - **Khung tài liệu trực quan**: mở từ biểu tượng cấu trúc trên thanh trên hoặc bảng lệnh; sơ đồ các tiêu đề, đoạn văn, bảng, ảnh và công thức cập nhật theo bản thảo, đánh dấu khối đang chọn và cho phép bấm để đến đúng vị trí. Màn hình rộng dùng khung bên cạnh, màn hình nhỏ dùng ngăn có hỗ trợ bàn phím.
 - **Trang & lề**: sơ đồ khổ giấy và vùng in với tiêu đề, tác giả, Abstract, mục lục; chỉnh A4/A5/Letter, lề, cỡ chữ, giãn dòng ngay trong khung. Lưu cùng thiết lập tài liệu; khóa chỉnh khi xem Tổng hợp hoặc PDF đang lấy source LaTeX riêng. Sơ đồ chỉ minh họa bố cục, phân trang thật vẫn xem ở Bản in.
@@ -47,7 +63,7 @@ Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua m
 - Nút **Đồng bộ** trên thanh công cụ và trong bảng lệnh. Bỏ khối thống kê/thời gian đọc lặp ở thanh bên.
 - Sửa PATH Windows khi kiểm tra/chạy khác nền tảng; chống đường dẫn MiKTeX trùng do khác cách viết.
 - Kiểm tra gói ứng dụng có đầy đủ dịch vụ mới và chạy ghép hai app đóng gói, tránh trường hợp mã nguồn đã cập nhật nhưng ứng dụng đã cài vẫn thiếu tính năng.
-- Chi tiết: [UPGRADE-0.6.0](UPGRADE-0.6.0.md).
+- Chi tiết: [UPGRADE-0.6.0](archive/UPGRADE-0.6.0.md).
 
 ### Các cải tiến đã tích lũy trước 0.6.0
 

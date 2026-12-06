@@ -1,10 +1,10 @@
 # Viet LaTeX Studio 0.6.0
 
 - Tích hợp bản 0.5.12 mới nhất: thanh công cụ gọn, hướng dẫn phím tắt F1 và kiểm tra tham chiếu tài liệu.
-- Thêm **Khung tài liệu** với sơ đồ bản thảo cập nhật trực tiếp và liên kết đến từng khối. **Trang & lề** minh họa trang, chỉnh thiết lập và giữ dữ liệu khi mở lại. Tổng hợp/source riêng khóa các thay đổi không áp dụng được. Xem [giao diện](UI-MONOCHROME.md).
+- Thêm **Khung tài liệu** với sơ đồ bản thảo cập nhật trực tiếp và liên kết đến từng khối. **Trang & lề** minh họa trang, chỉnh thiết lập và giữ dữ liệu khi mở lại. Tổng hợp/source riêng khóa các thay đổi không áp dụng được. Xem [giao diện](../UI-MONOCHROME.md).
 
 - Thêm nút **Đồng bộ** ngay trên thanh công cụ và mục **Đồng bộ dự án giữa các thiết bị** trong bảng lệnh. Bản cài cũ 0.5.10 chưa có đồng bộ project qua Internet; cần cập nhật ứng dụng, không chỉ cập nhật mã nguồn.
-- Ghép từng project bằng mã dùng một lần, xác nhận thiết bị, mã hóa đầu cuối, tự nối lại và tiếp tục sửa khi offline. Ưu tiên LAN đã xác thực rồi chuyển tiếp qua Internet. Project riêng trên máy nhận được giữ nguyên. Xem [hướng dẫn](INTERNET-SYNC.md).
+- Ghép từng project bằng mã dùng một lần, xác nhận thiết bị, mã hóa đầu cuối, tự nối lại và tiếp tục sửa khi offline. Ưu tiên LAN đã xác thực rồi chuyển tiếp qua Internet. Project riêng trên máy nhận được giữ nguyên. Xem [hướng dẫn](../INTERNET-SYNC.md).
 - Máy chủ HTTPS cho đồng bộ Internet cần được cấu hình. Bản cài không kèm một dịch vụ cloud công khai hoặc kho tài liệu trên cloud. Đồng bộ LAN toàn workspace ở mục nâng cao vẫn dùng được trên cùng mạng.
 - Giữ tác vụ lưu/gộp của cửa sổ đang đồng bộ hoạt động khi bị ẩn hoặc thu nhỏ. Khi tắt đồng bộ, ứng dụng trở lại giới hạn chạy nền thông thường; không tự bật giữ máy không ngủ.
 - Gọn thanh bên: bỏ khối đếm từ/công thức/ảnh và ước lượng thời gian đọc lặp; thống kê được giữ một lần ở thanh trạng thái.

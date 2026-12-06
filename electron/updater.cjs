@@ -110,6 +110,8 @@ function createUpdater({
   let state = { status: 'idle', currentVersion, autoCheck: true }
   let release = null, downloadPath = null, checking = null, downloading = null, installing = false, timers = []
   let activeInstall = null
+  // start({ automatic: false }) (development builds) never runs timed checks.
+  let scheduling = true
 
   const snapshot = () => ({ ...state, autoCheck: settings.autoCheck, skippedVersion: settings.skippedVersion, canInstall: installTarget() !== null })
   const update = patch => { state = { ...state, ...patch }; onStatus(snapshot()) }
@@ -119,8 +121,11 @@ function createUpdater({
     if (!app.isPackaged) return null
     if (platform === 'win32') {
       // Only an NSIS install can be updated in place; a portable .exe opens the installer instead.
-      const folder = dirname(app.getPath('exe'))
-      return !env.PORTABLE_EXECUTABLE_FILE && exists(join(folder, `Uninstall ${app.getName()}.exe`)) ? folder : null
+      // NSIS names the uninstaller after the product file name, which is the
+      // executable's name; app.getName() is the package name (latex-word-studio).
+      const executable = app.getPath('exe')
+      const folder = dirname(executable)
+      return !env.PORTABLE_EXECUTABLE_FILE && exists(join(folder, `Uninstall ${basename(executable, '.exe')}.exe`)) ? folder : null
     }
     if (platform !== 'darwin') return null
     const bundle = appBundlePath(app.getPath('exe'))
@@ -138,7 +143,15 @@ function createUpdater({
   async function saveSettings(patch) {
     settings = { ...settings, ...patch }
     await mkdir(directory, { recursive: true })
-    await writeFile(settingsPath, JSON.stringify(settings, null, 2) + '\n')
+    // Write a sibling file and rename it, so a crash never leaves half a JSON file.
+    const temporary = `${settingsPath}.${randomUUID()}.tmp`
+    try {
+      await writeFile(temporary, JSON.stringify(settings, null, 2) + '\n')
+      await rename(temporary, settingsPath)
+    } catch (error) {
+      await rm(temporary, { force: true }).catch(() => {})
+      throw error
+    }
     onStatus(snapshot())
   }
 
@@ -387,7 +400,7 @@ function createUpdater({
 
   async function setAutoCheck(enabled) {
     await saveSettings({ autoCheck: Boolean(enabled) })
-    schedule()
+    if (scheduling) schedule()
     return snapshot()
   }
 
@@ -409,6 +422,7 @@ function createUpdater({
 
   async function start({ automatic = true } = {}) {
     await loadSettings().catch(error => console.error('Không đọc được thiết lập cập nhật:', error))
+    scheduling = automatic
     if (automatic) schedule()
   }
 

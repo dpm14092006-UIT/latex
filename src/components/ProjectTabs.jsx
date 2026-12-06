@@ -6,7 +6,7 @@ export default function ProjectTabs({ project, activeId, currentTitle, summary, 
   const [renaming, setRenaming] = useState(null)
   return <div className="project-tabs-wrap">
     <div className="project-tabs" role="tablist" aria-label="Các tab tài liệu">
-      {project.tasks.map(task => <button role="tab" type="button" key={task.id} aria-selected={!summary && task.id === activeId} onClick={() => onSelect(project.id, task.id)} onDoubleClick={() => setRenaming({ id: task.id, title: task.title })}>{!summary && task.id === activeId ? currentTitle : task.title || 'Chưa đặt tên'}</button>)}
+      {project.tasks.map(task => <button role="tab" type="button" key={task.id} aria-selected={!summary && task.id === activeId} onClick={() => onSelect(project.id, task.id)} onDoubleClick={() => setRenaming({ id: task.id, title: task.title })}>{(!summary && task.id === activeId ? currentTitle : task.title) || 'Chưa đặt tên'}</button>)}
       <button type="button" role="tab" aria-selected={summary} onClick={onSummary}>Tổng hợp</button>
       <button type="button" onClick={onCreate} aria-label="Thêm tab" title="Thêm tab"><Plus size={15} /></button>
       <button type="button" onClick={() => setOptions(!options)} aria-expanded={options} aria-label="Sắp xếp và tổng hợp tab"><Settings2 size={15} /></button>

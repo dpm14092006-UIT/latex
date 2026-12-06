@@ -53,7 +53,7 @@ export function validateDocumentImages(images = []) {
     }
     totalBytes += byteLength
     if (totalBytes > MAX_TOTAL_DOCUMENT_IMAGE_BYTES) {
-      throw Object.assign(new Error('Tổng dung lượng hình ảnh vượt quá 3,5 MB.'), { status: 413 })
+      throw Object.assign(new Error(`Tổng dung lượng hình ảnh vượt quá ${MAX_TOTAL_DOCUMENT_IMAGE_BYTES / 1024 / 1024} MB.`), { status: 413 })
     }
     const bytes = Uint8Array.from(atob(image.data), character => character.charCodeAt(0))
     const mime = image.filename.endsWith('.png') ? 'png' : 'jpeg'

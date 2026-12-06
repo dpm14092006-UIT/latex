@@ -26,11 +26,7 @@ func startIdleProcess(t *testing.T, directory string) *warmTeX {
 	warm := &warmTeX{cmd: command, stdin: stdin, stdout: &limitedBuffer{}, stderr: &limitedBuffer{}, directory: directory, started: time.Now(), exited: make(chan struct{})}
 	trackCommand(command)
 	warm.kill = func() { _ = killCommandGroup(command) }
-	go func() {
-		warm.waitErr = command.Wait()
-		releaseCommand(command)
-		close(warm.exited)
-	}()
+	go warm.reap()
 	return warm
 }
 

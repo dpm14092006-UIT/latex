@@ -109,8 +109,14 @@ test('image document limits use decoded bytes consistently with compiler and exp
 
   const perImageLimit = `data:image/png;base64,${pngBase64(450 * 1024 + 1)}`
   assert.equal(isValidDocument({ type: 'doc', content: [{ type: 'imageBlock', attrs: { src: perImageLimit } }] }), false)
-  const totalLimit = `data:image/png;base64,${pngBase64(450 * 1024)}`
-  assert.equal(isValidDocument({ type: 'doc', content: Array.from({ length: 8 }, () => ({ type: 'imageBlock', attrs: { src: totalLimit } })) }), false)
+  const totalLimit = `data:image/png;base64,${pngBase64(MAX_DOCUMENT_IMAGE_BYTES)}`
+  const overTotal = Math.floor(MAX_TOTAL_DOCUMENT_IMAGE_BYTES / MAX_DOCUMENT_IMAGE_BYTES) + 1
+  assert.ok(overTotal <= MAX_DOCUMENT_IMAGES, 'the total-size case stays within the image count limit')
+  assert.equal(isValidDocument({ type: 'doc', content: Array.from({ length: overTotal - 1 }, () => ({ type: 'imageBlock', attrs: { src: totalLimit } })) }), true)
+  assert.equal(isValidDocument({ type: 'doc', content: Array.from({ length: overTotal }, () => ({ type: 'imageBlock', attrs: { src: totalLimit } })) }), false)
+  const tiny = `data:image/png;base64,${pngBase64(16)}`
+  assert.equal(isValidDocument({ type: 'doc', content: Array.from({ length: MAX_DOCUMENT_IMAGES }, () => ({ type: 'imageBlock', attrs: { src: tiny } })) }), true)
+  assert.equal(isValidDocument({ type: 'doc', content: Array.from({ length: MAX_DOCUMENT_IMAGES + 1 }, () => ({ type: 'imageBlock', attrs: { src: tiny } })) }), false)
 
   const jpegBytes = Buffer.from([0xff, 0xd8, 0xff, 0x00])
   const jpegSrc = `data:image/jpeg;base64,${jpegBytes.toString('base64')}`
@@ -132,7 +138,7 @@ test('effective asset budgets include generated bibliography files', () => {
   assert.match(assetBudgetError(Array.from({ length: 101 }, () => ({ data: '' }))), /Tối đa 100/)
   assert.match(assetBudgetError([{ data: Buffer.alloc(24 * 1024 * 1024 + 1).toString('base64') }]), /24 MB/)
 })
-import { acceptsSourceEdit, MAX_LATEX_SOURCE_BYTES } from '../src/services/DocumentLimits.js'
+import { acceptsSourceEdit, MAX_DOCUMENT_IMAGE_BYTES, MAX_DOCUMENT_IMAGES, MAX_LATEX_SOURCE_BYTES, MAX_TOTAL_DOCUMENT_IMAGE_BYTES } from '../src/services/DocumentLimits.js'
 
 test('source edit limits count UTF-8 bytes and allow reducing an oversized legacy source', () => {
   assert.equal(acceptsSourceEdit('', 'a'.repeat(MAX_LATEX_SOURCE_BYTES)), true)

@@ -319,7 +319,12 @@ export function citationDiagnostics(doc, entries) {
   const cited = new Set(occurrences.flat())
   const keys = new Set()
   const duplicates = new Set()
-  for (const entry of entries) { if (keys.has(entry.key)) duplicates.add(entry.key); keys.add(entry.key) }
+  const lowerKeys = new Set()
+  for (const entry of entries) {
+    if (lowerKeys.has(String(entry.key).toLowerCase())) duplicates.add(entry.key)
+    lowerKeys.add(String(entry.key).toLowerCase())
+    keys.add(entry.key)
+  }
   return {
     missing: [...cited].filter(key => !keys.has(key)),
     unused: entries.filter(entry => !cited.has(entry.key)).map(entry => entry.key),
@@ -344,7 +349,8 @@ export function makeCitationKey(fields, existing = new Set()) {
   const word = ascii(stripLatex(fields.title || '')).toLowerCase().split(/[^a-z0-9]+/).find(item => item.length > 3 && !['with', 'from', 'that', 'this', 'using', 'toward', 'towards'].includes(item)) || ''
   const base = `${author || 'ref'}${String(fields.year || '').match(/\d{4}/)?.[0] || ''}${word}`.slice(0, 60) || 'ref'
   let key = base
-  for (let suffix = 0; existing.has(key); suffix++) key = `${base}${String.fromCharCode(97 + (suffix % 26))}${suffix >= 26 ? Math.floor(suffix / 26) : ''}`
+  const lowerExisting = new Set([...existing].map(item => String(item).toLowerCase()))
+  for (let suffix = 0; lowerExisting.has(key.toLowerCase()); suffix++) key = `${base}${String.fromCharCode(97 + (suffix % 26))}${suffix >= 26 ? Math.floor(suffix / 26) : ''}`
   return key
 }
 
@@ -371,15 +377,15 @@ export function formatBibtexEntry({ type = 'misc', key, fields }) {
 
 // Rewrites entry keys that clash with the existing file or are not usable in \cite and returns the new text.
 export function normalizeIncomingBibtex(text, existingKeys = new Set()) {
-  const taken = new Set(existingKeys)
+  const taken = new Set([...existingKeys].map(key => String(key).toLowerCase()))
   const added = []
   const skipped = []
   const chunks = []
   for (const entry of parseBibtex(text)) {
     const doi = String(entry.fields.doi || '').toLowerCase()
     let key = entry.key
-    if (!isCitationKey(key) || taken.has(key)) key = makeCitationKey(entry.fields, taken)
-    taken.add(key)
+    if (!isCitationKey(key) || taken.has(key.toLowerCase())) key = makeCitationKey(entry.fields, taken)
+    taken.add(key.toLowerCase())
     chunks.push(formatBibtexEntry({ ...entry, key }))
     added.push({ key, doi })
   }
@@ -643,19 +649,19 @@ export function bibtexForCompile(text, style) {
   if (isAuthorYearStyle(style)) return safeText
   const entries = parseBibtex(safeText)
   if (!entries.length) return safeText
-  let output = ''
+  const output = []
   let last = 0
   for (const entry of entries) {
     const link = entry.fields.doi ? `https://doi.org/${stripLatex(entry.fields.doi).replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')}` : stripLatex(entry.fields.url || '')
-    output += safeText.slice(last, entry.end)
+    const chunk = safeText.slice(last, entry.end)
     last = entry.end
-    if (!link || !/^https?:\/\/[^\s{}\\%#]+$/.test(link)) continue
+    if (!link || !/^https?:\/\/[^\s{}\\%#]+$/.test(link)) { output.push(chunk); continue }
     // IEEEtran prints `url` but ignores `doi`; unsrt/plain print neither, only `note`.
     const field = style === 'ieee' ? (entry.fields.url ? '' : `url = {${link}}`) : (entry.fields.note ? '' : `note = {\\url{${link}}}`)
-    if (!field) continue
-    const closing = output.lastIndexOf(safeText[entry.end - 1])
-    const before = output.slice(0, closing).replace(/,?\s*$/, '')
-    output = `${before},\n  ${field}\n${output.slice(closing)}`
+    if (!field) { output.push(chunk); continue }
+    // The entry ends with its closing delimiter; the field goes right before it.
+    const before = chunk.slice(0, -1).replace(/,?\s*$/, '')
+    output.push(`${before},\n  ${field}\n${chunk.slice(-1)}`)
   }
-  return output + safeText.slice(last)
+  return output.join('') + safeText.slice(last)
 }

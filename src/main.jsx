@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { useEditor } from '@tiptap/react'
 import { Extension } from '@tiptap/core'
 import { ImageBlock } from './services/ImageBlock.js'
-import { Plugin, Selection } from '@tiptap/pm/state'
+import { EditorState, Plugin, Selection } from '@tiptap/pm/state'
 import { isHistoryTransaction } from '@tiptap/pm/history'
 import { convertUnicodeScriptMath } from './services/UnicodeScriptMath.js'
 import StarterKit from '@tiptap/starter-kit'
@@ -94,6 +94,14 @@ const ThreeLevelHeading = Heading.extend({
   },
 }).configure({ levels: [1, 2, 3] })
 
+// Loading another document must not join the undo history of the previous
+// one: Ctrl+Z would bring the old task's text back and save it into this task.
+function loadEditorDocument(editor, content) {
+  editor.chain().setMeta('compilationLoad', true).setMeta('addToHistory', false).setContent(content, { emitUpdate: false }).run()
+  const { doc, plugins } = editor.state
+  editor.view.updateState(EditorState.create({ doc, plugins, selection: Selection.atStart(doc) }))
+}
+
 function findMathRanges(state, options) {
   const nodes = []
   const blocks = []
@@ -108,7 +116,18 @@ function convertDelimitedMath(state, options) {
   const ranges = findMathRanges(state, options)
   if (!ranges.length) return null
   const transaction = state.tr
-  for (const range of ranges.reverse()) transaction.replaceWith(range.from, range.to, range.replacement)
+  const { empty, head } = state.selection
+  const caretRange = empty ? ranges.find(range => head > range.from && head < range.to) : null
+  for (const range of [...ranges].reverse()) transaction.replaceWith(range.from, range.to, range.replacement)
+  // Whole blocks are replaced, so the caret would map past them into the next
+  // paragraph. The text after the caret is unchanged; keep its distance to the
+  // end of the replaced range.
+  if (caretRange) {
+    const start = transaction.mapping.map(caretRange.from, -1)
+    const end = transaction.mapping.map(caretRange.to, 1)
+    const position = Math.max(start, Math.min(end, end - (caretRange.to - head)))
+    transaction.setSelection(Selection.near(transaction.doc.resolve(position), -1))
+  }
   return transaction
 }
 
@@ -375,7 +394,7 @@ function App({ initialWorkspace }) {
   const [templateName, setTemplateName] = useState('')
   const [templateLatex, setTemplateLatex] = useState('')
   const [templateType, setTemplateType] = useState('block')
-  const [formula, setFormula] = useState('X_t^{selected} = S_t^{(n)} ∪ E_t^{(k)}')
+  const [formula, setFormula] = useState('')
   const [katexRenderer, setKatexRenderer] = useState(null)
   const [formulaType, setFormulaType] = useState('inline')
   const [sourceDraft, setSourceDraft] = useState(() => activeTask.sourceDraft)
@@ -417,6 +436,7 @@ function App({ initialWorkspace }) {
   const [imageFocusVersion, setImageFocusVersion] = useState(0)
   const [imageSourceWarning, setImageSourceWarning] = useState('')
   const [workspaceDialogType, setWorkspaceDialogType] = useState(null)
+  const focusEditorAfterDialogRef = useRef(false)
   const [workspaceFrame, setWorkspaceFrame] = useState(() => ({ templateId: '', documentTitle: '', settings: sanitizeSettings({ abstractEnabled: true }) }))
   const [workspaceItemName, setWorkspaceItemName] = useState('')
   const uploadInputRef = useRef(null)
@@ -508,11 +528,7 @@ function App({ initialWorkspace }) {
         setSourceEdited(false)
         setSourceSyncStatus({ kind: 'idle', text: '' })
       }
-      if (containsUntrustedLatex(transaction, appendedTransactions)) {
-        setSourceTrusted(false)
-      } else if (wasSourceEdited && !assetsRef.current.length && (!activeDocumentTemplateIdRef.current || builtInDocumentTemplates.some(template => template.id === activeDocumentTemplateIdRef.current))) {
-        setSourceTrusted(true)
-      }
+      if (containsUntrustedLatex(transaction, appendedTransactions)) setSourceTrusted(false)
       setSaved(false)
     },
   })
@@ -559,7 +575,7 @@ function App({ initialWorkspace }) {
     docSnapshotVersionRef.current += 1
     window.clearTimeout(docSnapshotTimerRef.current)
     docSnapshotTimerRef.current = 0
-    editor.chain().setMeta('compilationLoad', true).setContent(normalizeDocumentContent(activeTask.document), { emitUpdate: false }).run()
+    loadEditorDocument(editor, normalizeDocumentContent(activeTask.document))
     editorTaskIdRef.current = activeTask.id
   // The task ID guard prevents replacing the live editor when its persisted document snapshot changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -614,7 +630,7 @@ function App({ initialWorkspace }) {
         docSnapshotVersionRef.current += 1
         window.clearTimeout(docSnapshotTimerRef.current)
         docSnapshotTimerRef.current = 0
-        editor.commands.setContent(normalizeDocumentContent(result.document), { emitUpdate: false })
+        editor.chain().setMeta('addToHistory', false).setContent(normalizeDocumentContent(result.document), { emitUpdate: false }).run()
         setDocData(normalizeDocumentContent(result.document))
         if (result.title) setTitle(result.title)
         setSettings(current => {
@@ -771,6 +787,7 @@ function App({ initialWorkspace }) {
     setSummaryMode(false)
     writeWorkspace(next)
     loadTaskIntoEditor(task)
+    focusEditorAfterDialogRef.current = true
     setWorkspaceDialogType(null)
     setActiveTab('write')
     if (mode === 'source' || mode === 'preview') setMode('write')
@@ -938,7 +955,15 @@ function App({ initialWorkspace }) {
       else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) { event.preventDefault(); first.focus() }
     }
     window.addEventListener('keydown', onKeyDown, true)
-    return () => { window.removeEventListener('keydown', onKeyDown, true); previouslyFocused?.focus?.() }
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true)
+      // A new document is typed into right away; when the opener is gone
+      // (it lived in a closed menu), the editor takes focus instead of <body>.
+      const editorElement = document.querySelector('.studio-paper .ProseMirror')
+      if (focusEditorAfterDialogRef.current || !previouslyFocused?.isConnected || previouslyFocused === document.body) editorElement?.focus()
+      else previouslyFocused.focus?.()
+      focusEditorAfterDialogRef.current = false
+    }
   }, [formulaOpen, mathScanOpen, libraryOpen, tableLibraryOpen, documentTemplatesOpen, workspaceDialogType, managerOpen, referencesDialog])
   useEffect(() => {
     if (!formulaOpen || mathliveReady) return
@@ -1038,8 +1063,9 @@ function App({ initialWorkspace }) {
   useEffect(() => {
     pdfSchedulerRef.current?.update(captureCompileInput())
   }, [captureCompileInput, effectiveLatex, sourceEdited])
+  const syncActive = Boolean(syncStatus && ((syncStatus.mode && syncStatus.mode !== 'off') || syncStatus.projectSync?.length))
   useEffect(() => {
-    if (!window.desktopAPI?.getSyncPdf) return undefined
+    if (!window.desktopAPI?.getSyncPdf || !syncActive) return undefined
     let disposed = false
     const timer = window.setTimeout(async () => {
       const input = latestCompileCaptureRef.current()
@@ -1052,7 +1078,7 @@ function App({ initialWorkspace }) {
       } catch (error) { console.error('Không nhận được PDF đồng bộ:', error) }
     }, 150)
     return () => { disposed = true; window.clearTimeout(timer) }
-  }, [captureCompileInput, sharedPdfRevision])
+  }, [captureCompileInput, sharedPdfRevision, syncActive])
   useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl) }, [pdfUrl])
   useEffect(() => {
     if (activeDocumentTemplateId && ![...builtInDocumentTemplates, ...documentTemplates].some(item => item.id === activeDocumentTemplateId)) setActiveDocumentTemplateId('')
@@ -1083,6 +1109,18 @@ function App({ initialWorkspace }) {
   }
   const insertFormula = () => {
     if (!editor || !formula.trim()) return
+    // Broken syntax (unbalanced braces, a dangling ^) breaks XeLaTeX for the
+    // whole document. Commands KaTeX does not know may still exist in LaTeX.
+    if (katexRenderer) {
+      try {
+        katexRenderer.renderToString(normalizeFormulaInput(formula), { throwOnError: true, displayMode: formulaType === 'block' })
+      } catch (error) {
+        if (!/Undefined control sequence|No such environment|Unknown (?:column|environment)/i.test(String(error?.message))) {
+          setFormulaInsertError(`Công thức chưa đúng cú pháp: ${String(error?.message || error).replace(/^KaTeX parse error:\s*/, '')}`)
+          return
+        }
+      }
+    }
     const noteTarget = noteFormulaTargetRef.current
     if (noteTarget) {
       if (!noteTarget.note.insertFormula(noteTarget, normalizeFormulaInput(formula), formulaPastedUntrustedRef.current)) {
@@ -1289,8 +1327,6 @@ function App({ initialWorkspace }) {
     setSourceDraft('')
     setSourceDraftBackup(false)
     setSourceEdited(false)
-    const usesBuiltInTemplate = !activeDocumentTemplateId || builtInDocumentTemplates.some(template => template.id === activeDocumentTemplateId)
-    setSourceTrusted(current => assets.length || !usesBuiltInTemplate ? current : true)
     store.writeText('latex-source', latex)
     store.remove('latex-source-mode')
   }
@@ -1313,7 +1349,7 @@ function App({ initialWorkspace }) {
     setEditingFormulaPosition(null)
     setFormulaType('inline')
     setFormulaInputMode('visual')
-    setFormula('X_t^{selected} = S_t^{(n)} ∪ E_t^{(k)}')
+    setFormula('')
     setFormulaOpen(true)
   }
   const closeFormula = () => { noteFormulaTargetRef.current = null; pendingInsertionSelectionRef.current = null; blurMathField(); setFormulaOpen(false) }
@@ -1382,9 +1418,22 @@ function App({ initialWorkspace }) {
     writeWorkspace(next)
     const project = next.projects.find(item => item.id === next.activeProjectId) || next.projects[0]
     const task = showSummary ? compileProject(project) : project.tasks.find(item => item.id === project.activeTaskId) || project.tasks[0]
+    const sameTask = editorTaskIdRef.current === task.id
     loadTaskIntoEditor(task)
-    // Also refresh when the active id stays the same (rename or restored settings).
-    editor?.chain().setMeta('compilationLoad', true).setContent(task.document, { emitUpdate: false }).run()
+    // Also refresh when the active id stays the same (rename or restored settings),
+    // but leave the live editor alone when its document is unchanged.
+    if (editor && !editor.isDestroyed) {
+      const current = editor.getJSON()
+      if (!sameTask) {
+        loadEditorDocument(editor, task.document)
+        editorTaskIdRef.current = task.id
+      } else if (JSON.stringify(current) !== JSON.stringify(normalizeDocumentContent(task.document))) {
+        const { from, to } = editor.state.selection
+        editor.chain().setMeta('compilationLoad', true).setMeta('addToHistory', false).setContent(task.document, { emitUpdate: false }).run()
+        const size = editor.state.doc.content.size
+        editor.commands.setTextSelection({ from: Math.min(from, size), to: Math.min(to, size) })
+      }
+    }
   }
   const captureForSync = () => {
     const latest = latestWorkspaceRef.current, current = workspaceRef.current
@@ -1523,7 +1572,7 @@ function App({ initialWorkspace }) {
     validateAssetFileBatch(budgetIncoming, compileAssets)
     const incoming = []
     for (const file of value) incoming.push({ filename: file.name, data: bytesToBase64(new Uint8Array(await file.arrayBuffer())) })
-    setAssets(validateAssets([...assets, ...incoming]))
+    setAssets(validateAssets([...assetsRef.current, ...incoming]))
     setSourceTrusted(false)
     return `Đã thêm ${incoming.length} tệp. Xác nhận tin cậy trước khi biên dịch tài nguyên mới.`
   }

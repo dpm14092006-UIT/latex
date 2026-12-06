@@ -8,6 +8,7 @@ import { useTrackpadZoom } from '../hooks/useTrackpadZoom.js'
 import ZoomControls, { ZOOM_LEVELS } from './ZoomControls.jsx'
 import { formatShortcut, matchesShortcut, shortcutKeys } from '../services/KeyboardShortcuts.js'
 import { tableCaptionParts } from '../services/TableCaptions.js'
+import { findTextMatches } from '../services/TextSearch.js'
 
 // Marks the format painter copies; links and code are content, not formatting.
 const PAINTABLE_MARKS = new Set(['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript', 'textStyle', 'highlight'])
@@ -372,16 +373,19 @@ export default function EditorPane({
   }
   const search = (replaceAll = false) => {
     if (!editor || !findText) return
-    const matches = []
-    editor.state.doc.descendants((node, pos) => {
-      if (!node.isText) return
-      const text = node.text.toLocaleLowerCase(), query = findText.toLocaleLowerCase()
-      for (let from = text.indexOf(query); from !== -1; from = text.indexOf(query, from + query.length)) matches.push({ from: pos + from, to: pos + from + findText.length })
-    })
+    const matches = findTextMatches(editor.state.doc, findText)
     setFindMessage(`${matches.length} kết quả`)
     if (replaceAll) { const tr = editor.state.tr; for (const match of matches.reverse()) tr.insertText(replacement, match.from, match.to); editor.view.dispatch(tr); return }
     const match = matches.find(item => item.from >= editor.state.selection.to) || matches[0]
-    if (match) editor.chain().focus().setTextSelection(match).scrollIntoView().run()
+    if (match) editor.chain().setTextSelection(match).scrollIntoView().run()
+  }
+  const applyLink = () => {
+    if (!editor) return
+    const { empty } = editor.state.selection
+    // With only a caret, insert the address itself as the linked text.
+    if (empty && !editor.isActive('link')) editor.chain().focus().insertContent({ type: 'text', text: linkUrl, marks: [{ type: 'link', attrs: { href: linkUrl } }] }).run()
+    else editor.chain().focus().extendMarkRange('link').setLink({ href: linkUrl }).run()
+    setShowLink(false)
   }
 
   useLayoutEffect(() => {
@@ -714,8 +718,8 @@ export default function EditorPane({
         </div>}
       </div>
 
-      {!readOnly && showFind && <div className="studio-inline-tools" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setShowFind(false); editor?.view.focus() } }}><input ref={findInputRef} aria-label="Tìm trong bản thảo" placeholder="Tìm nội dung…" value={findText} onChange={event => setFindText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') search() }} /><input ref={replacementInputRef} aria-label="Thay bằng" placeholder="Thay bằng…" value={replacement} onChange={event => setReplacement(event.target.value)} /><button type="button" onClick={() => search()}>Tìm tiếp</button><button type="button" onClick={() => { const selected = editor?.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to) || ''; if (findText && selected.toLocaleLowerCase() === findText.toLocaleLowerCase()) editor.chain().focus().insertContent(replacement).run(); search() }}>Thay</button><button type="button" onClick={() => search(true)}>Thay tất cả</button><span role="status">{findMessage}</span><button type="button" className="noir-inline-close" aria-label="Đóng tìm kiếm" title="Đóng tìm kiếm · Esc" onClick={() => { setShowFind(false); editor?.view.focus() }}><X size={14} /></button></div>}
-      {!readOnly && showLink && <div className="studio-inline-tools" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setShowLink(false); editor?.view.focus() } }}><input ref={linkInputRef} aria-label="Địa chỉ liên kết" placeholder="https://…" value={linkUrl} onChange={event => setLinkUrl(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && /^(https?:\/\/|mailto:)/i.test(linkUrl)) { event.preventDefault(); editor?.chain().focus().extendMarkRange('link').setLink({ href: linkUrl }).run(); setShowLink(false) } }} /><button type="button" disabled={!/^(https?:\/\/|mailto:)/i.test(linkUrl)} onClick={() => { editor?.chain().focus().extendMarkRange('link').setLink({ href: linkUrl }).run(); setShowLink(false) }}>Áp dụng</button><button type="button" onClick={() => { editor?.chain().focus().unsetLink().run(); setShowLink(false) }}>Gỡ liên kết</button><button type="button" className="noir-inline-close" aria-label="Đóng công cụ liên kết" title="Đóng công cụ liên kết · Esc" onClick={() => { setShowLink(false); editor?.view.focus() }}><X size={14} /></button></div>}
+      {!readOnly && showFind && <div className="studio-inline-tools" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setShowFind(false); editor?.view.focus() } }}><input ref={findInputRef} aria-label="Tìm trong bản thảo" placeholder="Tìm nội dung…" value={findText} onChange={event => setFindText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); search() } }} /><input ref={replacementInputRef} aria-label="Thay bằng" placeholder="Thay bằng…" value={replacement} onChange={event => setReplacement(event.target.value)} /><button type="button" onClick={() => search()}>Tìm tiếp</button><button type="button" onClick={() => { if (editor && findText && findTextMatches(editor.state.doc, findText).some(match => match.from === editor.state.selection.from && match.to === editor.state.selection.to)) editor.chain().focus().insertContent(replacement).run(); search() }}>Thay</button><button type="button" onClick={() => search(true)}>Thay tất cả</button><span role="status">{findMessage}</span><button type="button" className="noir-inline-close" aria-label="Đóng tìm kiếm" title="Đóng tìm kiếm · Esc" onClick={() => { setShowFind(false); editor?.view.focus() }}><X size={14} /></button></div>}
+      {!readOnly && showLink && <div className="studio-inline-tools" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setShowLink(false); editor?.view.focus() } }}><input ref={linkInputRef} aria-label="Địa chỉ liên kết" placeholder="https://…" value={linkUrl} onChange={event => setLinkUrl(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && /^(https?:\/\/|mailto:)/i.test(linkUrl)) { event.preventDefault(); applyLink() } }} /><button type="button" disabled={!/^(https?:\/\/|mailto:)/i.test(linkUrl)} onClick={() => { applyLink() }}>Áp dụng</button><button type="button" onClick={() => { editor?.chain().focus().unsetLink().run(); setShowLink(false) }}>Gỡ liên kết</button><button type="button" className="noir-inline-close" aria-label="Đóng công cụ liên kết" title="Đóng công cụ liên kết · Esc" onClick={() => { setShowLink(false); editor?.view.focus() }}><X size={14} /></button></div>}
       {!readOnly && format.inTable && <div className="studio-inline-tools" role="toolbar" aria-label="Công cụ bảng">
         <button type="button" onClick={onOpenTableLibrary} title="Chọn kiểu bảng, căn cột, cỡ chữ, giãn dòng và xem mã LaTeX"><Table2 size={14} /> Kiểu bảng</button>
         {[['left', 'Căn trái ô', AlignLeft], ['center', 'Căn giữa ô', AlignCenter], ['right', 'Căn phải ô', AlignRight]].map(([value, label, Icon]) => <button type="button" key={value} title={label} aria-label={label} onClick={() => editor.chain().focus().setCellAttribute('align', value).run()}><Icon size={14} /></button>)}

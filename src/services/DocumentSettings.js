@@ -1,7 +1,6 @@
 import { CITATION_STYLE_IDS } from './Bibliography.js'
 import { sanitizeSourceMaps } from './CitationLinker.js'
 import { sanitizeSpellcheckSettings } from './SpellcheckSettings.js'
-export const defaultSettings = Object.freeze({ author: '', date: '', paper: 'a4paper', fontSize: 11, margin: 25.4, lineSpacing: 1.2, numberedEquations: false, tableOfContents: false, abstractEnabled: false, abstract: '', abstractTitle: 'Abstract', bibliography: '', citationStyle: 'auto', spellcheck: Object.freeze({ enabled: false, locale: 'en-US' }) })
 
 export function sanitizeSettings(value = {}) {
   return {

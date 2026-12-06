@@ -26,4 +26,4 @@ macOS có cấu hình build/CI và kiểm tra tài nguyên đóng gói; chưa c�
 
 Các log lưu trong `artifacts/spellcheck/`: `check.log`, `unit-test.log`, `lint.log`, `production-ui-test.log`, `desktop-runtime-test.log`, `benchmark-test.log`, `windows-package.log`. Báo cáo runtime: `artifacts/spellcheck-desktop/runtime.json`.
 
-Hướng dẫn tính năng và cách mở bản workspace: [ENGLISH-SPELLCHECK.md](ENGLISH-SPELLCHECK.md).
+Hướng dẫn tính năng và cách mở bản workspace: [ENGLISH-SPELLCHECK.md](../ENGLISH-SPELLCHECK.md).

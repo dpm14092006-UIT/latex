@@ -221,7 +221,7 @@ test('Windows NSIS install runs the verified Setup.exe silently after the app qu
   let quitCallback = null
   const exe = join('C:', 'Users', 'u', 'AppData', 'Local', 'Programs', 'viet-latex-studio', 'Viet Latex Studio.exe')
   const updater = createUpdater({
-    app: { getVersion: () => '0.5.6', isPackaged: true, getName: () => 'Viet Latex Studio', getPath: () => exe },
+    app: { getVersion: () => '0.5.6', isPackaged: true, getName: () => 'latex-word-studio', getPath: () => exe },
     shell: {}, directory, platform: 'win32', feedUrl: 'https://feed.test/latest', env: {},
     exists: path => path.endsWith('Uninstall Viet Latex Studio.exe'),
     fetch: fakeFetch({
@@ -252,7 +252,7 @@ test('a portable Windows run is not updated in place', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'vls-updater-portable-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
   const updater = createUpdater({
-    app: { getVersion: () => '0.5.6', isPackaged: true, getName: () => 'Viet Latex Studio', getPath: () => join('C:', 'Temp', 'x', 'Viet Latex Studio.exe') },
+    app: { getVersion: () => '0.5.6', isPackaged: true, getName: () => 'latex-word-studio', getPath: () => join('C:', 'Temp', 'x', 'Viet Latex Studio.exe') },
     shell: {}, fetch: async () => new Response('', { status: 404 }), directory, platform: 'win32',
     env: { PORTABLE_EXECUTABLE_FILE: join('D:', 'Viet-Latex-Studio-0.5.1-Portable.exe') }, exists: () => true,
   })

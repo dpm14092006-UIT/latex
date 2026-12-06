@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -140,9 +141,15 @@ func TestValidateImages(t *testing.T) {
 		t.Error("too many images should be rejected")
 	}
 	nearMax := append(append([]byte(nil), pngHeader...), make([]byte, maxDocumentImage-len(pngHeader))...)
-	total := make([]encodedAsset, 0, 8)
-	for i := 1; i <= 8; i++ {
-		total = append(total, encoded("image-"+string(rune('0'+i))+".png", nearMax))
+	// Enough near-maximum images to pass the total budget while staying
+	// within the image count limit.
+	count := maxAllImageBytes/maxDocumentImage + 1
+	if count > maxDocumentImages {
+		t.Fatalf("image limits leave no room for a total-size test: %d > %d", count, maxDocumentImages)
+	}
+	total := make([]encodedAsset, 0, count)
+	for i := 1; i <= count; i++ {
+		total = append(total, encoded(fmt.Sprintf("image-%d.png", i), nearMax))
 	}
 	if _, err := validateImages(total); statusOf(t, err) != http.StatusRequestEntityTooLarge {
 		t.Error("total image bytes over limit should be rejected")

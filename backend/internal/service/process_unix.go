@@ -49,3 +49,9 @@ func executableName(name string) string { return name }
 func isExecutableFile(info os.FileInfo) bool { return !info.IsDir() && info.Mode()&0111 != 0 }
 
 func platformXeLatexCandidates() []string { return nil }
+
+func platformPandocCandidates() []string {
+	return []string{"/opt/homebrew/bin/pandoc", "/usr/local/bin/pandoc", "/opt/local/bin/pandoc"}
+}
+
+const pandocSetupScript = "npm run setup:pandoc"
