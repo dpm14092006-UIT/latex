@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"sync"
 	"syscall"
@@ -143,5 +144,39 @@ func platformXeLatexCandidates() []string {
 	if programFiles := os.Getenv("ProgramFiles"); programFiles != "" {
 		candidates = append(candidates, filepath.Join(programFiles, "MiKTeX", "miktex", "bin", "x64", "xelatex.exe"))
 	}
+	// TeX Live and TinyTeX add themselves to PATH, but a backend started right
+	// after installation still has the old PATH, like MiKTeX above.
+	candidates = append(candidates, texLiveXeLatexCandidates(os.Getenv("SystemDrive"))...)
+	if appData := os.Getenv("APPDATA"); appData != "" {
+		candidates = append(candidates, filepath.Join(appData, "TinyTeX", "bin", "windows", "xelatex.exe"))
+	}
 	return candidates
 }
+
+// texLiveXeLatexCandidates lists TeX Live installs under <drive>\texlive,
+// newest year first. TeX Live 2023 renamed bin\win32 to bin\windows.
+func texLiveXeLatexCandidates(drive string) []string {
+	if drive == "" {
+		drive = "C:"
+	}
+	years, _ := filepath.Glob(filepath.Join(drive+`\`, "texlive", "[0-9][0-9][0-9][0-9]"))
+	sort.Sort(sort.Reverse(sort.StringSlice(years)))
+	var candidates []string
+	for _, year := range years {
+		candidates = append(candidates, filepath.Join(year, "bin", "windows", "xelatex.exe"), filepath.Join(year, "bin", "win32", "xelatex.exe"))
+	}
+	return candidates
+}
+
+func platformPandocCandidates() []string {
+	var candidates []string
+	if local := os.Getenv("LOCALAPPDATA"); local != "" {
+		candidates = append(candidates, filepath.Join(local, "Pandoc", "pandoc.exe"))
+	}
+	if programFiles := os.Getenv("ProgramFiles"); programFiles != "" {
+		candidates = append(candidates, filepath.Join(programFiles, "Pandoc", "pandoc.exe"))
+	}
+	return candidates
+}
+
+const pandocSetupScript = "npm run setup:pandoc:win"

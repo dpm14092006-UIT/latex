@@ -51,12 +51,17 @@ export async function readZip(file, maxBytes = MAX_TOTAL_ASSET_BYTES) {
     resolve(files)
   }))
 }
+// The file name shows the user's own calendar date, not the UTC one.
+function localDate(date = new Date()) {
+  const pad = value => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
 export async function exportWorkspace(snapshot) {
   const encoded = strToU8(JSON.stringify({ ...snapshot, format: 'vietlatex-workspace', version: 1, exportedAt: new Date().toISOString() }))
   if (encoded.length > MAX_ARCHIVE) throw new Error('Workspace vượt 128 MB.')
   const archive = await zipFiles({ 'workspace.json': encoded })
   if (archive.length > MAX_ARCHIVE) throw new Error('Gói workspace nén vượt 128 MB.')
-  downloadBlob(new Blob([archive], { type: 'application/zip' }), `VietLaTeX-${new Date().toISOString().slice(0, 10)}.vls`)
+  downloadBlob(new Blob([archive], { type: 'application/zip' }), `VietLaTeX-${localDate()}.vls`)
 }
 export async function importWorkspace(file) {
   const files = await readZip(file, MAX_ARCHIVE)

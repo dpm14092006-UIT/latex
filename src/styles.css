@@ -236,7 +236,7 @@ textarea.field { font-family: var(--font-mono); font-size: 12px; line-height: 1.
   filter: drop-shadow(1px 0 0 var(--fg)) drop-shadow(-1px 0 0 var(--fg)) drop-shadow(0 1px 0 var(--fg)) drop-shadow(0 -1px 0 var(--fg));
 }
 .studio-paper .studio-page-bridge { position: absolute; right: 0; left: 0; z-index: 0; background: var(--bg); pointer-events: none; }
-.studio-paper > .ProseMirror, .studio-paper > div:has(> .ProseMirror) { position: relative; z-index: 1; }
+.studio-paper > .ProseMirror, .studio-paper > div:has(> .ProseMirror), .studio-paper > .studio-frontmatter { position: relative; z-index: 1; }
 .studio-paper .ProseMirror { min-width: 0; max-width: 100%; min-height: 850px; overflow-wrap: anywhere; font-size: 16px; line-height: 1.8; }
 .studio-paper .ProseMirror > * { box-sizing: border-box; min-width: 0; max-width: 100%; }
 .studio-paper .ProseMirror :is(p, h1, h2, h3, li, th, td, blockquote) { overflow-wrap: anywhere; word-break: normal; }
@@ -477,6 +477,8 @@ textarea.field { font-family: var(--font-mono); font-size: 12px; line-height: 1.
 
 /* Subtle finish for the original compact, monochrome layout. */
 :focus-visible { outline: 2px solid var(--muted); outline-offset: 2px; }
+/* The page itself shows where the caret is; a ring around the text distracts while typing. */
+.ProseMirror:focus-visible { outline: none; }
 .btn, .field, .studio-ribbon-tool, .studio-ribbon-select, .studio-ribbon-choice,
 .studio-panel-select { border-radius: 5px; }
 .btn, .studio-ribbon-tool, .studio-views button, .studio-ribbon-tab { transition: background-color .12s, border-color .12s; }

@@ -83,7 +83,11 @@ export default function AiTools({ editor, sourceView, sourceMode, compileError, 
   useEffect(() => {
     if (!open) return
     panel.current?.querySelector('select')?.focus()
-    const escape = event => { if (event.key === 'Escape' && !busy) setOpen(false) }
+    const escape = event => {
+      if (event.key !== 'Escape' || busy || event.isComposing || event.defaultPrevented) return
+      event.preventDefault()
+      setOpen(false)
+    }
     document.addEventListener('keydown', escape)
     return () => document.removeEventListener('keydown', escape)
   }, [open, busy])

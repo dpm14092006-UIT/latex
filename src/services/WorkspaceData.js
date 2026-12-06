@@ -289,7 +289,7 @@ export function loadWorkspace(store, restoredWorkspace = null) {
 
   const legacyDocument = restoredWorkspace?.document ?? store.readJson('latex-document', starter)
   const legacyTask = createTask(
-    typeof restoredWorkspace?.title === 'string' ? restoredWorkspace.title : store.readText('latex-title', 'Untitled'),
+    typeof restoredWorkspace?.title === 'string' ? restoredWorkspace.title : store.readText('latex-title', 'Chưa đặt tên'),
     isValidDocument(legacyDocument) ? legacyDocument : starter,
   )
   legacyTask.sourceDraft = typeof restoredWorkspace?.sourceDraft === 'string' ? restoredWorkspace.sourceDraft : store.readText('latex-source', '')

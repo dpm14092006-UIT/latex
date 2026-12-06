@@ -7,7 +7,13 @@ const { setTimeout: delay } = require('node:timers/promises')
 const MAX_WORKSPACE_BYTES = 128 * 1024 * 1024
 const STALE_WRITE_FILE_MS = 24 * 60 * 60 * 1000
 const WORKSPACE_TEMP_PATTERN = /^workspace-v1\.json\.\d+\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/
+const BACKUP_TEMP_PATTERN = /^snapshot-\d+-[a-f0-9-]+\.json\.tmp$/
 const TRANSIENT_RENAME_CODES = new Set(['EPERM', 'EACCES', 'EBUSY'])
+const TRANSIENT_READ_CODES = new Set(['EPERM', 'EACCES', 'EBUSY', 'EIO', 'EMFILE', 'ENFILE', 'EAGAIN', 'ETIMEDOUT', 'UNKNOWN'])
+
+function isTransientReadError(error) {
+  return TRANSIENT_READ_CODES.has(error?.code)
+}
 
 // Windows reports EPERM/EACCES/EBUSY while antivirus, indexing or backup tools
 // briefly hold the destination open; retry instead of failing the save.
@@ -82,6 +88,22 @@ function createWorkspaceStore(app) {
     return readSnapshot(join(backupPath, id))
   }
 
+  // A crash between copy and rename leaves a full-size backup temp behind.
+  async function cleanupStaleBackupTemps() {
+    let names
+    try { names = await readdir(backupPath) } catch { return }
+    const staleBefore = Date.now() - STALE_WRITE_FILE_MS
+    await Promise.all(names.filter(name => BACKUP_TEMP_PATTERN.test(name)).map(async name => {
+      const path = join(backupPath, name)
+      try {
+        const info = await lstat(path)
+        if (info.isFile() && info.mtimeMs < staleBefore) await rm(path, { force: true })
+      } catch {
+        // Disposable; never block loading the workspace.
+      }
+    }))
+  }
+
   async function cleanupStaleWriteFiles() {
     let names
     try { names = await readdir(userDataPath) } catch { return }
@@ -97,13 +119,29 @@ function createWorkspaceStore(app) {
     }))
   }
 
+  // Antivirus, indexing or cloud-sync tools can briefly lock the file. Such
+  // I/O errors say nothing about its content, so retry them and never fall
+  // back to an older backup because of them.
+  async function readWorkspace({ attempts = 8 } = {}) {
+    for (let attempt = 1; ; attempt++) {
+      try { return await readSnapshot(workspacePath) } catch (error) {
+        if (!isTransientReadError(error) || attempt >= attempts) throw error
+        await delay(Math.min(attempt * 50, 400))
+      }
+    }
+  }
+
   async function load() {
     // A crash can leave an incomplete atomic-write temp file behind. It is not
     // a recovery source, so remove only matching files that have been idle 24h.
     await cleanupStaleWriteFiles()
+    await cleanupStaleBackupTemps()
     try {
-      return await readSnapshot(workspacePath)
+      return await readWorkspace()
     } catch (error) {
+      if (isTransientReadError(error)) {
+        throw new Error(`Không đọc được workspace vì tệp đang bị khóa (${error.code}); đã dừng ghi để bảo vệ dữ liệu. Đóng phần mềm đang giữ tệp rồi mở lại app. Tệp: ${workspacePath}.`, { cause: error })
+      }
       const snapshots = await listBackups()
       for (const entry of snapshots) {
         try {
@@ -132,7 +170,14 @@ function createWorkspaceStore(app) {
 
     const write = writes.then(async () => {
       await mkdir(app.getPath('userData'), { recursive: true })
-      if (Date.now() - lastBackup > 120_000) await backupNow().catch(error => { if (error.code !== 'ENOENT') throw error })
+      // The periodic backup is best effort: a locked or full backups folder must
+      // not block saving (and therefore quitting). Retry it on a later save.
+      if (Date.now() - lastBackup > 120_000) {
+        await backupNow().catch(error => {
+          lastBackup = Date.now()
+          if (error.code !== 'ENOENT') console.error('Không tạo được bản sao lưu workspace định kỳ:', error)
+        })
+      }
       const temporaryPath = `${workspacePath}.${process.pid}.${randomUUID()}.tmp`
       let handle
       try {

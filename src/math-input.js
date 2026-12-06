@@ -39,6 +39,10 @@ function textifyPlainWordRuns(value) {
   }).join('')
 }
 
+// ASCII words a bare (undelimited) formula may contain: function names and
+// common operators. Any other word of three or more letters marks prose.
+const bareMathWords = new Set(['sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh', 'log', 'exp', 'lim', 'max', 'min', 'sup', 'inf', 'det', 'deg', 'dim', 'gcd', 'lcm', 'mod', 'arg', 'ker', 'var', 'cov'])
+
 function removeBraceContents(input) {
   let depth = 0
   let output = ''
@@ -97,6 +101,12 @@ export function standaloneLatexPaste(input, normalize = value => value.trim()) {
     .match(/[A-Za-z]{3,}/g) || []
   if (commands.length && prose.some(word => !/^[A-Z]{3,6}$/.test(word))) return null
   if (!commands.length && !wrapped.explicit) {
+    // Without a LaTeX command or explicit delimiters only symbols, variables
+    // and function names count as math. Words such as "Hà Nội - Việt Nam",
+    // "Ngày 12/05/2024" or "speed = distance/time" stay prose.
+    const outside = removeBraceContents(source)
+    if (/[^A-Za-z]/u.test(outside.replace(/[^\p{L}]/gu, ''))) return null
+    if ((outside.match(/[A-Za-z]{3,}/g) || []).some(word => !bareMathWords.has(word.toLowerCase()))) return null
     const plainWords = source.match(/[\p{L}]{3,}/gu) || []
     const relation = /(?:<=|>=|=|<|>|≤|≥|≠|≈|∈|∉)/u.exec(source)
     const leftSide = relation ? source.slice(0, relation.index).trim() : ''

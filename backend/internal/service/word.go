@@ -237,7 +237,7 @@ func (s *wordService) exportDocument(ctx context.Context, input []byte) ([]byte,
 		return nil, appError(http.StatusBadRequest, err.Error())
 	}
 	if imageCount > maxDocumentImages || imageTotal > maxAllImageBytes {
-		return nil, appError(http.StatusBadRequest, "Ảnh Word vượt giới hạn 8 ảnh, 450 KB/tệp hoặc 3,5 MB/tài liệu.")
+		return nil, appError(http.StatusBadRequest, imageLimitMessage("Ảnh Word"))
 	}
 	serialized, err := json.Marshal(ast)
 	if err != nil || len(serialized) > maxWordASTBytes {
@@ -476,7 +476,7 @@ func validateWordAST(value any, imageTotal, imageCount *int) error {
 			}
 			encoded := strings.TrimPrefix(source, match[0])
 			if *imageCount >= maxDocumentImages || len(encoded) > base64.StdEncoding.EncodedLen(min(maxDocumentImage, maxAllImageBytes-*imageTotal)) {
-				return fmt.Errorf("Ảnh Word vượt giới hạn 8 ảnh, 450 KB/tệp hoặc 3,5 MB/tài liệu.")
+				return errors.New(imageLimitMessage("Ảnh Word"))
 			}
 			data, err := decodeBase64(encoded)
 			if err != nil || len(data) == 0 || len(data) > maxDocumentImage {
@@ -509,7 +509,8 @@ func findPandoc() (string, error) {
 	if appPath := os.Getenv("VIETLATEX_APP_PATH"); appPath != "" {
 		candidates = append(candidates, filepath.Join(appPath, "tools", "pandoc", executableName("pandoc")))
 	}
-	candidates = append(candidates, filepath.Join("tools", "pandoc", executableName("pandoc")), "/opt/homebrew/bin/pandoc", "/usr/local/bin/pandoc", "/opt/local/bin/pandoc")
+	candidates = append(candidates, filepath.Join("tools", "pandoc", executableName("pandoc")))
+	candidates = append(candidates, platformPandocCandidates()...)
 	for _, candidate := range candidates {
 		if candidate == "" {
 			continue
@@ -527,7 +528,7 @@ func findPandoc() (string, error) {
 }
 
 func pandocUnavailableMessage() string {
-	return "Chưa có Pandoc. Chạy npm run setup:pandoc trên máy phát triển, hoặc cài Pandoc rồi mở lại app."
+	return "Chưa có Pandoc. Chạy " + pandocSetupScript + " trên máy phát triển, hoặc cài Pandoc rồi mở lại app."
 }
 
 func pandocError(err error) error {

@@ -82,4 +82,4 @@ npm run desktop:preview
 
 Lệnh dựng lại backend/renderer rồi mở app bằng runtime phát triển. Việc ký/phát hành executable cho môi trường Application Control cần chứng thư và quy trình phát hành phù hợp; các bài kiểm tra phát triển không thay thế bước đó.
 
-Kiến trúc và yêu cầu ban đầu: [kế hoạch triển khai](ENGLISH-SPELLCHECK-PLAN.md).
+Kiến trúc và yêu cầu ban đầu: [kế hoạch triển khai](archive/ENGLISH-SPELLCHECK-PLAN.md).

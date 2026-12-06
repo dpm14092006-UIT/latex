@@ -55,6 +55,11 @@ func currentWarmConfig() warmConfig {
 }
 
 type warmTeX struct {
+	// mu orders kill against reaping: once Wait has returned the PID (and on
+	// Windows the job handle) may belong to another process, so kill must not
+	// run after dead is set.
+	mu        sync.Mutex
+	dead      bool
 	cmd       *exec.Cmd
 	stdin     io.WriteCloser
 	stdout    *limitedBuffer
@@ -78,6 +83,7 @@ func spawnWarmXeLatex(directory string) (*warmTeX, error) {
 	args := []string{"-interaction=nonstopmode", "-halt-on-error", "-file-line-error", "-no-shell-escape", "-no-pdf", "-output-directory", directory}
 	command := exec.Command(executable, args...)
 	command.Dir = directory
+	command.WaitDelay = 2 * time.Second
 	configureCommand(command)
 	stdin, err := command.StdinPipe()
 	if err != nil {
@@ -91,12 +97,20 @@ func spawnWarmXeLatex(directory string) (*warmTeX, error) {
 	}
 	trackCommand(command)
 	warm.kill = func() { _ = killCommandGroup(command) }
-	go func() {
-		warm.waitErr = command.Wait()
-		releaseCommand(command)
-		close(warm.exited)
-	}()
+	go warm.reap()
 	return warm, nil
+}
+
+// reap waits for the process, then marks it dead before releasing its job or
+// group, so discard can no longer signal a reused PID or handle.
+func (w *warmTeX) reap() {
+	err := w.cmd.Wait()
+	w.mu.Lock()
+	w.dead = true
+	w.waitErr = err
+	releaseCommand(w.cmd)
+	w.mu.Unlock()
+	close(w.exited)
 }
 
 // run typesets document.tex in the warm process's directory. It returns
@@ -132,7 +146,14 @@ func (w *warmTeX) run(ctx context.Context, timeout time.Duration) error {
 }
 
 func (w *warmTeX) discard() {
-	w.kill()
+	if w.stdin != nil {
+		_ = w.stdin.Close()
+	}
+	w.mu.Lock()
+	if !w.dead {
+		w.kill()
+	}
+	w.mu.Unlock()
 	<-w.exited
 }
 

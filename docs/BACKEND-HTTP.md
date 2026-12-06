@@ -29,7 +29,7 @@ Word dùng `pandoc-api-version`, `meta`, `blocks`; export hỗ trợ thêm `_bib
 
 Lỗi trả JSON `{error, log?, line?}`; mã trạng thái nằm ở HTTP, không bắt buộc có trường `status` trong JSON. Các mã chính: 400 dữ liệu sai, 413 vượt dung lượng, 422 lỗi TeX/Pandoc, 503 chưa có công cụ/đang quá tải/đang dừng, 504 hết thời gian biên dịch. 503 kèm `Retry-After: 3`. Hủy phía client dùng đóng kết nối/AbortSignal.
 
-Giới hạn hiện tại: source 800 KiB; body JSON 40 MiB; tổng body đang xử lý 40 MiB; nhập Word 25 MiB; DOI body 4 KiB và phản hồi metadata 256 KiB. Ảnh bản thảo vẫn giới hạn 8 ảnh/450 KiB mỗi ảnh; tài nguyên dự án 100 tệp, 10 MiB/tệp, tổng 24 MiB. Xem hằng số trong `backend/internal/service` khi thay đổi giới hạn.
+Giới hạn hiện tại: source 800 KiB; body JSON 56 MiB; tổng body đang xử lý 56 MiB; nhập Word 25 MiB; DOI body 4 KiB và phản hồi metadata 256 KiB. Ảnh bản thảo giới hạn 30 ảnh, 450 KiB mỗi ảnh, tổng 12 MiB; tài nguyên dự án 100 tệp, 10 MiB/tệp, tổng 24 MiB. Xem hằng số trong `backend/internal/service` khi thay đổi giới hạn.
 
 Runtime 0.5.6 dùng XeLaTeX/BibTeX/Biber trong TeX Live/TinyTeX đóng gói và Pandoc universal. Có thể chỉ định `XELATEX_PATH`/`PANDOC_PATH`; cache TeX nằm ngoài `.app`. Tectonic mô tả trong báo cáo ban đầu không còn là runtime của checkout này. PDF/Word xử lý cục bộ; tra DOI cần mạng và gửi DOI tới resolver.
 

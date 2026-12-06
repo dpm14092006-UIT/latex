@@ -335,6 +335,16 @@ async function createMainWindow() {
     event.preventDefault()
     requestWindowFlush()
   })
+  // Windows logoff/shutdown emits neither before-quit nor close; hold the
+  // session end briefly and run the same save-and-quit handshake (macOS
+  // already gets before-quit for a system shutdown).
+  mainWindow.on('query-session-end', event => {
+    if (allowApplicationQuit || backendShutdownPromise) return
+    event.preventDefault()
+    quitRequested = true
+    if (!allowWindowClose) requestWindowFlush()
+    else void shutdownApplication()
+  })
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     const externalUrl = safeExternalUrl(url)
     if (externalUrl) void shell.openExternal(externalUrl).catch(() => {})

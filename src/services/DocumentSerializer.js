@@ -342,6 +342,14 @@ export function imageStats(doc) {
   return { count, storedBytes }
 }
 
+// "[n = 30 participants]" is prose; "[x^2 + y^2]" or "[\\frac{a}{b}]" is a
+// formula that lost its backslash (common when pasting from chat tools).
+function bracketFormula(value) {
+  if (!looksLikeFormula(value)) return false
+  if (/\\[A-Za-z]+|[_^]/.test(value)) return true
+  return !/[\p{L}]{3,}/u.test(value)
+}
+
 export function looksLikeFormula(value = '') {
   return /\\[A-Za-z]+|[_^=+*/]|[∪∩≤≥≠→←⇒∈∉∞∫∑√]/.test(value)
 }
@@ -351,13 +359,13 @@ export function normalizeInlineMath(content = []) {
   const result = content.flatMap(child => {
     if (child.type !== 'text' || child.marks?.some(mark => mark.type === 'code')) return [child]
     const text = child.text || '', children = []
-    const pattern = /\\\(([\s\S]+?)\\\)|(?<!\\)\$([^$]+?)\$|(?<!\\)\(((?:[^()\n]|\([^()\n]*\))+)\)/g
+    const pattern = /\\\(([\s\S]+?)\\\)|(?<!\\)\$(?![\s$])([^$]*?[^\s\\$])\$(?!\d)|(?<!\\)\$([^\s$\\])\$(?!\d)|(?<!\\)\(((?:[^()\n]|\([^()\n]*\))+)\)/g
     let cursor = 0, match
     while ((match = pattern.exec(text))) {
-      const bare = match[3] !== undefined ? bareInlineFormula(match[3]) : null
-      if (match[3] !== undefined && !bare) { pattern.lastIndex = match.index + 1; continue }
+      const bare = match[4] !== undefined ? bareInlineFormula(match[4]) : null
+      if (match[4] !== undefined && !bare) { pattern.lastIndex = match.index + 1; continue }
       if (match.index > cursor) children.push({ ...child, text: text.slice(cursor, match.index) })
-      children.push({ type: 'inlineMath', attrs: { latex: normalizeFormulaInput(bare ? repairStrippedLatex(bare) : match[1] ?? match[2]) } })
+      children.push({ type: 'inlineMath', attrs: { latex: normalizeFormulaInput(bare ? repairStrippedLatex(bare) : match[1] ?? match[2] ?? match[3]) } })
       cursor = pattern.lastIndex; changed = true
     }
     if (!children.length) return [child]
@@ -399,7 +407,8 @@ function blockMathAt(blocks, start, bareFormulas) {
     let formula = trim.slice(marker[0].length)
     let end = start
     let closeAt = closingIndex(formula, marker)
-    while (closeAt < 0 && end + 1 < blocks.length) {
+    const lastLine = Math.min(blocks.length - 1, start + (marker[0] === '[' ? 20 : 200))
+    while (closeAt < 0 && end < lastLine) {
       const line = paragraphText(blocks[end + 1])
       if (line === null) break
       end++
@@ -409,7 +418,7 @@ function blockMathAt(blocks, start, bareFormulas) {
     if (closeAt >= 0) {
       const trailing = formula.slice(closeAt + marker[1].length).trim()
       formula = formula.slice(0, closeAt)
-      if (formula.trim() && (marker[0] !== '[' || looksLikeFormula(formula))) {
+      if (formula.trim() && (marker[0] !== '[' || bracketFormula(formula))) {
         const nodes = [{ type: 'blockMath', attrs: { latex: normalizeFormulaInput(marker[0] === '[' ? repairStrippedLatex(formula) : formula) } }]
         if (trailing) nodes.push({ type: 'paragraph', content: [{ type: 'text', text: trailing }] })
         return { start, end, nodes }
@@ -593,7 +602,8 @@ function latexTextWithMath(value = '') {
 function tableNoteLatex(note) {
   const text = String(note || '').replace(/\s+/gu, ' ').trim()
   if (!text) return ''
-  const label = /^([^\s:$\\]{1,15}(?: [^\s:$\\]{1,15}){0,2}):\s*/u.exec(text)
+  const labelMatch = /^([^\s:$\\]{1,15}(?: [^\s:$\\]{1,15}){0,2}):(?!\d|\/\/)\s*/u.exec(text)
+  const label = labelMatch && /\p{L}/u.test(labelMatch[1]) ? labelMatch : null
   const content = value => tableNoteContent(value).map(node => node.type === 'inlineMath' ? `$${node.attrs.latex}$` : latexEscape(node.text)).join('')
   return label
     ? `\\textit{${latexEscape(label[1])}:} ${content(text.slice(label[0].length))}`
@@ -709,7 +719,16 @@ function renderLatexTable(node, context) {
     if (values.length && values.every(value => /^[+−-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+−-]?\d+)?\s*%?$/u.test(value))) return 'right'
     return 'left'
   })
-  const wraps = lengths.map(length => style.tableWidth === 'full' || (style.tableWidth === 'auto' && length > 28))
+  // Lists, display math, code, quotes, headings, rules and images need a
+  // paragraph (p) column; l/c/r cells are LR mode and reject them.
+  const blockColumns = Array(columns).fill(false)
+  for (const row of rows) {
+    for (const { cell, column, colspan } of row) {
+      if (!(cell.content || []).some(child => child.type !== 'paragraph')) continue
+      for (let offset = 0; offset < colspan; offset += 1) blockColumns[column + offset] = true
+    }
+  }
+  const wraps = lengths.map((length, index) => blockColumns[index] || style.tableWidth === 'full' || (style.tableWidth === 'auto' && length > 28))
   const ragged = align => align === 'right' ? '\\raggedleft' : align === 'center' ? '\\centering' : '\\raggedright'
   const columnType = (align, width, wrap) => wrap
     ? `>{${ragged(align)}\\arraybackslash}p{${width.toFixed(4)}\\linewidth}`
@@ -919,6 +938,12 @@ function citationPartsForLatex(node) {
   const sourceParts = node.attrs?.sourceParts
   if (!Array.isArray(sourceParts) || !sourceParts.length) return [{ key: node.attrs?.key }]
   const keys = citationKeys(node.attrs?.key)
+  const partKeys = sourceParts.map(part => citationKeys(part?.key))
+  const keySet = new Set(keys)
+  const covered = new Set(partKeys.flat())
+  if (partKeys.every(list => list.length && list.every(key => keySet.has(key))) && covered.size === keySet.size) {
+    return sourceParts.map((part, index) => ({ ...part, key: partKeys[index].join(',') }))
+  }
   let cursor = 0
   return sourceParts.map((part, index) => {
     const oldCount = citationKeys(part?.key).length
@@ -965,7 +990,7 @@ function nodeLatex(node, context = { images: [] }) {
       }
       else if (mark.type === 'link' && /^(https?:|mailto:)/i.test(mark.attrs?.href || '')) {
         const rawHref = String(mark.attrs.href).replace(/[\\{}\r\n]/g, '')
-        const href = rawHref.replace(/[%#&_$]/g, character => `\\${character}`)
+        const href = rawHref.replace(/\$/g, '%24').replace(/[%#&_]/g, character => `\\${character}`)
         text = `\\href{${href}}{${text}}`
       }
     }
@@ -984,7 +1009,7 @@ function nodeLatex(node, context = { images: [] }) {
     return citationPartsForLatex(node).map(part => citationPartLatex(part, node.attrs?.mode, context)).join('')
   }
   if (node.type === 'crossReference') return `\\ref{${safeLabel(node.attrs?.target)}}`
-  if (node.type === 'footnote') return `\\footnote{${latexEscape(node.attrs?.text || '')}}`
+  if (node.type === 'footnote') return `${context.inHeading ? '\\protect' : ''}\\footnote{${latexEscape(node.attrs?.text || '')}}`
   if (node.type === 'codeBlock') return `\\begin{quote}\\ttfamily\\raggedright\n${textIn(node).split('\n').map(line => `\\mbox{${latexEscape(line).replace(/ /g, '\\ ').replace(/\t/g, '\\ \\ \\ \\ ')}}\\par`).join('\n')}\n\\end{quote}\n`
 
   if (node.type === 'imageBlock') {
@@ -993,7 +1018,7 @@ function nodeLatex(node, context = { images: [] }) {
 
     const extension = match[1] === 'png' ? 'png' : 'jpg'
     const filename = `image-${context.images.length + 1}.${extension}`
-    const caption = String(node.attrs?.caption || '').trim()
+    const caption = String(node.attrs?.caption || '').replace(/\s+/gu, ' ').trim()
     context.images.push({ filename, data: match[2], ...(caption ? { caption } : {}) })
     const graphic = String.raw`\includegraphics[width=0.9\linewidth,keepaspectratio]{${filename}}`
     const captionLine = caption ? `\n\\par\\small\\textit{${latexEscape(caption)}}` : ''
@@ -1036,17 +1061,24 @@ ${graphic}${captionLine}
       const counters = inferred?.numbers && !keepLiteralNumber && !isBibliographyHeading
         ? inferred.numbers.map((number, index) => `\\setcounter{${commands[index + 1]}}{${number - (index === inferred.numbers.length - 1 ? 1 : 0)}}\n`).join('')
         : ''
-      const tocEntry = keepLiteralNumber ? `\\addcontentsline{toc}{${baseCommand}}{${headingText}}` : ''
-      return counters + '\\' + command + `{${headingText}}${tocEntry}${safeLabel(node.attrs?.label) ? `\\label{${safeLabel(node.attrs.label)}}` : ''}\n\n`
+      const hasFootnote = headingContent.some(child => child.type === 'footnote')
+      const shortText = hasFootnote ? headingContent.filter(child => child.type !== 'footnote').map(child => nodeLatex(child, { ...context, inHeading: true })).join('') : headingText
+      const tocEntry = keepLiteralNumber ? `\\addcontentsline{toc}{${baseCommand}}{${shortText}}` : ''
+      const shortArgument = hasFootnote && !command.endsWith('*') ? `[${shortText}]` : ''
+      return counters + '\\' + command + `${shortArgument}{${headingText}}${tocEntry}${safeLabel(node.attrs?.label) ? `\\label{${safeLabel(node.attrs.label)}}` : ''}\n\n`
     }
     case 'bulletList':
       return String.raw`\begin{itemize}
 ${children.map(child => nodeLatex(child, context)).join('')}\end{itemize}
 `
-    case 'orderedList':
+    case 'orderedList': {
+      const enumDepth = Math.min(4, (context.enumDepth || 0) + 1)
+      const counter = ['enumi', 'enumii', 'enumiii', 'enumiv'][enumDepth - 1]
+      const listContext = { ...context, enumDepth }
       return String.raw`\begin{enumerate}
-${node.attrs?.start > 1 ? `\\setcounter{enumi}{${Math.min(9999, Math.floor(node.attrs.start) - 1)}}\n` : ''}${children.map(child => nodeLatex(child, context)).join('')}\end{enumerate}
+${node.attrs?.start > 1 ? `\\setcounter{${counter}}{${Math.min(9999, Math.floor(node.attrs.start) - 1)}}\n` : ''}${children.map(child => nodeLatex(child, listContext)).join('')}\end{enumerate}
 `
+    }
     case 'listItem':
       return String.raw`\item\relax ` + inner
     case 'blockquote':
@@ -1405,7 +1437,7 @@ export function reconcileEditorImagesIntoLatexSource(source, images = [], anchor
       unplacedImages.push(image.filename)
       return
     }
-    const caption = String(image.caption || '').trim()
+    const caption = String(image.caption || '').replace(/\s+/gu, ' ').trim()
     const captionLine = caption ? `\n\\par\\small\\textit{${latexEscape(caption)}}` : ''
     const block = `${editorImageStart}\n\\begin{center}\n\\includegraphics[width=0.9\\linewidth,keepaspectratio]{${image.filename}}${captionLine}\n\\end{center}\n${editorImageEnd}`
     additions.push({ index: insertionIndex, block })
@@ -1416,10 +1448,6 @@ export function reconcileEditorImagesIntoLatexSource(source, images = [], anchor
     source: validImages.length ? ensureLatexPackage(nextSource, 'graphicx') : nextSource,
     unplacedImages,
   }
-}
-
-export function syncEditorImagesIntoLatexSource(source, images = [], anchors = []) {
-  return reconcileEditorImagesIntoLatexSource(source, images, anchors).source
 }
 
 function removeRepeatedTemplateHeading(templateSource, doc) {

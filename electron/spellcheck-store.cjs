@@ -42,9 +42,14 @@ function createSpellcheckStore(directory) {
       const result = { version: 1, words, revision: current.revision + 1 }
       await mkdir(directory, { recursive: true })
       const temporary = `${filename}.${randomUUID()}.tmp`
-      const handle = await require('node:fs/promises').open(temporary, 'wx', 0o600)
-      try { await handle.writeFile(JSON.stringify(result) + '\n', 'utf8'); await handle.sync() } finally { await handle.close() }
-      await renameWithRetry(temporary, filename)
+      try {
+        const handle = await require('node:fs/promises').open(temporary, 'wx', 0o600)
+        try { await handle.writeFile(JSON.stringify(result) + '\n', 'utf8'); await handle.sync() } finally { await handle.close() }
+        await renameWithRetry(temporary, filename)
+      } catch (error) {
+        await require('node:fs/promises').rm(temporary, { force: true }).catch(() => {})
+        throw error
+      }
       await syncDirectory(directory)
       return result
     }),

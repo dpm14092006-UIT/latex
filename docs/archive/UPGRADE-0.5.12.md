@@ -5,4 +5,4 @@
 - Sửa focus khi mở liên kết, tìm kiếm và thay thế bằng bàn phím; không áp dụng phím định dạng khi nhập ở ô phụ hoặc khi xem bản Tổng hợp.
 - Nhãn & chú thích và Thiết lập tài liệu mở đúng thẻ quản lý.
 
-Xem [phím tắt](KEYBOARD-SHORTCUTS.md) và [kết quả rà soát](UI-AUDIT-20261022.md).
+Xem [phím tắt](../KEYBOARD-SHORTCUTS.md) và [kết quả rà soát](UI-AUDIT-20261022.md).

@@ -4,6 +4,32 @@
 
 Thay đổi từng phiên bản: [nhật ký thay đổi](docs/CHANGELOG.md). Tài liệu khác: [trích dẫn](docs/CITATION-GUIDE.md), [thư viện bảng](docs/TABLE-LIBRARY.md), [nhận diện công thức](docs/MATH-SUGGESTION-RECOGNITION.md), [giao diện](docs/UI-MONOCHROME.md), [repo tham khảo thiết kế](docs/DESIGN-REFERENCES.md).
 
+## Mã nguồn và cấu hình hệ thống
+
+- Kho GitHub: <https://github.com/dpm14092006-UIT/latex>
+- Bản phát hành (bộ cài macOS/Windows, dùng cho tự động cập nhật): <https://github.com/dpm14092006-UIT/latex/releases>
+- Báo lỗi / góp ý: <https://github.com/dpm14092006-UIT/latex/issues>
+
+```bash
+git clone https://github.com/dpm14092006-UIT/latex.git
+cd latex
+npm ci
+```
+
+Cấu hình tổng quan:
+
+| Thành phần | Công nghệ | Ghi chú |
+| --- | --- | --- |
+| Giao diện | Vite 8 + MathLive, CodeMirror, PDF.js | Đóng gói dùng giao thức `vietlatex://` |
+| Vỏ desktop | Electron (`electron/`) | Ứng dụng cục bộ cho macOS 26+ và Windows x64 |
+| Backend | Go, chỉ dùng thư viện chuẩn (`backend/`) | Cổng loopback ngẫu nhiên, token riêng |
+| Biên dịch | XeLaTeX, BibTeX/Biber (TeX Live gọn trên Mac; MiKTeX/TeX Live có sẵn trên Windows) | Shell escape tắt, tùy chọn sandbox Docker |
+| Word | Pandoc 3.11 đóng gói, CSL APA cục bộ | Nhập/xuất `.docx` |
+| Môi trường phát triển | Node.js 24 LTS, npm 11, Go 1.26.8+ | Xem mục *Phát triển và đóng gói* |
+| Cập nhật | GitHub Releases | Xem [docs/AUTO-UPDATE.md](docs/AUTO-UPDATE.md) |
+
+Kiến trúc chi tiết: [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## Cài trên MacBook
 
 Mở `release-desktop/mac/Viet-Latex-Studio-<phiên bản>-universal.dmg`, kéo **Viet Latex Studio.app** vào **Applications** rồi mở app. Bộ cài universal dành cho macOS 26+, gồm Electron, backend Go, Pandoc và TeX Live gọn. Không cần Node/Go/MacTeX riêng để sử dụng các mẫu có sẵn, PDF và Word. Bản cục bộ có chữ ký ad-hoc, chưa notarize bằng Apple Developer ID.
@@ -133,7 +159,7 @@ Sau khi sửa một suite lỗi, có thể chạy lại riêng và cập nhật 
 
 ## Giới hạn
 
-Biên dịch: tự chọn 1–8 worker theo CPU/RAM + 8 chờ; dưới 256 MiB RAM trống giảm về 1 worker sau hai lần đo liên tiếp, kể cả khi nhiều worker đang chạy; mỗi lượt chương trình 30 giây; cache 32 bản/32 MiB; PDF tối đa 75 MiB. Tra DOI có hàng đợi riêng 4 chạy + 8 chờ; chẩn đoán môi trường 1 chạy + 2 chờ, quá tải trả 503 kèm Retry-After. Shutdown chặn yêu cầu mới, đánh thức hàng đợi, hủy tác vụ và đợi biên dịch/Word cùng tiến trình khởi động sẵn dọn tài nguyên. Source 800 KiB; tài nguyên 100 tệp, 10 MiB/tệp, tổng 24 MiB; bản thảo tối đa 8 ảnh đã tối ưu. Workspace 128 MiB; Word nhập 25 MiB. Tắt cưỡng bức/mất điện có thể mất phần chưa lưu; backup cùng ổ không thay thế sao lưu sang ổ khác.
+Biên dịch: tự chọn 1–8 worker theo CPU/RAM + 8 chờ; dưới 256 MiB RAM trống giảm về 1 worker sau hai lần đo liên tiếp, kể cả khi nhiều worker đang chạy; mỗi lượt chương trình 30 giây; cache 32 bản/32 MiB; PDF tối đa 75 MiB. Tra DOI có hàng đợi riêng 4 chạy + 8 chờ; chẩn đoán môi trường 1 chạy + 2 chờ, quá tải trả 503 kèm Retry-After. Shutdown chặn yêu cầu mới, đánh thức hàng đợi, hủy tác vụ và đợi biên dịch/Word cùng tiến trình khởi động sẵn dọn tài nguyên. Source 800 KiB; tài nguyên 100 tệp, 10 MiB/tệp, tổng 24 MiB; bản thảo tối đa 30 ảnh đã tối ưu (450 KiB/ảnh, tổng 12 MiB). Workspace 128 MiB; Word nhập 25 MiB. Tắt cưỡng bức/mất điện có thể mất phần chưa lưu; backup cùng ổ không thay thế sao lưu sang ổ khác.
 
 Có đồng bộ phiên bản qua LAN và đồng bộ từng project qua máy chủ chuyển tiếp Internet; chưa có lưu trữ project trên cloud để nhận khi máy giữ project đã tắt, cộng tác gõ đồng thời, tracked changes và tự cập nhật có chữ ký. Chạy trực tiếp trên Intel, Apple Developer ID/notarization và Docker runtime cần kiểm tra riêng. Xem [ARCHITECTURE.md](ARCHITECTURE.md).
 
