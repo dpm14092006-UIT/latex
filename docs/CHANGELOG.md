@@ -2,7 +2,7 @@
 
 Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua mọi phiên bản dưới đây; nâng cấp không cần chuyển đổi tệp hay ghép máy lại.
 
-## Chưa phát hành
+## 0.6.15 — xem PDF mượt, tài liệu dài nhanh hơn
 
 - Xem PDF: khi PDF tự cập nhật, bản cũ vẫn hiện (giữ vị trí cuộn) cho tới khi bản mới vẽ xong, thay vì khung trống nhấp nháy mỗi lần biên dịch.
 - Soạn thảo: tài liệu dài không còn giật khi gõ — nhịp đo phân trang tự giãn theo thời gian đo thực tế (tài liệu ngắn giữ 100 ms); không chuyển bản thảo sang LaTeX lặp lại khi nội dung chưa đổi.
@@ -10,6 +10,7 @@ Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua m
 - Tìm tài liệu ở thanh điều hướng không cần gõ dấu (“tai lieu” tìm thấy “Tài liệu”), giống Bảng lệnh.
 - Quản lý tài liệu: thời điểm “sửa lần cuối” chỉ đổi khi nội dung hoặc tên tài liệu thay đổi; mở tài liệu, chuyển tab hay đổi giao diện không còn ghi đè.
 - Xuất PDF: báo “Đã lưu …” khi xong; lỗi hiện thành thông báo trong ứng dụng thay cho hộp `alert`; ghi qua tệp tạm nên tệp cũ không bị hỏng khi ghi lỗi, và báo rõ khi tệp đang mở trong trình đọc PDF (Windows).
+- Chi tiết: [UPGRADE-0.6.15](UPGRADE-0.6.15.md).
 
 ## 0.6.14 — rà soát toàn hệ thống
 
