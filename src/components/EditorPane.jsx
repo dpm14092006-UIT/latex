@@ -3,7 +3,7 @@ import { EditorContent, useEditorState } from '@tiptap/react'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, BookOpen, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Code, FileText, Highlighter, ImagePlus, IndentDecrease, IndentIncrease, Italic, Link, List, ListOrdered, ListTree, Minus, Omega, Paintbrush, PanelTopOpen, Plus, Quote, Redo2, TextQuote, Library, RemoveFormatting, Search, SeparatorHorizontal, Sigma, Strikethrough, Subscript, Superscript, Table2, Underline, Undo2, X } from 'lucide-react'
-import { FONT_SIZES, HIGHLIGHT_COLORS, MATH_SYMBOLS, TEXT_COLORS, TEXT_SYMBOLS } from '../services/RichTextFormats.js'
+import { FONT_SIZES, HIGHLIGHT_COLORS, MATH_SYMBOLS, TEXT_COLORS, TEXT_SYMBOLS, normalizeLinkInput } from '../services/RichTextFormats.js'
 import { useTrackpadZoom } from '../hooks/useTrackpadZoom.js'
 import ZoomControls, { ZOOM_LEVELS } from './ZoomControls.jsx'
 import { formatShortcut, matchesShortcut, shortcutKeys } from '../services/KeyboardShortcuts.js'
@@ -379,12 +379,13 @@ export default function EditorPane({
     const match = matches.find(item => item.from >= editor.state.selection.to) || matches[0]
     if (match) editor.chain().setTextSelection(match).scrollIntoView().run()
   }
+  const linkHref = normalizeLinkInput(linkUrl)
   const applyLink = () => {
-    if (!editor) return
+    if (!editor || !linkHref) return
     const { empty } = editor.state.selection
-    // With only a caret, insert the address itself as the linked text.
-    if (empty && !editor.isActive('link')) editor.chain().focus().insertContent({ type: 'text', text: linkUrl, marks: [{ type: 'link', attrs: { href: linkUrl } }] }).run()
-    else editor.chain().focus().extendMarkRange('link').setLink({ href: linkUrl }).run()
+    // With only a caret, insert the address as typed as the linked text.
+    if (empty && !editor.isActive('link')) editor.chain().focus().insertContent({ type: 'text', text: linkUrl.trim(), marks: [{ type: 'link', attrs: { href: linkHref } }] }).run()
+    else editor.chain().focus().extendMarkRange('link').setLink({ href: linkHref }).run()
     setShowLink(false)
   }
 
@@ -404,6 +405,10 @@ export default function EditorPane({
     if (!editor || editor.isDestroyed) return undefined
     const view = editor.view
     let paginationTimer = 0
+    // Each pass reflows the whole manuscript twice. Short documents keep the
+    // 100 ms cadence; long ones space passes by their measured cost so typing
+    // does not stall on layout (at most about a fifth of the time is spent here).
+    let paginationCost = 0
 
     // Page spacers are decorations: ProseMirror re-renders a block whose DOM attributes are changed by hand,
     // which silently dropped hand-set spacers and let text run into the gap between pages.
@@ -433,6 +438,7 @@ export default function EditorPane({
       const scrollTop = stage?.scrollTop ?? 0
       // Measure the layout without spacers (CSS on the paper, which ProseMirror does not own), so each pass
       // starts from the natural flow instead of the previous pass's result.
+      const started = performance.now()
       paper.classList.add('is-measuring-pages')
       let layout
       try {
@@ -441,6 +447,7 @@ export default function EditorPane({
         paper.classList.remove('is-measuring-pages')
         // The stage scrolls smoothly; restoring a clamped offset must not animate.
         if (stage && stage.scrollTop !== scrollTop) stage.scrollTo({ top: scrollTop, behavior: 'instant' })
+        paginationCost = performance.now() - started
       }
 
       const current = pagePaginationKey.getState(view.state)?.spacers || []
@@ -464,7 +471,7 @@ export default function EditorPane({
       paginationTimer = window.setTimeout(() => {
         paginationTimer = 0
         paginate()
-      }, 100)
+      }, Math.min(800, Math.max(100, Math.round(paginationCost * 4))))
     }
     paginationRefreshRef.current = schedulePagination
 
@@ -719,7 +726,7 @@ export default function EditorPane({
       </div>
 
       {!readOnly && showFind && <div className="studio-inline-tools" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setShowFind(false); editor?.view.focus() } }}><input ref={findInputRef} aria-label="Tìm trong bản thảo" placeholder="Tìm nội dung…" value={findText} onChange={event => setFindText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); search() } }} /><input ref={replacementInputRef} aria-label="Thay bằng" placeholder="Thay bằng…" value={replacement} onChange={event => setReplacement(event.target.value)} /><button type="button" onClick={() => search()}>Tìm tiếp</button><button type="button" onClick={() => { if (editor && findText && findTextMatches(editor.state.doc, findText).some(match => match.from === editor.state.selection.from && match.to === editor.state.selection.to)) editor.chain().focus().insertContent(replacement).run(); search() }}>Thay</button><button type="button" onClick={() => search(true)}>Thay tất cả</button><span role="status">{findMessage}</span><button type="button" className="noir-inline-close" aria-label="Đóng tìm kiếm" title="Đóng tìm kiếm · Esc" onClick={() => { setShowFind(false); editor?.view.focus() }}><X size={14} /></button></div>}
-      {!readOnly && showLink && <div className="studio-inline-tools" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setShowLink(false); editor?.view.focus() } }}><input ref={linkInputRef} aria-label="Địa chỉ liên kết" placeholder="https://…" value={linkUrl} onChange={event => setLinkUrl(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && /^(https?:\/\/|mailto:)/i.test(linkUrl)) { event.preventDefault(); applyLink() } }} /><button type="button" disabled={!/^(https?:\/\/|mailto:)/i.test(linkUrl)} onClick={() => { applyLink() }}>Áp dụng</button><button type="button" onClick={() => { editor?.chain().focus().unsetLink().run(); setShowLink(false) }}>Gỡ liên kết</button><button type="button" className="noir-inline-close" aria-label="Đóng công cụ liên kết" title="Đóng công cụ liên kết · Esc" onClick={() => { setShowLink(false); editor?.view.focus() }}><X size={14} /></button></div>}
+      {!readOnly && showLink && <div className="studio-inline-tools" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setShowLink(false); editor?.view.focus() } }}><input ref={linkInputRef} aria-label="Địa chỉ liên kết" placeholder="example.com hoặc email…" value={linkUrl} onChange={event => setLinkUrl(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && linkHref) { event.preventDefault(); applyLink() } }} /><button type="button" disabled={!linkHref} title={linkUrl.trim() && !linkHref ? 'Nhập địa chỉ web (ví dụ example.com) hoặc email' : undefined} onClick={() => { applyLink() }}>Áp dụng</button><button type="button" onClick={() => { editor?.chain().focus().unsetLink().run(); setShowLink(false) }}>Gỡ liên kết</button><button type="button" className="noir-inline-close" aria-label="Đóng công cụ liên kết" title="Đóng công cụ liên kết · Esc" onClick={() => { setShowLink(false); editor?.view.focus() }}><X size={14} /></button></div>}
       {!readOnly && format.inTable && <div className="studio-inline-tools" role="toolbar" aria-label="Công cụ bảng">
         <button type="button" onClick={onOpenTableLibrary} title="Chọn kiểu bảng, căn cột, cỡ chữ, giãn dòng và xem mã LaTeX"><Table2 size={14} /> Kiểu bảng</button>
         {[['left', 'Căn trái ô', AlignLeft], ['center', 'Căn giữa ô', AlignCenter], ['right', 'Căn phải ô', AlignRight]].map(([value, label, Icon]) => <button type="button" key={value} title={label} aria-label={label} onClick={() => editor.chain().focus().setCellAttribute('align', value).run()}><Icon size={14} /></button>)}

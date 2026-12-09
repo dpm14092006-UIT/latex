@@ -5,7 +5,7 @@ import { isValidDocument } from '../src/services/DocumentData.js'
 import { createProject, createTask, sanitizeWorkspace } from '../src/services/WorkspaceData.js'
 import { importWordAst, readLatexSource, toWordAst, WORD_PAGE_BREAK } from '../src/services/WordDocument.js'
 import { bytesToBase64 } from '../src/services/ProjectAssets.js'
-import { normalizeColor, normalizeTextColor, normalizeDocumentTextColors, normalizeFontSize } from '../src/services/RichTextFormats.js'
+import { normalizeColor, normalizeTextColor, normalizeDocumentTextColors, normalizeFontSize, normalizeLinkInput } from '../src/services/RichTextFormats.js'
 import { normalizeDocumentSpacing } from '../src/services/DocumentSpacing.js'
 
 const doc = content => ({ type: 'doc', content })
@@ -245,4 +245,17 @@ test('dark-theme neutral foregrounds print as automatic text while authored colo
   const project = createProject('Existing project', task)
   const workspace = sanitizeWorkspace({ projects: [project], activeProjectId: project.id })
   assert.deepEqual(workspace.projects[0].tasks[0].document, repaired)
+})
+
+test('link box accepts bare domains and email addresses', () => {
+  assert.equal(normalizeLinkInput('https://example.com/a?b=1'), 'https://example.com/a?b=1')
+  assert.equal(normalizeLinkInput('  HTTP://localhost:5176  '), 'HTTP://localhost:5176')
+  assert.equal(normalizeLinkInput('mailto:ban@example.com'), 'mailto:ban@example.com')
+  assert.equal(normalizeLinkInput('example.com'), 'https://example.com')
+  assert.equal(normalizeLinkInput('www.uit.edu.vn/tuyen-sinh#muc-1'), 'https://www.uit.edu.vn/tuyen-sinh#muc-1')
+  assert.equal(normalizeLinkInput('tiếng-việt.vn'), 'https://tiếng-việt.vn')
+  assert.equal(normalizeLinkInput('ban@example.com'), 'mailto:ban@example.com')
+  for (const value of ['', '   ', 'https://', 'mailto:', 'javascript:alert(1)', 'file:///etc/passwd', 'not a url', 'example', 'a b.com', '1.2']) {
+    assert.equal(normalizeLinkInput(value), '', value)
+  }
 })

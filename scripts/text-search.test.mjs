@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Schema } from '@tiptap/pm/model'
-import { findTextMatches } from '../src/services/TextSearch.js'
+import { findTextMatches, foldSearchText, matchesSearchQuery } from '../src/services/TextSearch.js'
 
 const schema = new Schema({
   nodes: {
@@ -32,4 +32,14 @@ test('matches never cross inline objects or paragraphs', () => {
   const doc = schema.node('doc', null, [paragraph(text('ab'), schema.node('math'), text('cd')), paragraph(text('b')), paragraph(text('c'))])
   assert.equal(findTextMatches(doc, 'bc').length, 0)
   assert.equal(findTextMatches(doc, '').length, 0)
+})
+
+test('name search ignores case and Vietnamese diacritics', () => {
+  assert.equal(foldSearchText('  Tài liệu ĐỒ ÁN  '), 'tai lieu do an')
+  assert.equal(matchesSearchQuery('Tài liệu tham khảo', 'tai lieu'), true)
+  assert.equal(matchesSearchQuery('Đề cương luận văn', 'de cuong'), true)
+  // Text pasted from macOS/PDF uses combining marks (NFD).
+  assert.equal(matchesSearchQuery('Ta\u0300i lie\u0323\u0302u', 'tài liệu'), true)
+  assert.equal(matchesSearchQuery('Xuất PDF', 'word'), false)
+  assert.equal(matchesSearchQuery('Bất kỳ', '   '), true)
 })

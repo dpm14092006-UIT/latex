@@ -6,12 +6,20 @@ import { useTrackpadZoom } from '../hooks/useTrackpadZoom.js'
 const PdfPageCanvas = memo(function PdfPageCanvas({ pdf, pageNumber, width, zoom, shouldRender, onRendered, onError }) {
   const canvasRef = useRef(null)
   const [rendering, setRendering] = useState(true)
+  // Whether the visible canvas already shows a page. A live recompile then
+  // repaints over it instead of blanking the page and showing a spinner.
+  const [painted, setPainted] = useState(false)
   const [pageSize, setPageSize] = useState({ width: 595.28, height: 841.89 })
+
+  useEffect(() => {
+    if (!shouldRender) setPainted(false)
+  }, [shouldRender])
 
   useEffect(() => {
     if (!pdf || !width) return undefined
     let disposed = false
     let renderTask
+    let buffer
     setRendering(true)
     async function render() {
       let page
@@ -24,21 +32,30 @@ const PdfPageCanvas = memo(function PdfPageCanvas({ pdf, pageNumber, width, zoom
         const scale = Math.max(.1, Math.min((width - 40) / base.width, 1.5)) * zoom
         const viewport = page.getViewport({ scale })
         const ratio = Math.min(window.devicePixelRatio || 1, 2)
+        if (!canvasRef.current) return
+        // Resizing a canvas clears it, so render off-screen and copy the finished
+        // page: the previous revision stays visible until the new one is ready.
+        buffer = document.createElement('canvas')
+        buffer.width = Math.ceil(viewport.width * ratio)
+        buffer.height = Math.ceil(viewport.height * ratio)
+        renderTask = page.render({ canvasContext: buffer.getContext('2d', { alpha: false }), viewport, transform: [ratio, 0, 0, ratio, 0, 0], background: '#fff' })
+        await renderTask.promise
         const canvas = canvasRef.current
-        if (!canvas) return
-        canvas.width = Math.ceil(viewport.width * ratio)
-        canvas.height = Math.ceil(viewport.height * ratio)
+        if (disposed || !canvas) return
+        if (canvas.width !== buffer.width) canvas.width = buffer.width
+        if (canvas.height !== buffer.height) canvas.height = buffer.height
         canvas.style.width = `${viewport.width}px`
         canvas.style.height = `${viewport.height}px`
-        renderTask = page.render({ canvasContext: canvas.getContext('2d', { alpha: false }), viewport, transform: [ratio, 0, 0, ratio, 0, 0], background: '#fff' })
-        await renderTask.promise
-        if (disposed) return
+        canvas.getContext('2d', { alpha: false }).drawImage(buffer, 0, 0)
+        setPainted(true)
         setRendering(false)
         onRendered()
       } catch (cause) {
         if (!disposed) { setRendering(false); onError(cause, pdf) }
       } finally {
         page?.cleanup()
+        // Release the bitmap now instead of waiting for garbage collection.
+        if (buffer) { buffer.width = 0; buffer.height = 0 }
       }
     }
     render()
@@ -51,8 +68,9 @@ const PdfPageCanvas = memo(function PdfPageCanvas({ pdf, pageNumber, width, zoom
   if (!shouldRender) return <div className="studio-pdf-page studio-pdf-page-placeholder" data-pdf-page={pageNumber} style={size} aria-label={`Trang ${pageNumber}`} />
 
   return <div className="studio-pdf-page" data-pdf-page={pageNumber} style={size} aria-busy={rendering}>
-    <canvas ref={canvasRef} aria-label={`Trang ${pageNumber} của tài liệu PDF`} />
-    {rendering && <span className="studio-pdf-page-loading"><LoaderCircle size={14} className="animate-spin" />Đang hiển thị trang {pageNumber}…</span>}
+    {/* Until the new bitmap arrives, an earlier one is stretched to the new page box. */}
+    <canvas ref={canvasRef} style={{ width: size.width, height: size.height }} aria-label={`Trang ${pageNumber} của tài liệu PDF`} />
+    {rendering && !painted && <span className="studio-pdf-page-loading"><LoaderCircle size={14} className="animate-spin" />Đang hiển thị trang {pageNumber}…</span>}
   </div>
 })
 
@@ -70,7 +88,6 @@ async function findLastImagePage(pdf, imageOperators) {
 }
 
 function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWarning, controlsCollapsed = false }) {
-  const savedScrollRef = useRef(0)
   const containerRef = useRef(null)
   const canvasStageRef = useRef(null)
   const pageStackRef = useRef(null)
@@ -130,12 +147,13 @@ function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWarning, controlsC
   useEffect(() => {
     let disposed = false
     let task
-    const stage = canvasStageRef.current
+    let handedOff = false
     const controller = new AbortController()
     const { imageCount: imageCountAtLoad, imageFocusKey: imageFocusKeyAtLoad } = imageFocusRequestRef.current
     const shouldFocusImage = imageCountAtLoad > 0 && focusedImageKeyRef.current !== imageFocusKeyAtLoad
     pendingImagePageRef.current = null
-    setPdf(null)
+    // The previous revision stays on screen (and keeps its scroll position)
+    // until this one has loaded; live updates no longer flash an empty pane.
     setError('')
     if (imageCountAtLoad === 0 || shouldFocusImage) setImageMissing(false)
     setRendering(true)
@@ -152,6 +170,9 @@ function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWarning, controlsC
         const document = await task.promise
         if (disposed) return
 
+        // From here the document belongs to the displayed-PDF effect below,
+        // which destroys it once a newer revision replaces it.
+        handedOff = true
         loadedPdfRef.current = document
         setPdf(document)
         setPageNumber(number => Math.min(number, document.numPages))
@@ -182,13 +203,18 @@ function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWarning, controlsC
       } catch (cause) { if (!disposed) { setError(cause.message); setRendering(false) } }
     }
     load()
-    return () => { savedScrollRef.current = stage?.scrollTop || 0; disposed = true; loadedPdfRef.current = null; controller.abort(); task?.destroy() }
+    return () => { disposed = true; controller.abort(); if (!handedOff) void task?.destroy() }
   }, [src])
 
+  // Destroy each displayed revision after its replacement has been committed
+  // (its pages' render tasks are cancelled first), and on unmount.
   useEffect(() => {
-    if (!pdf || !savedScrollRef.current || pendingImagePageRef.current !== null) return undefined
-    const frame = requestAnimationFrame(() => canvasStageRef.current?.scrollTo({ top: savedScrollRef.current, behavior: 'instant' }))
-    return () => cancelAnimationFrame(frame)
+    if (!pdf) return undefined
+    return () => {
+      if (loadedPdfRef.current === pdf) loadedPdfRef.current = null
+      // pdf.js destroys a document (and its worker) through its loading task.
+      void pdf.loadingTask?.destroy().catch(() => {})
+    }
   }, [pdf])
 
   useEffect(() => {
@@ -248,7 +274,7 @@ function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWarning, controlsC
     </div>
     {imageMissing && !imageSyncWarning && <p className="studio-alert" role="status">Bản thảo có ảnh nhưng PDF không có trang chứa ảnh. Hãy kiểm tra LaTeX source và biên dịch lại.</p>}
     <div ref={canvasStageRef} className="studio-pdf-canvas" data-navigation={navigation} aria-label="Các trang PDF" aria-busy={rendering} onScroll={onPageRendered}>
-      {rendering && <span className="studio-pdf-loading" role="status"><LoaderCircle size={14} className="animate-spin" />Đang hiển thị trang…</span>}
+      {rendering && !pdf && <span className="studio-pdf-loading" role="status"><LoaderCircle size={14} className="animate-spin" />Đang hiển thị trang…</span>}
       <div ref={pageStackRef} className="studio-pdf-page-stack">
       {visiblePages.map(number => <PdfPageCanvas key={number} pdf={pdf} pageNumber={number} width={width} zoom={zoom} shouldRender={navigation === 'page' || Math.abs(number - pageNumber) <= 1} onRendered={onPageRendered} onError={onPageError} />)}
       </div>

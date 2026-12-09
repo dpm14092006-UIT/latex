@@ -1,10 +1,10 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu, net, powerMonitor, powerSaveBlocker, protocol, safeStorage, screen, session, shell } = require('electron')
 const { existsSync, mkdirSync, readFileSync } = require('node:fs')
-const { writeFile } = require('node:fs/promises')
 const { basename, isAbsolute, join, resolve } = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { APP_HOST, APP_SCHEME, createRendererProtocolHandler, isTrustedDevRendererUrl } = require('./app-protocol.cjs')
 const { createWorkspaceStore } = require('./workspace-store.cjs')
+const { writePdfFile } = require('./pdf-file.cjs')
 const { createSpellcheckStore } = require('./spellcheck-store.cjs')
 const { createGemini } = require('./gemini.cjs')
 const { safeExternalUrl } = require('./external-links.cjs')
@@ -287,8 +287,7 @@ function registerNativeActions() {
       properties: ['showOverwriteConfirmation', 'createDirectory'],
     })
     if (canceled || !filePath) return { saved: false, canceled: true }
-    await writeFile(filePath, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength))
-    return { saved: true }
+    return writePdfFile(filePath, bytes)
   })
 }
 
