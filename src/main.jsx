@@ -468,6 +468,16 @@ function App({ initialWorkspace }) {
     const storedDocument = activeTask.document
     return normalizeDocumentHeadings(normalizeDocumentDelimiters(isValidDocument(storedDocument) ? normalizeDocumentContent(storedDocument) : starter))
   })
+  // Edits to the open document's content (not opening it, the theme or the
+  // view) bump this; a task's updatedAt only advances when it did.
+  const contentRevisionRef = useRef(0)
+  const stampedRevisionRef = useRef(0)
+  const loadingTaskContentRef = useRef(true)
+  const contentStamp = useCallback(() => {
+    if (stampedRevisionRef.current === contentRevisionRef.current) return {}
+    stampedRevisionRef.current = contentRevisionRef.current
+    return { updatedAt: Date.now() }
+  }, [])
   const docSnapshotTimerRef = useRef(0)
   const docSnapshotVersionRef = useRef(0)
   const editor = useEditor({
@@ -516,6 +526,7 @@ function App({ initialWorkspace }) {
     onUpdate: ({ editor: updatedEditor, transaction, appendedTransactions }) => {
       if (!transaction.docChanged && !appendedTransactions?.some(item => item.docChanged)) return
       if (summaryModeRef.current) return
+      contentRevisionRef.current += 1
       const version = ++docSnapshotVersionRef.current
       window.clearTimeout(docSnapshotTimerRef.current)
       docSnapshotTimerRef.current = window.setTimeout(() => {
@@ -720,11 +731,19 @@ function App({ initialWorkspace }) {
       sourceDraftBackup,
       activeDocumentTemplateId,
       settings, assets, sourceTrusted,
-      updatedAt: Date.now(),
+      ...contentStamp(),
     })
     return writeWorkspace(next)
-  }, [title, docData, sourceDraft, sourceEdited, sourceDraftBackup, activeDocumentTemplateId, activeProject.id, activeTask.id, settings, assets, sourceTrusted, editor, writeWorkspace])
+  }, [title, docData, sourceDraft, sourceEdited, sourceDraftBackup, activeDocumentTemplateId, activeProject.id, activeTask.id, settings, assets, sourceTrusted, editor, writeWorkspace, contentStamp])
+  useEffect(() => {
+    if (!loadingTaskContentRef.current) contentRevisionRef.current += 1
+  }, [title, sourceDraft, sourceEdited, sourceDraftBackup, activeDocumentTemplateId, settings, assets, sourceTrusted])
+  // Runs after the effect above on every render: values set by loading a task
+  // are not edits, later changes are.
+  useEffect(() => { loadingTaskContentRef.current = false })
   const loadTaskIntoEditor = task => {
+    loadingTaskContentRef.current = true
+    stampedRevisionRef.current = contentRevisionRef.current
     sourceSyncRequestRef.current += 1
     docSnapshotVersionRef.current += 1
     window.clearTimeout(docSnapshotTimerRef.current)
@@ -847,7 +866,7 @@ function App({ initialWorkspace }) {
         sourceDraftBackup: latest.sourceDraftBackup,
         activeDocumentTemplateId: latest.activeDocumentTemplateId,
         settings: latest.settings, assets: latest.assets, sourceTrusted: latest.sourceTrusted,
-        updatedAt: Date.now(),
+        ...contentStamp(),
       }) : current
       workspaceRef.current = snapshot
       const workspace = {
