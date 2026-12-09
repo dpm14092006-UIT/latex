@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { formatShortcut } from '../services/KeyboardShortcuts.js'
+import { matchesSearchQuery } from '../services/TextSearch.js'
 import { BookOpen, FileText, FolderPlus, Plus, Search, Trash2, X } from 'lucide-react'
 
 export default function StudioNavigation({ projects, activeProject, activeTaskId, currentTitle, outline, open, onToggle, onClose, isCompact, onSelect, onProjectChange, onCreateProject, onCreateTask, onJump, onTemplates, onDelete, onCommand, blocked, summary = false }) {
   const [query, setQuery] = useState('')
   const searchRef = useRef(null)
   const runAction = action => { if (isCompact) onClose(); action() }
-  const results = (query.trim() ? projects : [activeProject]).flatMap(project => project.tasks.map(task => ({ ...task, projectId: project.id, projectName: project.name, title: task.id === activeTaskId ? currentTitle : task.title }))).filter(task => `${task.title} ${task.projectName}`.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi')))
+  const results = (query.trim() ? projects : [activeProject]).flatMap(project => project.tasks.map(task => ({ ...task, projectId: project.id, projectName: project.name, title: task.id === activeTaskId ? currentTitle : task.title }))).filter(task => matchesSearchQuery(`${task.title || 'Chưa đặt tên'} ${task.projectName}`, query))
   useEffect(() => {
     if (!isCompact || !open) return
     const previous = document.activeElement

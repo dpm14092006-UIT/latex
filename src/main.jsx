@@ -416,6 +416,11 @@ function App({ initialWorkspace }) {
   const [managerOpen, setManagerOpen] = useState(false)
   const [referencesDialog, setReferencesDialog] = useState(null)
   const [workspaceNotice, setWorkspaceNotice] = useState(initialWorkspace?.recoveryMessage || '')
+  // Confirmations (e.g. a saved export) clear themselves unless a newer notice replaced them.
+  const showTransientNotice = text => {
+    setWorkspaceNotice(text)
+    window.setTimeout(() => setWorkspaceNotice(current => current === text ? '' : current), 6000)
+  }
   const [syncStatus, setSyncStatus] = useState(null)
   const updates = useAppUpdates()
   const syncBusyRef = useRef(null)
@@ -1019,9 +1024,19 @@ function App({ initialWorkspace }) {
       .then(module => setKatexRenderer(() => module.default))
       .catch(error => console.error('Không thể tải KaTeX:', error))
   }, [formulaOpen, libraryOpen, katexRenderer])
+  const liveLatexCacheRef = useRef(null)
   const captureCompileInput = useCallback(({ trusted = sourceTrusted } = {}) => {
     // Manual update/export reads the editor itself, not its deferred 120 ms snapshot.
-    const live = toLatex(editor?.getJSON() || docData, title, activeDocumentTemplate?.source, settings)
+    // ProseMirror documents are immutable: while the editor state is unchanged the
+    // previous serialization is reused (this runs on every snapshot, deferred
+    // render and sync tick, and a long manuscript takes a while to serialize).
+    const doc = editor && !editor.isDestroyed ? editor.state.doc : null
+    const templateSource = activeDocumentTemplate?.source
+    const cached = liveLatexCacheRef.current
+    const live = doc && cached?.doc === doc && cached.title === title && cached.templateSource === templateSource && cached.settings === settings
+      ? cached.live
+      : toLatex(doc ? editor.getJSON() : docData, title, templateSource, settings)
+    if (doc) liveLatexCacheRef.current = { doc, title, templateSource, settings, live }
     const source = sourceEditedRef.current
       ? reconcileEditorImagesIntoLatexSource(sourceDraftRef.current, live.images, live.imageAnchors).source
       : live.latex
@@ -1289,7 +1304,8 @@ function App({ initialWorkspace }) {
       } while (!current)
       if (window.desktopAPI?.savePdf) {
         const bytes = new Uint8Array(await blob.arrayBuffer())
-        await window.desktopAPI.savePdf(bytes, filename)
+        const result = await window.desktopAPI.savePdf(bytes, filename)
+        if (result?.saved) showTransientNotice(`Đã lưu ${result.name || filename}.`)
       } else {
         const url = URL.createObjectURL(blob)
         const anchor = window.document.createElement('a'); anchor.href = url; anchor.download = filename; anchor.click()
@@ -1298,7 +1314,9 @@ function App({ initialWorkspace }) {
     } catch (error) {
       if (error.name !== 'AbortError') {
         console.error(error)
-        alert(`Chưa thể lưu PDF. ${error.message || 'Hãy thử lại.'}`)
+        // A banner instead of alert(): it does not freeze the window and stays readable.
+        const detail = String(error.message || 'Hãy thử lại.').replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '')
+        setWorkspaceNotice(`Chưa thể lưu PDF. ${detail}`)
       }
     } finally {
       setExporting(false)

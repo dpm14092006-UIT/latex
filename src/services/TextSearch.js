@@ -7,6 +7,17 @@ function searchKey(text) {
   return text.normalize('NFC').toLocaleLowerCase()
 }
 
+// Loose key for picking an item by name (documents, commands): case and
+// Vietnamese diacritics are ignored, so "tai lieu" finds "Tài liệu".
+export function foldSearchText(value) {
+  return String(value ?? '').normalize('NFD').replace(/\p{M}+/gu, '').replace(/đ/giu, 'd').toLocaleLowerCase('vi').trim()
+}
+
+export function matchesSearchQuery(text, query) {
+  const needle = foldSearchText(query)
+  return !needle || foldSearchText(text).includes(needle)
+}
+
 export function findTextMatches(doc, query) {
   const needle = searchKey(String(query || ''))
   if (!needle) return []

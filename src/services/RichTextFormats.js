@@ -25,6 +25,19 @@ export const TEXT_SYMBOLS = ['©', '®', '™', '°', '±', '×', '÷', '→', '
 // Symbols missing from the text font are inserted as inline math instead.
 export const MATH_SYMBOLS = [['≤', '\\leq'], ['≥', '\\geq'], ['≠', '\\neq'], ['≈', '\\approx'], ['↔', '\\leftrightarrow'], ['⇒', '\\Rightarrow'], ['⇔', '\\Leftrightarrow'], ['∈', '\\in'], ['∉', '\\notin'], ['⊂', '\\subset'], ['∪', '\\cup'], ['∩', '\\cap'], ['∀', '\\forall'], ['∃', '\\exists'], ['α', '\\alpha'], ['β', '\\beta'], ['γ', '\\gamma'], ['Δ', '\\Delta'], ['π', '\\pi'], ['Ω', '\\Omega'], ['∑', '\\sum'], ['∫', '\\int'], ['✓', '\\checkmark']]
 
+// The link box accepts what people usually type: "example.com/a", "www.x.vn"
+// or "ten@example.com" become https:// and mailto: links. Returns '' when the
+// input cannot be a web or mail address (the PDF and Word exports only keep
+// http(s) and mailto links).
+export function normalizeLinkInput(value) {
+  const input = String(value ?? '').trim()
+  if (!input || /\s/u.test(input) || input.length > 2048) return ''
+  if (/^(?:https?:\/\/[^/?#\s]+|mailto:[^@\s]+@[^@\s]+)/iu.test(input)) return input
+  if (/^[^@\s/:]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+$/u.test(input)) return `mailto:${input}`
+  if (/^(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+\p{L}{2,}(?::\d{1,5})?(?:[/?#]\S*)?$/u.test(input)) return `https://${input}`
+  return ''
+}
+
 // Pasted HTML (Word, web pages) carries arbitrary CSS; map it onto values the
 // serializer accepts, or drop it, rather than letting it invalidate a document.
 export function normalizeColor(value) {

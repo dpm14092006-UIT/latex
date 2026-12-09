@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
+import { matchesSearchQuery } from '../services/TextSearch.js'
 
 export default function CommandPalette({ commands, onClose }) {
   const ref = useRef(null)
   const [query, setQuery] = useState('')
-  const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
-  const matches = commands.filter(command => normalize(command.label).includes(normalize(query)))
+  const matches = commands.filter(command => matchesSearchQuery(command.label, query))
   useEffect(() => { const dialog = ref.current; const previous = document.activeElement; dialog.showModal(); return () => { dialog.close(); if (previous?.isConnected) previous.focus() } }, [])
   const run = command => { onClose(); command.run() }
   // Escape is consumed here (onCancel stays as a fallback) so the editor's document-level Escape does not also collapse its toolbar.
