@@ -8,6 +8,7 @@ Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua m
 - Soạn thảo: tài liệu dài không còn giật khi gõ — nhịp đo phân trang tự giãn theo thời gian đo thực tế (tài liệu ngắn giữ 100 ms); không chuyển bản thảo sang LaTeX lặp lại khi nội dung chưa đổi.
 - Liên kết: gõ `example.com`, `www.…` hoặc địa chỉ email là đủ, ứng dụng tự thêm `https://` hoặc `mailto:`.
 - Tìm tài liệu ở thanh điều hướng không cần gõ dấu (“tai lieu” tìm thấy “Tài liệu”), giống Bảng lệnh.
+- Quản lý tài liệu: thời điểm “sửa lần cuối” chỉ đổi khi nội dung hoặc tên tài liệu thay đổi; mở tài liệu, chuyển tab hay đổi giao diện không còn ghi đè.
 - Xuất PDF: báo “Đã lưu …” khi xong; lỗi hiện thành thông báo trong ứng dụng thay cho hộp `alert`; ghi qua tệp tạm nên tệp cũ không bị hỏng khi ghi lỗi, và báo rõ khi tệp đang mở trong trình đọc PDF (Windows).
 
 ## 0.6.14 — rà soát toàn hệ thống
