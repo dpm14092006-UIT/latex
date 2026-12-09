@@ -44,6 +44,9 @@ jobs:
           UI_TEST_BROWSER: chromium
       - run: npm run test:document-frame
       - run: npm run test:shortcuts
+      # The table deletion check compiles a real PDF to prove deleted rows leave no gap.
+      - name: Install XeLaTeX
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends texlive-xetex texlive-latex-recommended texlive-fonts-recommended fonts-lmodern
       - run: npm run test:table-deletion:ui
       - run: npm run build
       - run: npm run test:spellcheck:ui
