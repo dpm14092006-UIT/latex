@@ -2,6 +2,14 @@
 
 Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua mọi phiên bản dưới đây; nâng cấp không cần chuyển đổi tệp hay ghép máy lại.
 
+## 0.6.16 — thư mục và tài liệu kiểu Google Drive
+
+- Thanh bên là cây thư mục: thư mục mở/thu gọn được, tài liệu nằm bên trong; tìm kiếm khớp cả tên thư mục. Thay cho ô chọn “Dự án” và danh sách tài liệu phẳng.
+- Menu “⋯” cho thư mục và tài liệu: đổi tên, tạo bản sao, chuyển sang thư mục khác, xóa (xác nhận ngay trong menu, vẫn tự sao lưu trước khi xóa). Nhấp đúp để đổi tên tại chỗ.
+- Nút “+ Mới” và menu “Tệp” trên thanh tiêu đề gom tạo mới, mở thư mục, nhập, tải xuống (PDF/Word/.vls), lưu ngay và lịch sử phiên bản.
+- Nhập Word/LaTeX vào thư mục đang mở thay vì tạo dự án mới mỗi lần; tên thư mục tự thêm “(2)” khi trùng; thư mục rỗng sau khi chuyển tài liệu tự được xóa. Tài liệu được chuyển nhận mã mới để đồng bộ coi như xóa ở thư mục cũ và tạo ở thư mục mới.
+- Chi tiết: [UPGRADE-0.6.16](UPGRADE-0.6.16.md).
+
 ## 0.6.15 — xem PDF mượt, tài liệu dài nhanh hơn
 
 - Xem PDF: khi PDF tự cập nhật, bản cũ vẫn hiện (giữ vị trí cuộn) cho tới khi bản mới vẽ xong, thay vì khung trống nhấp nháy mỗi lần biên dịch.
