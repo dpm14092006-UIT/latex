@@ -34,20 +34,20 @@ function renderFormula(renderer, latex, displayMode) {
   }
 }
 
-export function WorkspaceDialog({ type, value, onChange, onClose, onSave, frame, onFrameChange, templates = [] }) {
+export function WorkspaceDialog({ type, value, onChange, onClose, onSave, frame, onFrameChange, templates = [], folderName = '' }) {
   if (!type) return null
   const isProject = type === 'project'
-  const label = isProject ? 'Tên dự án' : 'Tên tab'
+  const label = isProject ? 'Tên thư mục' : 'Tên tài liệu'
   const Icon = isProject ? FolderPlus : FilePlus2
-  const title = isProject ? 'Tạo dự án mới' : 'Tạo tab mới'
+  const title = isProject ? 'Thư mục mới' : 'Tài liệu mới'
   return <DialogFrame title={title} Icon={Icon} width={680} onClose={onClose}>
-    <p className="studio-dialog-note">{isProject ? 'Mỗi dự án có các tab nội dung riêng và một bản tổng hợp.' : 'Tab mới sẽ được lưu trong dự án đang chọn.'}</p>
+    <p className="studio-dialog-note">{isProject ? 'Thư mục gom các tài liệu liên quan (ví dụ các chương của luận văn). Bạn có thể ghép chúng thành một bản tổng hợp.' : `Tài liệu được tự lưu trong thư mục “${folderName}”. Có thể chuyển sang thư mục khác bất cứ lúc nào.`}</p>
     <label className="label" htmlFor="workspace-item-name">{label}</label>
     <input id="workspace-item-name" className="field" autoFocus maxLength={160} value={value} onChange={event => onChange(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && value.trim()) onSave() }} placeholder={isProject ? 'Ví dụ: Luận văn tốt nghiệp' : 'Ví dụ: Chương 1 — Tổng quan'} />
     {frame && <div className="studio-new-document-frame">
       <p className="studio-dialog-note">Thiết lập khung trước khi tạo: tiêu đề → tác giả / ngày → Abstract → mục lục (nếu bật) → nội dung theo mẫu.</p>
       <label>Mẫu khung tài liệu<select aria-label="Mẫu khung tài liệu" className="field" value={frame.templateId} onChange={event => onFrameChange({ ...frame, templateId: event.target.value })}><option value="">Bài viết mặc định — một cột</option>{templates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      {isProject && <label>Tiêu đề tài liệu đầu tiên<input className="field" maxLength={160} value={frame.documentTitle} onChange={event => onFrameChange({ ...frame, documentTitle: event.target.value })} placeholder="Để trống để dùng tên dự án" /></label>}
+      {isProject && <label>Tiêu đề tài liệu đầu tiên<input className="field" maxLength={160} value={frame.documentTitle} onChange={event => onFrameChange({ ...frame, documentTitle: event.target.value })} placeholder="Để trống để dùng tên thư mục" /></label>}
       <div className="studio-settings-grid">
         <label>Tác giả<input className="field" maxLength={500} value={frame.settings.author} onChange={event => onFrameChange({ ...frame, settings: { ...frame.settings, author: event.target.value } })} /></label>
         <label>Ngày hiển thị<input className="field" maxLength={100} placeholder="Ví dụ: October 2026" value={frame.settings.date} onChange={event => onFrameChange({ ...frame, settings: { ...frame.settings, date: event.target.value } })} /></label>
@@ -59,7 +59,7 @@ export function WorkspaceDialog({ type, value, onChange, onClose, onSave, frame,
       <span />
       <div className="flex gap-2">
         <button type="button" className="btn" onClick={onClose}>Hủy</button>
-        <button type="button" className="btn btn--solid" disabled={!value.trim()} onClick={onSave}><Plus size={14} /> Tạo {isProject ? 'dự án' : 'tab'}</button>
+        <button type="button" className="btn btn--solid" disabled={!value.trim()} onClick={onSave}><Plus size={14} /> {isProject ? 'Tạo thư mục' : 'Tạo tài liệu'}</button>
       </div>
     </div>
   </DialogFrame>

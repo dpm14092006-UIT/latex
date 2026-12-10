@@ -17,6 +17,18 @@ function cleanName(value, fallback) {
   return typeof value === 'string' && value.trim() ? value.trim().slice(0, 160) : fallback
 }
 
+// Like a file manager: a second "Thư mục mới" becomes "Thư mục mới (2)" so
+// folders with the same name never sit side by side in the tree.
+export function uniqueProjectName(projects, name, ignoreId = '') {
+  const base = cleanName(name, 'Thư mục mới')
+  const taken = new Set(projects.filter(project => project.id !== ignoreId).map(project => project.name.toLocaleLowerCase('vi')))
+  if (!taken.has(base.toLocaleLowerCase('vi'))) return base
+  for (let index = 2; ; index += 1) {
+    const candidate = `${base.slice(0, 150)} (${index})`
+    if (!taken.has(candidate.toLocaleLowerCase('vi'))) return candidate
+  }
+}
+
 function clearLegacyWorkspaceKeys(store, keepDocument = false) {
   const keys = ['latex-title', 'latex-source', 'latex-source-mode', 'latex-active-document-template']
   if (!keepDocument) keys.unshift('latex-document')
@@ -184,7 +196,7 @@ export function sanitizeWorkspace(value) {
     const activeTaskId = tasks.some(task => task.id === project.activeTaskId) ? project.activeTaskId : tasks[0].id
     return [{
       id: project.id,
-      name: cleanName(project.name, 'Dự án chưa đặt tên'),
+      name: cleanName(project.name, 'Thư mục chưa đặt tên'),
       tasks,
       activeTaskId,
     }]
@@ -215,7 +227,7 @@ export function editWorkspace(workspace, action, projectId, taskId, name = '') {
   const project = next.projects.find(item => item.id === projectId)
   if (!project) return next
   const task = project.tasks.find(item => item.id === taskId)
-  if (action === 'rename-project') project.name = cleanName(name, project.name)
+  if (action === 'rename-project') project.name = uniqueProjectName(next.projects, cleanName(name, project.name), project.id)
   if (action === 'rename-task' && task) task.title = cleanName(name, task.title)
   if (action === 'include-compilation' && task) task.includeInCompilation = task.includeInCompilation === false
   if (action === 'page-break-compilation' && task) task.compilationPageBreak = !task.compilationPageBreak
@@ -233,8 +245,26 @@ export function editWorkspace(workspace, action, projectId, taskId, name = '') {
     project.activeTaskId = copy.id
     next.activeProjectId = project.id
   }
+  if (action === 'move-task' && task) {
+    // `name` carries the destination folder id. The moved document gets a new
+    // id so project sync sees an ordinary delete in one folder and a create in
+    // the other, exactly like duplicating and deleting by hand.
+    const target = next.projects.find(item => item.id === name)
+    if (target && target !== project) {
+      const moved = { ...task, id: makeId('task-') }
+      const wasOpen = next.activeProjectId === project.id && project.activeTaskId === task.id
+      project.tasks = project.tasks.filter(item => item !== task)
+      target.tasks.push(moved)
+      if (wasOpen) {
+        target.activeTaskId = moved.id
+        next.activeProjectId = target.id
+      }
+      if (!project.tasks.length) next.projects = next.projects.filter(item => item !== project)
+      else if (!project.tasks.some(item => item.id === project.activeTaskId)) project.activeTaskId = project.tasks[0].id
+    }
+  }
   if (action === 'duplicate-project') {
-    const copy = { ...structuredClone(project), id: makeId('project-'), name: `${project.name} — bản sao` }
+    const copy = { ...structuredClone(project), id: makeId('project-'), name: uniqueProjectName(next.projects, `${project.name} — bản sao`) }
     copy.tasks = copy.tasks.map(item => ({ ...item, id: makeId('task-') }))
     copy.activeTaskId = copy.tasks[0].id
     next.projects.push(copy)
@@ -261,10 +291,10 @@ export function mergeWorkspace(current, incoming) {
   return { ...current, projects: [...current.projects, ...projects], activeProjectId: projects[0]?.id || current.activeProjectId }
 }
 
-export function createProject(name = 'Dự án mới', task = createTask()) {
+export function createProject(name = 'Thư mục mới', task = createTask()) {
   return {
     id: makeId('project-'),
-    name: cleanName(name, 'Dự án mới'),
+    name: cleanName(name, 'Thư mục mới'),
     tasks: [task],
     activeTaskId: task.id,
   }
@@ -295,7 +325,7 @@ export function loadWorkspace(store, restoredWorkspace = null) {
   legacyTask.sourceDraft = typeof restoredWorkspace?.sourceDraft === 'string' ? restoredWorkspace.sourceDraft : store.readText('latex-source', '')
   legacyTask.sourceEdited = typeof restoredWorkspace?.sourceEdited === 'boolean' ? restoredWorkspace.sourceEdited : store.readText('latex-source-mode') === 'manual'
   legacyTask.activeDocumentTemplateId = typeof restoredWorkspace?.activeDocumentTemplateId === 'string' ? restoredWorkspace.activeDocumentTemplateId : store.readText('latex-active-document-template', '')
-  const project = createProject('Dự án của tôi', legacyTask)
+  const project = createProject('Tài liệu của tôi', legacyTask)
   const workspace = { projects: [project], activeProjectId: project.id }
   persistWorkspaceMigration(store, workspace, restoredWorkspace?.savedAt)
   return workspace
