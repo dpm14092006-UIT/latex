@@ -29,7 +29,7 @@ import ReferencesDialog from './components/ReferencesDialog.jsx'
 import StudioManager from './components/StudioManager.jsx'
 import useAppUpdates from './hooks/useAppUpdates.js'
 import { updateSummary } from './components/UpdatePanel.jsx'
-import { BookOpen, Eye, FileCode2, FileDown, FilePenLine, FolderPlus, GripVertical, PanelTopOpen, Settings2, Sigma } from 'lucide-react'
+import { BookOpen, Copy, Download, Eye, FileCode2, FileDown, FilePenLine, FilePlus2, FileUp, Folder, FolderInput, FolderPlus, GripVertical, History, PanelTopOpen, Pencil, Save, Settings2, Sigma, Trash2, Upload } from 'lucide-react'
 import { Group, Panel, Separator, useDefaultLayout } from 'react-resizable-panels'
 import { normalizeFormulaInput, standaloneLatexPaste, unicodeScriptFormulas } from './math-input.js'
 import { containsUntrustedLatex, isClipboardPasteTransaction, UNTRUSTED_LATEX_INSERT_META, UNTRUSTED_LATEX_PASTE_META, UNTRUSTED_LATEX_TEMPLATE_META } from './services/UntrustedLatex.js'
@@ -50,7 +50,7 @@ import {
 import { isValidDocument, sanitizeDocumentTemplates, sanitizeFormulaTemplates } from './services/DocumentData.js'
 import { LocalDocumentStore } from './services/LocalDocumentStore.js'
 import { workspaceRecords, sameRecord, rebaseSyncWorkspace } from './services/LanSyncData.js'
-import { createProject, createTask, loadWorkspace, updateWorkspaceTask, writeWorkspaceData, editWorkspace, mergeWorkspace, sanitizeWorkspace } from './services/WorkspaceData.js'
+import { createProject, createTask, loadWorkspace, updateWorkspaceTask, writeWorkspaceData, editWorkspace, mergeWorkspace, sanitizeWorkspace, uniqueProjectName } from './services/WorkspaceData.js'
 import { LatexCompiler } from './services/LatexCompiler.js'
 import { PdfCompileScheduler, estimateSourcePages, sameCompileInput } from './services/PdfCompileScheduler.js'
 import { ImageEncoder } from './services/ImageEncoder.js'
@@ -347,6 +347,7 @@ function App({ initialWorkspace }) {
   if (!imageEncoderRef.current) imageEncoderRef.current = new ImageEncoder()
   const [title, setTitle] = useState(() => activeTask.title)
   const [saved, setSaved] = useState(true)
+  const [lastSavedAt, setLastSavedAt] = useState(null)
   const [mode, setMode] = useState(() => ['write', 'preview', 'split', 'source'].includes(restoredWorkspace?.mode) ? restoredWorkspace.mode : 'split')
   const [activeTab, setActiveTab] = useState(() => ['write', 'source', 'preview'].includes(restoredWorkspace?.activeTab) ? restoredWorkspace.activeTab : 'write')
   const [theme, setTheme] = useState(() => {
@@ -793,7 +794,7 @@ function App({ initialWorkspace }) {
     task.activeDocumentTemplateId = selectedTemplate?.id || ''
     task.sourceTrusted = !selectedTemplate?.untrusted
     if (workspaceDialogType === 'project') {
-      const project = createProject(name, task)
+      const project = createProject(uniqueProjectName(current.projects, name), task)
       next = { ...current, projects: [...current.projects, project], activeProjectId: project.id }
     } else {
       const project = current.projects.find(item => item.id === current.activeProjectId)
@@ -890,6 +891,7 @@ function App({ initialWorkspace }) {
       if (revision === workspaceRevisionRef.current) {
         workspaceDirtyRef.current = !persisted
         setSaved(persisted)
+        if (persisted) setLastSavedAt(new Date())
         if (!persisted) setImageError('Không thể lưu tiến trình trên máy. Hãy kiểm tra dung lượng ổ đĩa rồi thử lại.')
       }
       return persisted
@@ -1584,20 +1586,27 @@ function App({ initialWorkspace }) {
     setCustomTemplates(current => [...current, ...(incoming.customTemplates || []).map(template => ({ ...template, id: createTemplateId('custom-'), untrusted: true }))])
     activateWorkspace(mergeWorkspace(workspaceRef.current, imported))
   }
-  const addImportedDocument = (task, projectName) => {
+  // Like opening a file in Word or Google Docs: an imported file lands next to
+  // the open document instead of creating yet another folder per import.
+  const addImportedDocument = task => {
     saveCurrentTaskSnapshot()
-    const project = createProject(projectName, task)
-    activateWorkspace({ ...workspaceRef.current, projects: [...workspaceRef.current.projects, project], activeProjectId: project.id })
+    const current = workspaceRef.current
+    const projectId = current.projects.some(item => item.id === current.activeProjectId) ? current.activeProjectId : current.projects[0].id
+    activateWorkspace({
+      ...current,
+      activeProjectId: projectId,
+      projects: current.projects.map(item => item.id === projectId ? { ...item, tasks: [...item.tasks, task], activeTaskId: task.id } : item),
+    })
   }
   const importLatex = async file => {
     const value = await importLatexProject(file)
     const task = { ...createTask(value.title), sourceDraft: value.latex, sourceEdited: true, sourceTrusted: false, assets: value.assets }
-    addImportedDocument(task, value.title)
+    addImportedDocument(task)
     return `Đã nhập ${value.title} và ${value.assets.length} tài nguyên. Xác nhận tin cậy để biên dịch.`
   }
   const importWord = async file => {
     const value = await readWord(file)
-    addImportedDocument({ ...createTask(file.name.replace(/\.docx$/i, ''), value.document), sourceTrusted: false }, 'Nhập từ Word')
+    addImportedDocument({ ...createTask(file.name.replace(/\.docx$/i, ''), value.document), sourceTrusted: false })
     return `Đã nhập bản thảo Word. ${value.warnings.join(' ')}`
   }
   const updateAssets = async (action, value) => {
@@ -1676,18 +1685,70 @@ function App({ initialWorkspace }) {
     identity={activeTask.id}
     errorLine={compileErrorLine}
     sourceSyncStatus={sourceSyncStatus}
-    onImportSource={(value, filename) => { const name = (filename || 'Source nhập').replace(/\.tex$/i, ''); addImportedDocument({ ...createTask(name), sourceDraft: value, sourceEdited: true, sourceTrusted: false }, name) }}
+    onImportSource={(value, filename) => { const name = (filename || 'Source nhập').replace(/\.tex$/i, ''); addImportedDocument({ ...createTask(name), sourceDraft: value, sourceEdited: true, sourceTrusted: false }) }}
   />
   const changeView = view => { if (isCompact) setActiveTab(view === 'split' ? 'write' : view); else setMode(view) }
   const modalOpen = Boolean(formulaOpen || mathScanOpen || libraryOpen || tableLibraryOpen || documentTemplatesOpen || workspaceDialogType || managerOpen || referencesDialog)
   const createItem = type => { setWorkspaceItemName(''); setWorkspaceFrame({ templateId: '', documentTitle: '', settings: sanitizeSettings({ abstractEnabled: true }) }); setWorkspaceDialogType(type) }
   const openManager = (context = null) => { setManagerContext(context); setManagerOpen(true) }
+  const createTaskIn = projectId => {
+    const project = workspaceRef.current.projects.find(item => item.id === projectId)
+    if (project && (projectId !== workspaceRef.current.activeProjectId || summaryModeRef.current)) switchToTask(project.id, project.activeTaskId)
+    createItem('task')
+  }
+  const pickFile = (accept, handler) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = accept
+    input.addEventListener('change', () => {
+      const file = input.files?.[0]
+      if (!file) return
+      void Promise.resolve().then(() => handler(file)).then(message => { if (typeof message === 'string') setWorkspaceNotice(message) }, error => setWorkspaceNotice(error.message || 'Không mở được tệp.'))
+    }, { once: true })
+    input.click()
+  }
+  const runFileAction = task => { void Promise.resolve().then(task).then(message => { if (typeof message === 'string') setWorkspaceNotice(message) }, error => setWorkspaceNotice(error.message || 'Không thực hiện được thao tác.')) }
+  const importBackupFile = async file => { await appendIncoming(await importWorkspace(file)); return 'Đã mở gói sao lưu thành các thư mục mới.' }
+  const exportBackupFile = async () => { await exportWorkspace(captureWorkspace()); return 'Đã xuất gói sao lưu.' }
+  const exportWordFile = async () => { await writeWord(editor?.getJSON() || docData, title, settings, activeDocumentTemplate?.source); return 'Đã xuất Word. Trích dẫn và danh mục tài liệu theo kiểu đã chọn; tham chiếu chéo được giữ dưới dạng tên nhãn — hãy rà soát bố cục trong Word.' }
+  const importMenuItems = [
+    { label: 'Nhập tệp Word (.docx)…', Icon: FileUp, run: () => pickFile('.docx', importWord) },
+    { label: 'Nhập dự án LaTeX (.zip)…', Icon: FileUp, run: () => pickFile('.zip', importLatex) },
+    { label: 'Mở gói sao lưu (.vls)…', Icon: Upload, run: () => pickFile('.vls,.zip', importBackupFile) },
+  ]
+  const newMenu = [
+    { label: 'Tài liệu mới', Icon: FilePlus2, hint: activeProject.name, run: () => createTaskIn(activeProject.id) },
+    { label: 'Thư mục mới', Icon: FolderPlus, run: () => createItem('project') },
+    'separator',
+    ...importMenuItems,
+  ]
+  const otherFolders = workspace.projects.filter(item => item.id !== activeProject.id)
+  const fileMenu = [
+    { label: 'Mới', Icon: FilePlus2, items: newMenu },
+    { label: 'Mở thư mục', Icon: Folder, items: workspace.projects.map(project => ({ label: project.name, Icon: Folder, current: project.id === activeProject.id, run: () => switchToTask(project.id, project.activeTaskId) })) },
+    'separator',
+    { label: 'Đổi tên', Icon: Pencil, disabled: summaryMode, run: () => { const input = document.getElementById('document-title-input'); input?.focus(); input?.select() } },
+    { label: 'Tạo bản sao', Icon: Copy, disabled: summaryMode, run: () => runFileAction(() => workspaceAction('duplicate-task', activeProject.id, activeTask.id)) },
+    { label: 'Chuyển đến thư mục', Icon: FolderInput, disabled: summaryMode || !otherFolders.length, items: otherFolders.map(target => ({ label: target.name, Icon: Folder, run: () => runFileAction(() => workspaceAction('move-task', activeProject.id, activeTask.id, target.id)) })) },
+    'separator',
+    { label: 'Nhập', Icon: FileUp, items: importMenuItems },
+    { label: 'Tải xuống', Icon: Download, items: [
+      { label: 'PDF (.pdf)', Icon: FileDown, disabled: exporting || !((sourceTrusted && !compileAssetError) || (pdfCached && !pdfStale)), run: () => { void exportPdf() } },
+      { label: 'Word (.docx)', Icon: FileDown, run: () => runFileAction(exportWordFile) },
+      { label: 'Gói sao lưu toàn bộ (.vls)', Icon: FileDown, run: () => runFileAction(exportBackupFile) },
+    ] },
+    'separator',
+    { label: 'Lưu ngay', Icon: Save, hint: formatShortcut('Ctrl S'), run: () => { void persistWorkspaceRef.current?.(true) } },
+    { label: 'Lịch sử phiên bản', Icon: History, run: () => openManager({ tab: 'backup' }) },
+    'separator',
+    { label: 'Xóa tài liệu', Icon: Trash2, danger: true, disabled: summaryMode, confirm: `Xóa “${title || 'Chưa đặt tên'}”? Ứng dụng tự tạo bản sao lưu trước khi xóa.`, confirmLabel: 'Xóa tài liệu', run: () => runFileAction(() => workspaceAction('delete-task', activeProject.id, activeTask.id)) },
+  ]
   const commandItems = [
     { id: 'insert-citation', label: formatShortcut('Chèn trích dẫn (Ctrl+Shift+C)'), Icon: BookOpen, run: () => openReferencesDialog('cite') },
     { id: 'references', label: 'Danh mục tài liệu tham khảo', Icon: BookOpen, run: () => openReferencesDialog('library') },
     { id: 'scan-citations', label: 'Quét trích dẫn chưa liên kết REF', Icon: BookOpen, run: () => openReferencesDialog('scan') },
     { id: 'new-task', label: 'Tạo tài liệu mới', Icon: FilePenLine, run: () => createItem('task') },
-    { id: 'new-project', label: 'Tạo dự án mới', Icon: FolderPlus, run: () => createItem('project') },
+    { id: 'new-project', label: 'Tạo thư mục mới', Icon: FolderPlus, run: () => createItem('project') },
     ...workspace.projects.flatMap(project => project.tasks.map(task => ({
       id: `open-${project.id}-${task.id}`,
       label: `Mở ${task.title || 'Chưa đặt tên'} · ${project.name}`,
@@ -1702,7 +1763,7 @@ function App({ initialWorkspace }) {
     { id: 'preview', label: 'Xem bản in PDF', Icon: Eye, run: () => changeView('preview') },
     { id: 'export', label: 'Xuất PDF', Icon: FileDown, disabled: exporting || !sourceTrusted || Boolean(compileAssetError), run: exportPdf },
     { id: 'scan-math', label: 'Quét công thức và gợi ý LaTeX', Icon: Sigma, disabled: summaryMode || !editor, run: () => editor && setMathScanOpen(true) },
-    ...(window.desktopAPI?.enableProjectSync ? [{ id: 'project-sync', label: 'Đồng bộ dự án giữa các thiết bị', Icon: Settings2, run: () => openManager({ tab: 'sync' }) }] : []),
+    ...(window.desktopAPI?.enableProjectSync ? [{ id: 'project-sync', label: 'Đồng bộ thư mục giữa các thiết bị', Icon: Settings2, run: () => openManager({ tab: 'sync' }) }] : []),
     { id: 'manager', label: 'Quản lý tài liệu và sao lưu', Icon: Settings2, run: () => openManager() },
     { id: 'focus', label: focusMode ? 'Thoát chế độ tập trung' : 'Chế độ tập trung', Icon: PanelTopOpen, run: toggleFocusMode },
     { id: 'shortcuts', label: 'Phím tắt bàn phím (F1)', Icon: BookOpen, run: () => setShortcutsOpen(true) },
@@ -1714,17 +1775,17 @@ function App({ initialWorkspace }) {
         summary={summaryMode}
         projects={workspace.projects} activeProject={activeProject} activeTaskId={activeTask.id} currentTitle={title}
         outline={outline} open={navOpen} onToggle={toggleNavigation} onClose={closeNavigation} isCompact={isCompact}
-        onSelect={switchToTask} onProjectChange={id => { const project = workspaceRef.current.projects.find(item => item.id === id); if (project) switchToTask(id, project.activeTaskId) }}
-        onCreateProject={() => createItem('project')} onCreateTask={() => createItem('task')} onJump={jumpToHeading}
+        onSelect={switchToTask} onCreateProject={() => createItem('project')} onCreateTaskIn={createTaskIn}
+        onAction={(action, projectId, taskId, name) => runFileAction(() => workspaceAction(action, projectId, taskId, name))}
+        newMenu={newMenu} onJump={jumpToHeading}
         onTemplates={() => setDocumentTemplatesOpen(true)}
-        onDelete={() => { if (!summaryMode) openManager({ deleting: { action: 'delete-task', projectId: activeProject.id, taskId: activeTask.id, name: title } }) }}
         onCommand={() => setCommandOpen(true)} blocked={modalOpen}
       />}
       <div className="mono-shell" inert={modalOpen || (!focusMode && isCompact && mobileNavOpen)}>
       {!focusMode ? <DocumentHeader
         readOnly={summaryMode}
         onOpenSync={window.desktopAPI?.enableProjectSync ? () => openManager({ tab: 'sync' }) : undefined}
-        onOpenManager={() => openManager()} updates={updates} title={title} projectName={activeProject.name}
+        onOpenManager={() => openManager()} updates={updates} title={title} projectName={activeProject.name} fileMenu={fileMenu} savedAt={lastSavedAt}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         frameOpen={frameOpen} onToggleFrame={() => setFrameOpen(value => !value)}
         onTitleChange={event => { if (!summaryMode) setTitle(event.target.value) }} saved={saved} theme={theme}
@@ -1855,15 +1916,16 @@ function App({ initialWorkspace }) {
       {managerOpen && <StudioManager readOnly={summaryMode} open initialTab={managerContext?.tab} initialDelete={managerContext?.deleting} onClose={() => { setManagerOpen(false); setManagerContext(null) }} workspace={workspace} title={title} editor={summaryMode ? null : editor}
         onSelect={switchToTask} onAction={workspaceAction} settings={settings} onSettings={summaryMode ? () => {} : setSettings} assets={assets} onAssets={summaryMode ? () => {} : updateAssets}
         onSnapshot={snapshotWorkspace} onRestore={async id => { const backup = await window.desktopAPI.readBackup(id); const valid = sanitizeWorkspace(backup); if (!valid) throw new Error('Bản khôi phục không hợp lệ.'); await appendIncoming({ ...backup, ...valid }) }}
-        onExport={async () => { await exportWorkspace(captureWorkspace()); return 'Đã xuất gói sao lưu.' }}
-        onImport={async file => { await appendIncoming(await importWorkspace(file)); return 'Đã nhập bản sao các dự án.' }}
-        onImportLatex={importLatex} onImportWord={importWord} onExportWord={async () => { await writeWord(editor?.getJSON() || docData, title, settings, activeDocumentTemplate?.source); return 'Đã xuất Word. Trích dẫn và danh mục tài liệu theo kiểu đã chọn; tham chiếu chéo được giữ dưới dạng tên nhãn — hãy rà soát bố cục trong Word.' }}
+        onExport={exportBackupFile}
+        onImport={importBackupFile}
+        onImportLatex={importLatex} onImportWord={importWord} onExportWord={exportWordFile}
         onOpenReferences={tab => { setManagerOpen(false); setManagerContext(null); openReferencesDialog(tab) }}
         notice={workspaceNotice} updates={updates} syncStatus={syncStatus} onSyncAction={(action, value) => syncActionRef.current(action, value)} />}
       {referencesDialog && <ReferencesDialog open key={`${referencesDialog.tab}-${referencesDialog.editing?.pos ?? 'new'}`} initialTab={referencesDialog.tab} editing={referencesDialog.editing} insertionSelection={referencesDialog.insertionSelection} editor={editor}
         settings={settings} onSettings={setSettings} templateSource={activeDocumentTemplate?.source} sourceEdited={sourceEdited} onClose={closeReferencesDialog} />}
       <WorkspaceDialog
         type={workspaceDialogType}
+        folderName={activeProject.name}
         frame={workspaceFrame}
         onFrameChange={setWorkspaceFrame}
         templates={[...builtInDocumentTemplates, ...documentTemplates]}

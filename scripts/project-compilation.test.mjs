@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { compileProject } from '../src/services/ProjectCompilation.js'
-import { createTask, createProject, editWorkspace, sanitizeWorkspace, mergeWorkspace } from '../src/services/WorkspaceData.js'
+import { createTask, createProject, editWorkspace, sanitizeWorkspace, mergeWorkspace, uniqueProjectName } from '../src/services/WorkspaceData.js'
 import { toLatex } from '../src/services/DocumentSerializer.js'
 
 const doc = text => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
@@ -58,4 +58,29 @@ test('combines references/assets, deduplicates identical entries, rejects collis
   assert.equal(compileProject(project).errors.length, 3)
   project.tasks.forEach(task => { task.includeInCompilation = false })
   assert.match(compileProject(project).errors.join(' '), /ít nhất một tab/)
+})
+
+test('moving a document between folders keeps it open and drops the emptied folder', () => {
+  const first = createProject('Luận văn', createTask('Chương 1'))
+  const second = createProject('Ghi chú', createTask('Ý tưởng'))
+  let workspace = { projects: [first, second], activeProjectId: second.id }
+  const moving = second.tasks[0]
+  workspace = editWorkspace(workspace, 'move-task', second.id, moving.id, first.id)
+  assert.equal(workspace.projects.length, 1)
+  assert.equal(workspace.activeProjectId, first.id)
+  const target = workspace.projects[0]
+  assert.deepEqual(target.tasks.map(task => task.title), ['Chương 1', 'Ý tưởng'])
+  assert.notEqual(target.tasks[1].id, moving.id)
+  assert.equal(target.activeTaskId, target.tasks[1].id)
+  assert.ok(sanitizeWorkspace(workspace))
+})
+
+test('folder names stay unique when created, renamed or duplicated', () => {
+  const a = createProject('Thư mục mới'), b = createProject('Khác')
+  const workspace = { projects: [a, b], activeProjectId: a.id }
+  assert.equal(uniqueProjectName(workspace.projects, 'thư mục mới'), 'thư mục mới (2)')
+  const renamed = editWorkspace(workspace, 'rename-project', b.id, undefined, 'Thư mục mới')
+  assert.equal(renamed.projects[1].name, 'Thư mục mới (2)')
+  const same = editWorkspace(workspace, 'rename-project', a.id, undefined, 'Thư mục mới')
+  assert.equal(same.projects[0].name, 'Thư mục mới')
 })

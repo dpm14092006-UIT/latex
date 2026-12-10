@@ -8,7 +8,7 @@ export default function ProjectTabs({ project, activeId, currentTitle, summary, 
     <div className="project-tabs" role="tablist" aria-label="Các tab tài liệu">
       {project.tasks.map(task => <button role="tab" type="button" key={task.id} aria-selected={!summary && task.id === activeId} onClick={() => onSelect(project.id, task.id)} onDoubleClick={() => setRenaming({ id: task.id, title: task.title })}>{(!summary && task.id === activeId ? currentTitle : task.title) || 'Chưa đặt tên'}</button>)}
       <button type="button" role="tab" aria-selected={summary} onClick={onSummary}>Tổng hợp</button>
-      <button type="button" onClick={onCreate} aria-label="Thêm tab" title="Thêm tab"><Plus size={15} /></button>
+      <button type="button" onClick={onCreate} aria-label="Tài liệu mới trong thư mục" title="Tài liệu mới trong thư mục"><Plus size={15} /></button>
       <button type="button" onClick={() => setOptions(!options)} aria-expanded={options} aria-label="Sắp xếp và tổng hợp tab"><Settings2 size={15} /></button>
     </div>
     {renaming && <form className="project-tab-rename" onSubmit={event => { event.preventDefault(); if (renaming.title.trim()) { onAction('rename-task', project.id, renaming.id, renaming.title); setRenaming(null) } }}><label>Tên tab <input autoFocus maxLength={160} value={renaming.title} onChange={event => setRenaming({ ...renaming, title: event.target.value })} onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); setRenaming(null) } }} /></label><button type="submit">Lưu tên</button><button type="button" onClick={() => setRenaming(null)}>Hủy</button></form>}
