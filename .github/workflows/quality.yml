@@ -84,6 +84,13 @@ jobs:
       - run: npm run test:project-tabs
         env:
           UI_TEST_BROWSER: chromium
+      # The LAN check compiles a real PDF on the sender; the unpackaged desktop
+      # app finds the same TinyTeX bundle the DMG ships in tools/tex.
+      - uses: actions/cache@v4
+        with:
+          path: tools/tex
+          key: macos-tinytex-${{ hashFiles('mac/setup-tex.mjs', 'build/fontspec/**') }}
+      - run: npm run setup:tex
       - run: npm run test:sync:desktop
       - run: npm run test:quit-failure
       - name: Build universal Mac test installer
