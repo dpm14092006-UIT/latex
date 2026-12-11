@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 // hint, items (submenu), confirm (question shown before `run`) } or 'separator'.
 // The panel uses fixed positioning so scrolling lists and the sidebar's
 // overflow never clip it.
-export default function PopoverMenu({ label, title, className = '', children, items, align = 'start', onOpenChange }) {
+export default function PopoverMenu({ label, title, className = '', children, items, align = 'start', onOpenChange, testId }) {
   const [open, setOpen] = useState(false)
   const [stack, setStack] = useState([])
   const [position, setPosition] = useState(null)
@@ -79,7 +79,7 @@ export default function PopoverMenu({ label, title, className = '', children, it
     item.run?.()
   }
   return <>
-    <button ref={triggerRef} type="button" className={className} title={title} aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={toggle} onDoubleClick={event => event.stopPropagation()}>{children}</button>
+    <button ref={triggerRef} type="button" className={className} title={title} aria-label={label} data-testid={testId} aria-haspopup="menu" aria-expanded={open} onClick={toggle} onDoubleClick={event => event.stopPropagation()}>{children}</button>
     {open && createPortal(<div ref={panelRef} className="popover-menu" role="menu" aria-label={view.title || label} style={position ? { top: position.top, left: position.left } : { visibility: 'hidden', top: 0, left: 0 }} onClick={event => event.stopPropagation()}>
       {stack.length > 0 && <button type="button" role="menuitem" className="popover-menu-back" onClick={() => setStack(current => current.slice(0, -1))}><ChevronLeft size={14} /><span>{view.title}</span></button>}
       {view.confirm ? <div className="popover-menu-confirm">
@@ -87,7 +87,7 @@ export default function PopoverMenu({ label, title, className = '', children, it
         <div><button type="button" role="menuitem" className="popover-menu-danger" onClick={() => { close(); view.confirm.run?.() }}>{view.confirm.confirmLabel || view.confirm.label}</button><button type="button" role="menuitem" onClick={() => setStack(current => current.slice(0, -1))}>Hủy</button></div>
       </div> : view.items.map((item, index) => item === 'separator'
         ? <hr key={`separator-${index}`} />
-        : <button type="button" role="menuitem" key={`${item.label}-${index}`} disabled={item.disabled} className={item.danger ? 'popover-menu-danger' : undefined} aria-current={item.current ? 'true' : undefined} onClick={() => choose(item)}>
+        : <button type="button" role="menuitem" key={`${item.label}-${index}`} data-testid={item.testId} disabled={item.disabled} className={item.danger ? 'popover-menu-danger' : undefined} aria-current={item.current ? 'true' : undefined} onClick={() => choose(item)}>
           {item.Icon ? <item.Icon size={14} /> : <span className="popover-menu-icon" />}
           <span>{item.label}</span>
           {item.items ? <ChevronRight size={13} /> : item.hint ? <kbd>{item.hint}</kbd> : null}

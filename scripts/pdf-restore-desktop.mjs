@@ -39,7 +39,7 @@ try {
   await session.page.waitForTimeout(1500)
   assert.equal(session.compiles.length, 0, 'opening a document does not compile')
   assert.equal(await session.page.locator('.studio-pdf-page canvas').count(), 0)
-  await session.page.getByRole('button', { name: 'Cập nhật PDF ngay', exact: true }).click()
+  await session.page.getByTestId('pdf-update').click()
   await canvasReady(session.page)
   await session.page.locator('.studio-panel-status').filter({ hasText: 'Đã khớp bản thảo' }).waitFor()
   assert.equal(session.compiles.length, 1)
@@ -52,7 +52,7 @@ try {
   await session.page.locator('.studio-panel-status').filter({ hasText: 'Đã khớp bản thảo' }).waitFor()
   await session.page.waitForTimeout(1500)
   assert.equal(session.compiles.length, 0, 'the restored PDF is used as is')
-  assert.equal(await session.page.getByRole('button', { name: 'Xuất PDF', exact: true }).isEnabled(), true)
+  assert.equal(await session.page.getByTestId('export-pdf').isEnabled(), true)
 
   // An edit makes the restored PDF a stale preview, still visible, still not compiled.
   await session.page.locator('.tiptap').click()

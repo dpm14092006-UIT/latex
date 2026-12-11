@@ -222,6 +222,23 @@ export const AcademicTable = Table.extend({
   addOptions() {
     return { ...this.parent?.(), View: StyledTableView }
   },
+  // TipTap installs the resizable table view through the column-resizing
+  // plugin. Plugins are added after the editor view is created, so ProseMirror
+  // saw a new node view and rebuilt the entire document a second time on open,
+  // even without tables. The same view is installed here instead, where it is
+  // present from the start; column dragging is handled by the plugin either way.
+  addProseMirrorPlugins() {
+    // columnResizing() registers `View` as a plugin node view when its state
+    // initialises; without a View it only handles the column handles.
+    const View = this.options.View
+    this.options.View = null
+    try { return this.parent?.() ?? [] } finally { this.options.View = View }
+  },
+  addNodeView() {
+    if (!(this.options.resizable && this.editor.isEditable)) return this.parent?.() ?? null
+    const View = this.options.View
+    return ({ node, view }) => new View(node, this.options.cellMinWidth, view)
+  },
   addKeyboardShortcuts() {
     const removeSelectedStructure = () => {
       const { selection } = this.editor.state

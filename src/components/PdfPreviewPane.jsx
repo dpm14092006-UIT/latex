@@ -436,8 +436,8 @@ export default function PdfPreviewPane({
           <span className="studio-panel-status" data-tone={statusTone} role="status">{statusLabel}</span>
         </div>
         <div className="studio-panel-actions">
-          <PopoverMenu className="pdf-mode" label="Cách cập nhật PDF" title={currentMode[2]} align="end" items={PDF_MODE_OPTIONS.map(([id, label, hint]) => ({ label, hint: id === pdfMode ? '✓' : '', current: id === pdfMode, run: () => onPdfModeChange(id), title: hint }))}>{currentMode[1]}<ChevronDown size={12} /></PopoverMenu>
-          <button type="button" className="btn btn--icon btn--ghost" aria-label="Cập nhật PDF ngay" title={compileState === 'compiling' ? 'Xếp bản mới nhất' : 'Cập nhật PDF ngay'} onClick={onUpdate} disabled={compileBlocked}><RefreshCw size={15} className={compileState === 'compiling' ? 'animate-spin' : undefined} /></button>
+          <PopoverMenu testId="pdf-mode" className="pdf-mode" label="Cách cập nhật PDF" title={currentMode[2]} align="end" items={PDF_MODE_OPTIONS.map(([id, label, hint]) => ({ testId: `pdf-mode-${id}`, label, hint: id === pdfMode ? '✓' : '', current: id === pdfMode, run: () => onPdfModeChange(id), title: hint }))}>{currentMode[1]}<ChevronDown size={12} /></PopoverMenu>
+          <button type="button" data-testid="pdf-update" className="btn btn--icon btn--ghost" aria-label="Cập nhật PDF ngay" title={compileState === 'compiling' ? 'Xếp bản mới nhất' : 'Cập nhật PDF ngay'} onClick={onUpdate} disabled={compileBlocked}><RefreshCw size={15} className={compileState === 'compiling' ? 'animate-spin' : undefined} /></button>
         </div>
       </div>
       {compileLog && <details className="studio-compile-log"><summary>Nhật ký biên dịch</summary><pre>{compileLog}</pre></details>}

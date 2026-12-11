@@ -82,7 +82,7 @@ try {
   await page.getByRole('dialog', { name: 'Gợi ý chính tả: quasifrobnicator' }).getByRole('button', { name: 'Thêm vào từ điển', exact: true }).click()
   await page.waitForFunction(() => ![...document.querySelectorAll('.tiptap .spellcheck-error')].some(node => node.textContent === 'quasifrobnicator'))
   assert.ok(JSON.parse(await readFile(join(userData, 'spellcheck-v1.json'), 'utf8')).words.includes('quasifrobnicator'))
-  await page.getByRole('navigation', { name: 'Công cụ' }).getByRole('button', { name: 'Chính tả', exact: true }).click()
+  await page.getByTestId('rail-spell').click()
   await (async () => { const locale = page.getByRole('button', { name: 'Biến thể tiếng Anh' }); if (await locale.getAttribute('data-value') !== 'en-GB') await locale.click() })()
   // Hidden Windows windows do not produce compositor screenshots; UI captures live in spellcheck-ui.
   await writeFile(join(output, 'runtime.json'), JSON.stringify({ protocol: new URL(page.url()).protocol, dictionaries: metadata.dictionaries, packagedExecutable: Boolean(process.env.DESKTOP_EXE) }, null, 2))
@@ -100,7 +100,7 @@ try {
   page.on('pageerror', error => pageErrors.push(error.message))
   await page.locator('.tiptap .spellcheck-error').filter({ hasText: 'recieve' }).waitFor({ timeout: 30_000 })
   assert.equal(await page.locator('.tiptap .spellcheck-error').filter({ hasText: 'quasifrobnicator' }).count(), 0)
-  await page.getByRole('navigation', { name: 'Công cụ' }).getByRole('button', { name: 'Chính tả', exact: true }).click()
+  await page.getByTestId('rail-spell').click()
   assert.equal(await page.getByRole('button', { name: 'Biến thể tiếng Anh' }).getAttribute('data-value'), 'en-GB')
   assert.equal(await page.locator('.katex .spellcheck-error').count(), 0)
   assert.deepEqual(pageErrors, [])

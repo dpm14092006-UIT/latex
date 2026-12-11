@@ -366,7 +366,7 @@ async function createMainWindow() {
   })
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     const externalUrl = safeExternalUrl(url)
-    if (externalUrl) void shell.openExternal(externalUrl).catch(() => {})
+    if (externalUrl) void shell.openExternal(externalUrl).catch(error => console.error('Không mở được liên kết ngoài:', error))
     return { action: 'deny' }
   })
   mainWindow.webContents.on('will-navigate', (event, url) => {

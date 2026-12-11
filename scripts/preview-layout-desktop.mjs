@@ -55,12 +55,12 @@ try {
   })
   const openTools = page.getByRole('button', { name: 'Mở công cụ PDF', exact: true })
   if (await openTools.count()) await openTools.click()
-  await (async () => { await page.getByRole('button', { name: 'Cách cập nhật PDF' }).click(); await page.getByRole('menuitem', { name: 'Gần như tức thì (nặng máy)' }).click() })()
+  await (async () => { await page.getByTestId('pdf-mode').click(); await page.getByTestId('pdf-mode-live').click() })()
   // Incoming LAN documents keep their trust gate. Only this isolated, known
   // prose fixture is approved for the PDF layout regression.
   const trustFixture = page.getByRole('button', { name: 'Tin cậy và biên dịch', exact: true })
   if (await trustFixture.count()) await trustFixture.click()
-  await page.getByRole('button', { name: 'Cập nhật PDF ngay', exact: true }).click()
+  await page.getByTestId('pdf-update').click()
   await page.waitForFunction(() => Boolean(window.previewTestPdfUrl), undefined, { timeout: 90000 })
   const currentProject = fixture.projects.find(p => p.id === fixture.activeProjectId)
   const current = currentProject.tasks.find(t => t.id === currentProject.activeTaskId)

@@ -45,7 +45,7 @@ for (let run = 0; run < runs; run++) {
     await page.locator('.tiptap').waitFor({ timeout: 60_000 })
     const editorAt = performance.now() - started
     // Opening no longer compiles by default; ask for the PDF like a user would.
-    const update = page.getByRole('button', { name: 'Cập nhật PDF ngay', exact: true })
+    const update = page.getByTestId('pdf-update')
     if (await update.count()) await update.click().catch(() => {})
     await page.locator('.studio-pdf-page canvas').first().waitFor({ timeout: 120_000 }).catch(() => {})
     const pdfAt = performance.now() - started

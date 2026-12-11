@@ -60,7 +60,7 @@ try {
   await page.screenshot({ path: 'artifacts/project-tabs/compact.png' })
   await page.setViewportSize({ width: 1500, height: 1000 })
   await page.locator('.mono-tree-add').first().click()
-  await page.getByRole('dialog').getByRole('textbox', { name: 'Tên tài liệu', exact: true }).fill('Chương mới')
+  await page.getByRole('dialog').getByRole('textbox', { name: 'Tên tài liệu' }).fill('Chương mới')
   await page.getByRole('dialog').getByRole('button', { name: 'Tạo tài liệu', exact: true }).click()
   await treeDoc('Chương mới').waitFor()
   assert.equal((await draft.innerText()).trim(), '')

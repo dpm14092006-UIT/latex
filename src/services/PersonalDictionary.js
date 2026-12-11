@@ -32,7 +32,7 @@ async function mutateWebDictionary(action, input) {
 export function watchPersonalDictionary(callback) {
   if (window.desktopAPI?.spelling) return window.desktopAPI.spelling.onChange(callback)
   const listener = event => {
-    if (event.key === SPELLCHECK_STORAGE_KEY) void loadPersonalDictionary().then(callback).catch(() => {})
+    if (event.key === SPELLCHECK_STORAGE_KEY) void loadPersonalDictionary().then(callback).catch(error => console.error('Không đọc lại được từ điển cá nhân:', error))
   }
   window.addEventListener('storage', listener)
   return () => window.removeEventListener('storage', listener)

@@ -52,7 +52,7 @@ try {
     page = await app.firstWindow()
   }
   page.on('pageerror', error => errors.push(error.message))
-  await page.getByRole('textbox', { name: 'Tên tài liệu' }).waitFor({ timeout: 30000 })
+  await page.getByTestId('doc-title').waitFor({ timeout: 30000 })
   await page.evaluate(() => {
     const original = URL.createObjectURL.bind(URL)
     URL.createObjectURL = blob => {
@@ -65,7 +65,7 @@ try {
   await outline.getByRole('button', { name: '3.1 Dữ liệu vệ tinh', exact: true }).waitFor()
   await outline.getByRole('button', { name: '3.1.1 Night time light', exact: true }).waitFor()
   assert.equal(await page.locator('.tiptap h2').first().innerText(), '3.1 Dữ liệu vệ tinh')
-  await page.getByRole('button', { name: 'Cập nhật PDF ngay', exact: true }).click()
+  await page.getByTestId('pdf-update').click()
   await page.waitForFunction(() => Boolean(globalThis.numberingPdfUrl), undefined, { timeout: 90000 })
   const bytes = Buffer.from(await page.evaluate(async () => Array.from(new Uint8Array(await (await fetch(globalThis.numberingPdfUrl)).arrayBuffer()))))
   await writeFile(join(output, 'document.pdf'), bytes)

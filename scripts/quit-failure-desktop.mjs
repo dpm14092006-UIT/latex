@@ -14,7 +14,7 @@ try {
   app = await electron.launch({ args: ['.'], env, timeout: 45000 })
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach(window => window.hide()))
   const page = await app.firstWindow()
-  await page.getByRole('textbox', { name: 'Tên tài liệu' }).waitFor()
+  await page.getByTestId('doc-title').waitFor()
   await page.evaluate(() => window.desktopAPI.environment())
   await app.evaluate(({ ipcMain, dialog, app }) => {
     globalThis.quitSaveError = null

@@ -42,7 +42,7 @@ try {
   }, fixture)
   await page.goto('http://127.0.0.1:5198')
   const spellDrawer = () => page.getByRole('complementary', { name: 'Chính tả' })
-  const openSpellDrawer = async () => { if (!await spellDrawer().count()) await page.getByRole('navigation', { name: 'Công cụ' }).getByRole('button', { name: 'Chính tả' }).click(); await spellDrawer().waitFor() }
+  const openSpellDrawer = async () => { if (!await spellDrawer().count()) await page.getByTestId('rail-spell').click(); await spellDrawer().waitFor() }
   const checkSpelling = async () => { await openSpellDrawer(); await spellDrawer().getByRole('button', { name: /^Lỗi/ }).click() }
   await page.locator('.tiptap .spellcheck-error').filter({ hasText: 'teh' }).waitFor()
   assert.equal(await page.locator('.katex .spellcheck-error').count(), 0)
@@ -61,9 +61,9 @@ try {
   assert.equal(await list.getByRole('button').filter({ hasText: 'Caption' }).count(), 2)
   await list.getByRole('button').filter({ hasText: 'Tiêu đề tài liệu' }).click()
   await page.getByRole('dialog', { name: 'Gợi ý chính tả: recieve' }).getByRole('button', { name: 'receive', exact: true }).click()
-  assert.equal(await page.getByRole('textbox', { name: 'Tên tài liệu', exact: true }).inputValue(), 'A receive title')
+  assert.equal(await page.getByTestId('doc-title').inputValue(), 'A receive title')
   await page.getByRole('button', { name: 'Hoàn tác sửa tiêu đề', exact: true }).click()
-  assert.equal(await page.getByRole('textbox', { name: 'Tên tài liệu', exact: true }).inputValue(), 'A recieve title')
+  assert.equal(await page.getByTestId('doc-title').inputValue(), 'A recieve title')
   await list.getByRole('button').filter({ hasText: 'Abstract' }).waitFor()
   await list.getByRole('button').filter({ hasText: 'Abstract' }).click()
   await page.getByRole('dialog', { name: 'Gợi ý chính tả: occured' }).getByRole('button', { name: 'occurred', exact: true }).click()
@@ -110,7 +110,7 @@ try {
   await page.getByRole('button', { name: 'Xóa từ quasifrobnicator', exact: true }).click()
   await page.locator('.tiptap .spellcheck-error').filter({ hasText: 'quasifrobnicator' }).waitFor()
   await page.getByRole('button', { name: 'Đóng ngăn chính tả', exact: true }).click()
-  await page.getByRole('group', { name: 'Kiểu soạn' }).getByRole('button', { name: 'Mã LaTeX' }).click()
+  await page.getByTestId('kind-source').click()
   const source = page.locator('.cm-content')
   await source.waitFor()
   await source.click(); await source.press('ControlOrMeta+a')

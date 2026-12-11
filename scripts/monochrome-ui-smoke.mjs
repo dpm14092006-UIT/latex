@@ -64,10 +64,10 @@ try {
   await page.screenshot({ path: `${output}/split.png` })
 
   // Draft | LaTeX switch inside the split.
-  await page.getByRole('group', { name: 'Kiểu soạn' }).getByRole('button', { name: 'Mã LaTeX' }).click()
+  await page.getByTestId('kind-source').click()
   await page.locator('.cm-editor').first().waitFor()
   await page.getByRole('region', { name: 'Bản PDF xem trước' }).waitFor()
-  await page.getByRole('group', { name: 'Kiểu soạn' }).getByRole('button', { name: 'Bản thảo' }).click()
+  await page.getByTestId('kind-draft').click()
   await page.locator('.tiptap').waitFor()
 
   // Layout switch.
@@ -85,7 +85,7 @@ try {
   assert.equal(await page.getByRole('toolbar', { name: 'Công cụ bảng' }).count(), 1, 'table tools appear inside a table')
 
   // Tool rail opens the spellcheck drawer.
-  await page.getByRole('navigation', { name: 'Công cụ' }).getByRole('button', { name: 'Chính tả' }).click()
+  await page.getByTestId('rail-spell').click()
   await page.getByRole('complementary', { name: 'Chính tả' }).waitFor()
   await page.getByRole('button', { name: 'Đóng ngăn chính tả' }).click()
   assert.equal(await page.getByRole('complementary', { name: 'Chính tả' }).count(), 0)

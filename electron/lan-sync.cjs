@@ -490,7 +490,8 @@ function createLanSync({ directory, appPath = join(__dirname, '..'), name = host
         remotePdfVersion = 0; pdfError = ''
       } catch (error) {
         await closeServer(); state = previous
-        if (state.mode === 'host') await startServer().catch(() => {})
+        // The original failure is rethrown; a server that cannot come back must still show up in the status.
+        if (state.mode === 'host') await startServer().catch(restartError => { lastError = `Không mở lại được máy chủ đồng bộ: ${restartError.message}`; console.error(lastError) })
         throw error
       }
       return publicStatus()

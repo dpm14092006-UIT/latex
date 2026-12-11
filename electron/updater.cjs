@@ -288,9 +288,10 @@ function createUpdater({
       await rm(staged, { recursive: true, force: true })
       throw error
     } finally {
-      await run('/usr/bin/hdiutil', ['detach', mountPoint, '-force'], { timeout: 60_000 }).catch(() => {})
+      await run('/usr/bin/hdiutil', ['detach', mountPoint, '-force'], { timeout: 60_000 }).catch(error => console.warn('Không tháo được ảnh đĩa cập nhật:', error.message))
     }
-    await run('/usr/bin/xattr', ['-dr', 'com.apple.quarantine', staged], { timeout: 30_000, signal }).catch(() => {})
+    // Without this macOS may ask once more on first launch; the signature check below still decides.
+    await run('/usr/bin/xattr', ['-dr', 'com.apple.quarantine', staged], { timeout: 30_000, signal }).catch(error => console.warn('Không gỡ được cờ cách ly của bản cập nhật:', error.message))
     await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', staged], { timeout: 300_000, signal })
     return staged
   }
