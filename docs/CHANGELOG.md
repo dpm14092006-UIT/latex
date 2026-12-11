@@ -2,6 +2,11 @@
 
 Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua mọi phiên bản dưới đây; nâng cấp không cần chuyển đổi tệp hay ghép máy lại.
 
+## 0.7.1 — bảo mật và bản macOS
+
+- Electron 44.12.2 (vá lỗi bảo mật mức cao của 44.9). Công cụ đóng gói dùng `tar` 8.
+- Bộ cài macOS: bài kiểm tra ứng dụng đã đóng gói được cập nhật theo giao diện 0.7.0. Lỗi vòng lặp cập nhật của kiểm tra chính tả (React #185), nguyên nhân khiến bản macOS 0.6.15–0.6.16 không qua kiểm tra, đã được sửa trong 0.7.0.
+
 ## 0.7.0 — giao diện làm lại toàn bộ
 
 - PDF không còn biên dịch khi đang gõ hay khi vừa mở tài liệu. Chế độ mặc định mới “Khi ngừng gõ”: tự cập nhật sau 20 giây ngừng gõ; bấm ⟳ hoặc Xuất PDF để cập nhật ngay. Ai đã chọn “Chỉ khi bấm cập nhật” vẫn giữ nguyên; các chế độ tự động cũ vẫn có trong menu.
