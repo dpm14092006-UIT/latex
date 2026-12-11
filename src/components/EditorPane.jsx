@@ -428,7 +428,8 @@ export default function EditorPane({
 
     const paginate = () => {
       const paper = paperRef.current
-      if (!paper || editor.isDestroyed || !view.dom.isConnected) return
+      // Hidden (LaTeX source shown) or detached (PDF-only layout): nothing to measure.
+      if (!paper || editor.isDestroyed || !view.dom.isConnected || !paper.getClientRects().length) return
       const stage = stageRef.current
       const zoom = zoomRef.current
       const scrollTop = stage?.scrollTop ?? 0
@@ -470,8 +471,24 @@ export default function EditorPane({
       }, Math.min(800, Math.max(100, Math.round(paginationCost * 4))))
     }
     paginationRefreshRef.current = schedulePagination
+    // Measuring pages forces a full layout of the document twice (with and
+    // without the page spacers). While the user types, wait for a short pause
+    // like a word processor instead of re-measuring every ~100 ms; a long
+    // burst still repaginates at least every 1.2 seconds.
+    let typingStarted = 0
+    const scheduleAfterEdit = () => {
+      if (paginationTimer === -1) return
+      const now = performance.now()
+      if (!paginationTimer) typingStarted = now
+      window.clearTimeout(paginationTimer)
+      const wait = Math.min(800, Math.max(300, Math.round(paginationCost * 4)))
+      paginationTimer = window.setTimeout(() => {
+        paginationTimer = 0
+        paginate()
+      }, Math.max(0, Math.min(wait, typingStarted + 1200 - now)))
+    }
 
-    editor.on('update', schedulePagination)
+    editor.on('update', scheduleAfterEdit)
     const resizeObserver = new ResizeObserver(schedulePagination)
     resizeObserver.observe(paperRef.current)
     resizeObserver.observe(view.dom)
@@ -481,7 +498,7 @@ export default function EditorPane({
     schedulePagination()
 
     return () => {
-      editor.off('update', schedulePagination)
+      editor.off('update', scheduleAfterEdit)
       resizeObserver.disconnect()
       window.removeEventListener('resize', schedulePagination)
       window.clearTimeout(paginationTimer)
