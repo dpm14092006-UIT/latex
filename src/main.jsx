@@ -1,5 +1,6 @@
 import { cloneElement, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { formatShortcut, matchesShortcut } from './services/KeyboardShortcuts.js'
+import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { useEditor } from '@tiptap/react'
 import { Extension } from '@tiptap/core'
@@ -65,6 +66,7 @@ import PdfPreviewPane from './components/PdfPreviewPane.jsx'
 import LatexSourcePane from './components/LatexSourcePane.jsx'
 import { DocumentTemplatesDialog, FormulaDialog, FormulaLibraryDialog, WorkspaceDialog } from './components/DocumentDialogs.jsx'
 import MathSuggestionDialog from './components/MathSuggestionDialog.jsx'
+import { PortalSlot, usePortalHost } from './components/PortalSlot.jsx'
 import TableLibrary from './components/TableLibrary.jsx'
 import { activeTableNote } from './services/TableNoteEditor.js'
 import SpellcheckTools from './components/SpellcheckTools.jsx'
@@ -140,6 +142,11 @@ function App({ initialWorkspace }) {
   if (!imageEncoderRef.current) imageEncoderRef.current = new ImageEncoder()
   const [title, setTitle] = useState(() => activeTask.title)
   const [saved, setSaved] = useState(true)
+  // Typing calls this on every keystroke. Setting a state that is already
+  // false still schedules a render of the whole app (header, navigation,
+  // ribbon) when React cannot bail out early, so only flip it once.
+  const savedRef = useRef(saved)
+  savedRef.current = saved
   const [lastSavedAt, setLastSavedAt] = useState(null)
   const [mode, setMode] = useState(() => ['write', 'preview', 'split', 'source', 'source-split'].includes(restoredWorkspace?.mode) ? restoredWorkspace.mode : 'split')
   const [activeTab, setActiveTab] = useState(() => ['write', 'source', 'preview'].includes(restoredWorkspace?.activeTab) ? restoredWorkspace.activeTab : 'write')
@@ -155,6 +162,8 @@ function App({ initialWorkspace }) {
   const [pdfWindowOpen, setPdfWindowOpen] = useState(false)
   const [statusSlot, setStatusSlot] = useState(null)
   const [toolbarSlot, setToolbarSlot] = useState(null)
+  const editorHost = usePortalHost()
+  const pdfHost = usePortalHost()
   const editorApiRef = useRef(null)
   const pdfApiRef = useRef(null)
   const [isCompact, setIsCompact] = useState(() => window.matchMedia('(max-width: 900px)').matches)
@@ -332,7 +341,7 @@ function App({ initialWorkspace }) {
         setSourceSyncStatus({ kind: 'idle', text: '' })
       }
       if (containsUntrustedLatex(transaction, appendedTransactions)) setSourceTrusted(false)
-      setSaved(false)
+      if (savedRef.current) { savedRef.current = false; setSaved(false) }
     },
   })
   useEffect(() => { editor?.setEditable(!summaryMode) }, [editor, summaryMode])
@@ -1712,7 +1721,12 @@ function App({ initialWorkspace }) {
   }
   const homeNewMenu = newMenu.map(item => item === 'separator' || !item.run ? item : { ...item, run: () => { setHomeOpen(false); item.run() } })
   const pdfPane = cloneElement(previewPane, { onPdfPick: jumpFromPdf })
-  const leftPane = sourceShown ? sourcePane : editorPane
+  // The draft editor stays mounted (hidden) while the LaTeX source is shown:
+  // unmounting it rebuilt the whole manuscript on every switch.
+  const leftPane = <>
+    <div style={{ display: sourceShown ? 'none' : 'contents' }}>{sourceShown ? cloneElement(editorPane, { statusSlot: null, toolbarSlot: null, sourceEdited: false, sourceDraftBackupAvailable: false }) : editorPane}</div>
+    {sourceShown && sourcePane}
+  </>
   const kindSwitch = !isCompact && layout !== 'preview' && <div className="pane-kind" role="group" aria-label="Kiểu soạn">
     <button type="button" data-testid="kind-draft" aria-pressed={!sourceShown} onClick={() => changeKind(false)}>Bản thảo</button>
     <button type="button" data-testid="kind-source" aria-pressed={sourceShown} onClick={() => changeKind(true)}>Mã LaTeX</button>
@@ -1780,8 +1794,7 @@ function App({ initialWorkspace }) {
                     }}
                   >
                     <Panel id="editor" defaultSize="50%" minSize="28%" className="flex min-h-0 min-w-0 flex-col">
-                      {kindSwitch}
-                      {leftPane}
+                      <PortalSlot host={editorHost} />
                     </Panel>
                     <Separator className="studio-separator split-divider" aria-label="Kéo để thay đổi độ rộng hai khung">
                       <span className="split-jumps" onPointerDown={event => event.stopPropagation()}>
@@ -1789,9 +1802,11 @@ function App({ initialWorkspace }) {
                         <button type="button" onClick={jumpToDraft} title="Đưa bản thảo tới trang đang xem trong PDF" aria-label="Đưa bản thảo tới trang đang xem trong PDF"><ArrowLeft size={13} /></button>
                       </span>
                     </Separator>
-                    <Panel id="preview" defaultSize="50%" minSize="28%" className="flex min-h-0 min-w-0">{pdfPane}</Panel>
+                    <Panel id="preview" defaultSize="50%" minSize="28%" className="flex min-h-0 min-w-0"><PortalSlot host={pdfHost} /></Panel>
                   </Group>
-                : layout === 'preview' ? pdfPane : <div className="flex h-full min-h-0 w-full flex-col">{kindSwitch}{leftPane}</div>}
+                : layout === 'preview' ? <PortalSlot host={pdfHost} /> : <div className="flex h-full min-h-0 w-full flex-col"><PortalSlot host={editorHost} /></div>}
+              {createPortal(<>{kindSwitch}{leftPane}</>, editorHost)}
+              {createPortal(pdfPane, pdfHost)}
             </div>
             <SpellcheckTools key={activeTask.id} editor={editor} sourceView={spellingSourceView} source={effectiveLatex} sourceMode={sourceShown} title={title} onTitle={setTitle} settings={settings} onSettings={setSettings} readOnly={summaryMode} drawerOpen={toolDrawer === 'spell'} onCloseDrawer={() => setToolDrawer(null)} />
             <AiTools editor={editor} sourceView={spellingSourceView} sourceMode={sourceShown} compileError={compileError} source={effectiveLatex} onSettings={setSettings} readOnly={summaryMode} onOpenSettings={() => openManager({ tab: 'ai' })} open={toolDrawer === 'ai'} onOpenChange={value => setToolDrawer(value ? 'ai' : null)} onBusyChange={setAiBusy} />

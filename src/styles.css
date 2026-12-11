@@ -286,7 +286,10 @@ textarea.field { font-family: var(--font-mono); font-size: 12px; line-height: 1.
 .ProseMirror th { font-weight: 700; text-align: left; vertical-align: bottom; }
 .studio-paper .ProseMirror :is(th, td), .studio-paper .ProseMirror :is(th, td) :is(p, li) { overflow-wrap: break-word; }
 .ProseMirror :is(th, td) > p { margin: 0; }
-.ProseMirror :is(th, td) > p + p { margin-top: .4em; }
+/* Written without :is(): Chromium treats `:is(th, td) > p + p` as a sibling
+   rule for every block of the manuscript, so inserting a paragraph (Enter,
+   paste) restyled the whole document (~100 ms for 400 paragraphs). */
+.ProseMirror th > p + p, .ProseMirror td > p + p { margin-top: .4em; }
 .ProseMirror .tableWrapper { margin: 1.4em 0; overflow-x: auto; }
 .ProseMirror .selectedCell { outline: 2px solid var(--fg); outline-offset: -3px; }
 .ProseMirror p.is-editor-empty:first-child::before { float: left; height: 0; content: attr(data-placeholder); opacity: .5; pointer-events: none; }
