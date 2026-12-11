@@ -2,6 +2,13 @@
 
 Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua mọi phiên bản dưới đây; nâng cấp không cần chuyển đổi tệp hay ghép máy lại.
 
+## 0.7.3 — soạn tài liệu dài mượt hơn
+
+- Chèn đoạn (Enter, dán) không còn tính lại style cả tài liệu: bỏ `:is()` trong quy tắc khoảng cách đoạn của ô bảng. Tài liệu 400 đoạn: ~150 ms xuống ~20 ms xử lý mỗi lần Enter.
+- Mỗi phím gõ không còn vẽ lại toàn ứng dụng; chia trang chờ ngừng gõ 0,3–0,8 giây, tối đa 1,2 giây.
+- Ô soạn thảo và khung PDF được giữ nguyên khi đổi bố cục hoặc đổi Bản thảo/Mã LaTeX (`PortalSlot`).
+- Công cụ đo: `scripts/interaction-profile.mjs`.
+
 ## 0.7.2 — mở tài liệu nhanh hơn
 
 - Mở tài liệu dựng nội dung một lần thay vì ba (TipTap cài lại node view thừa; bảng có thể kéo cột được cài qua plugin sau khi trình soạn thảo đã dựng). Tài liệu 400 đoạn: khoảng đứng hình khi mở từ ~1,5 giây còn ~0,5 giây.
