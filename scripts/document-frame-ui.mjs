@@ -40,7 +40,7 @@ try {
   }, project)
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
   await page.locator('.tiptap').waitFor()
-  const rail = page.getByRole('navigation', { name: 'Công cụ' }).getByRole('button', { name: /Khung tài liệu/ })
+  const rail = page.getByTestId('rail-frame')
   const toggle = { click: async () => {
     if (await rail.isVisible()) return rail.click()
     await page.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: 'Định dạng', exact: true }).click()

@@ -86,11 +86,21 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
     return () => { for (const surface of surfaces) { surface.removeEventListener('compositionstart', begin); surface.removeEventListener('compositionend', end) } }
   }, [editor, sourceView])
 
+  // The LaTeX source only matters while the source editor is shown; in the rich
+  // editor it is regenerated after every snapshot and must not trigger rescans.
+  const scannedSource = sourceMode ? source : null
+  const scannedText = useRef(null)
   useEffect(() => {
     revision.current++
     const requestRevision = revision.current
-    setPopup(null); setErrors([]); setTruncated(false)
     client.current?.cancel()
+    // A rescan with the same text and the same word lists (opening the Errors
+    // tab, the dictionary finishing loading, an IME composition ending) keeps
+    // the current list until it is replaced instead of blinking empty. Real
+    // changes - text, locale, dictionary or ignore lists - clear it at once.
+    // Document edits clear it in the transaction handler.
+    const text = JSON.stringify([enabled, sourceMode, scannedSource, title, settings.abstract, settings.abstractEnabled, preference.locale, personal.words, [...ignoredWords], [...ignoredOnce]])
+    if (scannedText.current !== text) { scannedText.current = text; setPopup(null); setErrors([]); setTruncated(false) }
     if (!enabled) { client.current?.destroy(); setStatus(readOnly ? 'Tổng hợp chỉ xem — kiểm tra ở tab gốc.' : 'Đã tắt'); return }
     if (!dictionaryReady || composing || !editor || (sourceMode && !sourceView)) return
     setStatus('Đang kiểm tra…')
@@ -99,8 +109,8 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
       const document = editor.state.doc
       const segments = sourceMode ? [] : richSpellcheckSegments(document, { title, abstract: settings.abstract, abstractEnabled: settings.abstractEnabled })
       try {
-        const result = await client.current.request('scan', { locale: preference.locale, words: personal.words, source: sourceMode ? source : undefined, segments: segments.map(({ id, text }) => ({ id, text })) })
-        if (requestRevision !== revision.current || editor.isDestroyed || editor.state.doc !== document || current.current.source !== source) return
+        const result = await client.current.request('scan', { locale: preference.locale, words: personal.words, source: scannedSource ?? undefined, segments: segments.map(({ id, text }) => ({ id, text })) })
+        if (requestRevision !== revision.current || editor.isDestroyed || editor.state.doc !== document || (sourceMode && current.current.source !== scannedSource)) return
         const caret = sourceMode ? sourceView?.hasFocus ? sourceView.state.selection.main.head : null : editor.view.hasFocus() ? editor.state.selection.from : null
         const located = (sourceMode ? result.errors : locateSpellcheckErrors(result.errors, segments)).filter(error => {
           if (ignoredWords.has(error.original) || ignoredOnce.has(occurrenceKey(error))) return false
@@ -112,7 +122,7 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
       }
     }, 350)
     return () => { clearTimeout(timer); client.current?.cancel() }
-  }, [enabled, readOnly, dictionaryReady, composing, editor, sourceView, sourceMode, source, title, settings.abstract, settings.abstractEnabled, preference.locale, personal, version, ignoredWords, ignoredOnce])
+  }, [enabled, readOnly, dictionaryReady, composing, editor, sourceView, sourceMode, scannedSource, title, settings.abstract, settings.abstractEnabled, preference.locale, personal, version, ignoredWords, ignoredOnce])
 
   useEffect(() => {
     showRichSpellcheckErrors(editor, sourceMode ? [] : errors)

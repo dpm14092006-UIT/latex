@@ -53,7 +53,7 @@ try {
   assert.ok(page)
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
-  await page.getByRole('textbox', { name: 'Tên tài liệu', exact: true }).waitFor({ timeout: 30000 })
+  await page.getByTestId('doc-title').waitFor({ timeout: 30000 })
   const loaded = await page.evaluate(() => window.desktopAPI.loadWorkspace())
   assert.ok(isDeepStrictEqual(upgradeSnapshot(loaded), upgradeSnapshot(expected)), 'all existing documents load intact')
   assert.deepEqual(templates(loaded), templates(originalWorkspace), 'custom formula and document templates load intact')

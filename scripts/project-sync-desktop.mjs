@@ -46,7 +46,7 @@ async function launch(name) {
   }
   assert.ok(page, stderr); instance.page = page
   page.on('pageerror', error => errors.push(error.message))
-  await page.getByRole('textbox', { name: 'Tên tài liệu' }).waitFor()
+  await page.getByTestId('doc-title').waitFor()
   return instance
 }
 async function panel(page) {

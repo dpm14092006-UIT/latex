@@ -1,14 +1,11 @@
-import { cloneElement, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { cloneElement, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { formatShortcut, matchesShortcut } from './services/KeyboardShortcuts.js'
 import { createRoot } from 'react-dom/client'
 import { useEditor } from '@tiptap/react'
 import { Extension } from '@tiptap/core'
 import { ImageBlock } from './services/ImageBlock.js'
-import { EditorState, Plugin, Selection } from '@tiptap/pm/state'
-import { isHistoryTransaction } from '@tiptap/pm/history'
-import { convertUnicodeScriptMath } from './services/UnicodeScriptMath.js'
+import { Plugin, Selection } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
-import Heading from '@tiptap/extension-heading'
 import Placeholder from '@tiptap/extension-placeholder'
 import { CachedBlockMath as BlockMath, CachedInlineMath as InlineMath } from './services/CachedMath.js'
 import { TableRow, TableCell, TableHeader } from '@tiptap/extension-table'
@@ -31,17 +28,15 @@ import useAppUpdates from './hooks/useAppUpdates.js'
 import { updateSummary } from './components/UpdatePanel.jsx'
 import { ArrowLeft, ArrowRight, BookOpen, Copy, Download, Eye, FileCode2, FileDown, FilePenLine, FilePlus2, FileUp, Folder, FolderInput, FolderPlus, History, ListTree, PanelTopOpen, Pencil, Save, Settings2, Sigma, Sparkles, SpellCheck, Trash2, Upload } from 'lucide-react'
 import { Group, Panel, Separator, useDefaultLayout } from 'react-resizable-panels'
-import { normalizeFormulaInput, standaloneLatexPaste, unicodeScriptFormulas } from './math-input.js'
-import { containsUntrustedLatex, isClipboardPasteTransaction, UNTRUSTED_LATEX_INSERT_META, UNTRUSTED_LATEX_PASTE_META, UNTRUSTED_LATEX_TEMPLATE_META } from './services/UntrustedLatex.js'
+import { normalizeFormulaInput } from './math-input.js'
+import { containsUntrustedLatex, UNTRUSTED_LATEX_INSERT_META, UNTRUSTED_LATEX_TEMPLATE_META } from './services/UntrustedLatex.js'
 import {
   builtInDocumentTemplates,
   builtInTemplates,
   defaultDocumentTemplate,
-  delimitedMathReplacements,
   imageStats,
   normalizeDocumentDelimiters,
   normalizeDocumentHeadings,
-  normalizeHeadingBlocks,
   reconcileEditorImagesIntoLatexSource,
   starter,
   textIn,
@@ -52,11 +47,12 @@ import { LocalDocumentStore } from './services/LocalDocumentStore.js'
 import { workspaceRecords, sameRecord, rebaseSyncWorkspace } from './services/LanSyncData.js'
 import { createProject, createTask, loadWorkspace, updateWorkspaceTask, writeWorkspaceData, editWorkspace, mergeWorkspace, sanitizeWorkspace, uniqueProjectName } from './services/WorkspaceData.js'
 import { LatexCompiler } from './services/LatexCompiler.js'
-import { PDF_MODES, PdfCompileScheduler, compileInputKey, estimateSourcePages, sameCompileInput } from './services/PdfCompileScheduler.js'
+import { estimateSourcePages, sameCompileInput } from './services/PdfCompileScheduler.js'
 import { ImageEncoder } from './services/ImageEncoder.js'
 import DocumentHeader from './components/DocumentHeader.jsx'
 import StudioNavigation from './components/StudioNavigation.jsx'
 import { ThemeToggle } from './components/ToggleChoice.jsx'
+import { convertDelimitedMath, FormulaDelimiters, HeadingRecognition, loadEditorDocument, StableNodeViews, ThreeLevelHeading, UnicodeScriptRecognition } from './editor/EditorExtensions.js'
 import HomeScreen from './components/HomeScreen.jsx'
 import DocumentFrame from './components/DocumentFrame.jsx'
 import ProjectTabs from './components/ProjectTabs.jsx'
@@ -74,6 +70,8 @@ import { activeTableNote } from './services/TableNoteEditor.js'
 import SpellcheckTools from './components/SpellcheckTools.jsx'
 import AiTools from './components/AiAssistant.jsx'
 import { useMathKeyboard } from './hooks/useMathKeyboard.js'
+import { usePdfPipeline } from './hooks/usePdfPipeline.js'
+import { useTheme } from './hooks/useTheme.js'
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/newsreader'
 import '@fontsource-variable/newsreader/wght-italic.css'
@@ -89,214 +87,6 @@ import './ai.css'
 import './keyboard-shortcuts.css'
 import './document-frame.css'
 import './workbench.css'
-
-// LaTeX và bộ kiểm tra workspace chỉ có ba cấp tiêu đề; h4–h6 dán từ web/Word hạ về cấp 3.
-const ThreeLevelHeading = Heading.extend({
-  parseHTML() {
-    return [1, 2, 3, 4, 5, 6].map(level => ({ tag: `h${level}`, attrs: { level: Math.min(level, 3) } }))
-  },
-}).configure({ levels: [1, 2, 3] })
-
-// Loading another document must not join the undo history of the previous
-// one: Ctrl+Z would bring the old task's text back and save it into this task.
-function loadEditorDocument(editor, content) {
-  editor.chain().setMeta('compilationLoad', true).setMeta('addToHistory', false).setContent(content, { emitUpdate: false }).run()
-  const { doc, plugins } = editor.state
-  editor.view.updateState(EditorState.create({ doc, plugins, selection: Selection.atStart(doc) }))
-}
-
-function findMathRanges(state, options) {
-  const nodes = []
-  const blocks = []
-  state.doc.forEach((node, position) => { nodes.push({ node, position }); blocks.push(node.toJSON()) })
-  return delimitedMathReplacements(blocks, options).map(({ start, end, nodes: replacement }) => ({
-    from: nodes[start].position,
-    to: nodes[end].position + nodes[end].node.nodeSize,
-    replacement: replacement.map(node => state.schema.nodeFromJSON(node)),
-  }))
-}
-function convertDelimitedMath(state, options) {
-  const ranges = findMathRanges(state, options)
-  if (!ranges.length) return null
-  const transaction = state.tr
-  const { empty, head } = state.selection
-  const caretRange = empty ? ranges.find(range => head > range.from && head < range.to) : null
-  for (const range of [...ranges].reverse()) transaction.replaceWith(range.from, range.to, range.replacement)
-  // Whole blocks are replaced, so the caret would map past them into the next
-  // paragraph. The text after the caret is unchanged; keep its distance to the
-  // end of the replaced range.
-  if (caretRange) {
-    const start = transaction.mapping.map(caretRange.from, -1)
-    const end = transaction.mapping.map(caretRange.to, 1)
-    const position = Math.max(start, Math.min(end, end - (caretRange.to - head)))
-    transaction.setSelection(Selection.near(transaction.doc.resolve(position), -1))
-  }
-  return transaction
-}
-
-function changedDocumentRanges(transactions, doc) {
-  const maps = transactions.flatMap(transaction => transaction.mapping.maps)
-  const ranges = []
-  maps.forEach((map, mapIndex) => {
-    map.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
-      let from = newStart
-      let to = newEnd
-      for (let nextMap = mapIndex + 1; nextMap < maps.length; nextMap += 1) {
-        from = maps[nextMap].map(from, -1)
-        to = maps[nextMap].map(to, 1)
-      }
-      const limit = doc.content.size
-      from = Math.max(0, Math.min(limit, from))
-      to = Math.max(from, Math.min(limit, to))
-      ranges.push({ from, to })
-    })
-  })
-  return ranges
-}
-
-function changedTopLevelBlocks(transactions, doc) {
-  if (!doc.childCount) return []
-  const blocks = new Map()
-  for (const { from, to } of changedDocumentRanges(transactions, doc)) {
-    const startInfo = doc.content.findIndex(from)
-    const endInfo = doc.content.findIndex(to)
-    const startIndex = Math.max(0, startInfo.index - 1)
-    const endIndex = Math.min(doc.childCount - 1, endInfo.index + 1)
-    let position = startInfo.offset
-    for (let index = startInfo.index - 1; index >= startIndex; index -= 1) {
-      position -= doc.child(index).nodeSize
-    }
-    for (let index = startIndex; index <= endIndex; index += 1) {
-      const node = doc.child(index)
-      blocks.set(index, { index, from: position, node })
-      position += node.nodeSize
-    }
-  }
-  return [...blocks.values()]
-}
-
-function changedTextContainsFormulaDelimiter(transactions, doc) {
-  return changedDocumentRanges(transactions, doc).some(({ from, to }) => {
-    const contextFrom = Math.max(0, from - 1)
-    const contextTo = Math.min(doc.content.size, to + 1)
-    return /[$\\[\]()]/u.test(doc.textBetween(contextFrom, contextTo, '\n', ' '))
-  })
-}
-
-const FormulaDelimiters = Extension.create({
-  name: 'formulaDelimiters',
-  addProseMirrorPlugins() {
-    return [new Plugin({
-      props: { handlePaste(view, event) {
-        const text = event.clipboardData?.getData('text/plain')
-        const {$from} = view.state.selection
-        if (!text || $from.parent.type.spec.code || $from.parent.type.name === 'codeBlock' || $from.marks().some(mark => mark.type.spec.code)) return false
-        const parsed = standaloneLatexPaste(text, normalizeFormulaInput)
-        if (!parsed) return false
-        const name = parsed.type === 'inline' ? 'inlineMath' : 'blockMath'
-        const mathNode = view.state.schema.nodes[name]
-        if (!mathNode) return false
-        const transaction = view.state.tr.replaceSelectionWith(mathNode.create({ latex: parsed.latex })).scrollIntoView()
-        const generatedUnicode = unicodeScriptFormulas(text.trim()).some(formula => formula.source === text.trim())
-        if (!generatedUnicode) transaction.setMeta(UNTRUSTED_LATEX_PASTE_META, true)
-        if (!transaction.docChanged) return false
-        event.preventDefault()
-        view.dispatch(transaction)
-        return true
-      } },
-      appendTransaction(transactions, _oldState, newState) {
-        if (!transactions.some(transaction => transaction.docChanged)) return null
-        if (!changedTextContainsFormulaDelimiter(transactions, newState.doc)) return null
-        const pasted = transactions.some(isClipboardPasteTransaction)
-        const conversion = convertDelimitedMath(newState, { bareFormulas: pasted })
-        if (conversion && pasted) conversion.setMeta(UNTRUSTED_LATEX_PASTE_META, true)
-        return conversion
-      },
-    })]
-  },
-})
-
-const UnicodeScriptRecognition = Extension.create({
-  name: 'unicodeScriptRecognition',
-  addProseMirrorPlugins() {
-    let editorView
-    let pendingRange = null
-    return [new Plugin({
-      view(view) { editorView = view; return { destroy() { editorView = null } } },
-      props: { handleDOMEvents: { blur(view) {
-        window.setTimeout(() => {
-          if (!view.isDestroyed && !view.composing) view.dispatch(view.state.tr.setMeta('unicodeScriptsComplete', true))
-        }, 0)
-        return false
-      } } },
-      appendTransaction(transactions, oldState, newState) {
-        if (editorView?.composing) return null
-        if (transactions.some(isHistoryTransaction)) { pendingRange = null; return null }
-        // Loading/switching a saved document must never rewrite its formulas.
-        if (transactions.some(transaction => transaction.getMeta('preventUpdate') || transaction.getMeta('compilationLoad') || transaction.getMeta('unicodeScriptsSkip'))) {
-          pendingRange = null
-          return null
-        }
-        const changed = transactions.some(transaction => transaction.docChanged && !transaction.getMeta('unicodeScriptsConverted'))
-        if (!changed && transactions.some(transaction => transaction.getMeta('unicodeScriptsConverted'))) {
-          if (pendingRange) pendingRange = { from: newState.selection.from, to: newState.selection.to }
-          return null
-        }
-        const complete = transactions.some(transaction => transaction.getMeta('unicodeScriptsComplete'))
-        const moved = !oldState.selection.eq(newState.selection)
-        if (!complete && !changed && !moved) return null
-        if (!changed && !pendingRange) return null
-        const ranges = changed ? changedDocumentRanges(transactions, newState.doc) : [pendingRange]
-        const pasted = transactions.some(isClipboardPasteTransaction)
-        pendingRange = changed && !complete && !pasted ? { from: newState.selection.from, to: newState.selection.to } : null
-        const conversion = convertUnicodeScriptMath(newState, {
-          ranges,
-          deferAtCursor: !complete && !transactions.some(isClipboardPasteTransaction),
-        })
-        return conversion?.setMeta('unicodeScriptsConverted', true) || null
-      },
-    })]
-  },
-})
-
-const HeadingRecognition = Extension.create({
-  name: 'headingRecognition',
-  addProseMirrorPlugins() {
-    return [new Plugin({
-      appendTransaction(transactions, _oldState, newState) {
-        if (!transactions.some(transaction => transaction.docChanged)) return null
-        const activeIndex = newState.selection.$from.depth ? newState.selection.$from.index(0) : -1
-        const pasted = transactions.some(isClipboardPasteTransaction)
-        const replacements = []
-        for (const { index, from, node } of changedTopLevelBlocks(transactions, newState.doc)) {
-          const source = node.toJSON()
-          const normalized = normalizeHeadingBlocks(source)
-          if (index === activeIndex && node.type.name !== 'heading' && normalized.length === 1 && !pasted) continue
-          if (normalized.length !== 1 || normalized[0] !== source) {
-            const replacement = normalized.map(block => newState.schema.nodeFromJSON(block))
-            replacements.push({
-              from,
-              to: from + node.nodeSize,
-              nodes: replacement,
-              updateAttributes: replacement.length === 1 && node.type.name === 'heading' && replacement[0].type === node.type,
-            })
-          }
-        }
-        if (!replacements.length) return null
-        const transaction = newState.tr
-        for (const replacement of replacements.reverse()) {
-          if (replacement.updateAttributes) {
-            transaction.setNodeMarkup(replacement.from, replacement.nodes[0].type, replacement.nodes[0].attrs, replacement.nodes[0].marks)
-          } else {
-            transaction.replaceWith(replacement.from, replacement.to, replacement.nodes)
-          }
-        }
-        return transaction.docChanged ? transaction : null
-      },
-    })]
-  },
-})
-
 
 function createTemplateId(prefix) {
   return `${prefix}${crypto.randomUUID()}`
@@ -353,13 +143,7 @@ function App({ initialWorkspace }) {
   const [lastSavedAt, setLastSavedAt] = useState(null)
   const [mode, setMode] = useState(() => ['write', 'preview', 'split', 'source', 'source-split'].includes(restoredWorkspace?.mode) ? restoredWorkspace.mode : 'split')
   const [activeTab, setActiveTab] = useState(() => ['write', 'source', 'preview'].includes(restoredWorkspace?.activeTab) ? restoredWorkspace.activeTab : 'write')
-  const [theme, setTheme] = useState(() => {
-    const themeDefaultsUpdated = store.readText('latex-theme-default-migrated', '') === '1'
-    if (!themeDefaultsUpdated) return 'dark'
-    const savedTheme = store.readText('latex-theme', restoredWorkspace?.theme ?? 'dark')
-    return savedTheme === 'light' ? 'light' : 'dark'
-  })
-  const toggleTheme = useCallback(() => setTheme(value => value === 'dark' ? 'light' : 'dark'), [])
+  const { theme, setTheme, toggleTheme } = useTheme(store, restoredWorkspace?.theme)
   const [focusMode, setFocusMode] = useState(false)
   const [homeOpen, setHomeOpen] = useState(false)
   const [layoutMemory, setLayoutMemoryState] = useState(() => store.readText('latex-layout-per-doc', '0') === '1')
@@ -443,8 +227,6 @@ function App({ initialWorkspace }) {
   const syncBusyRef = useRef(null)
   const syncCanApplyRef = useRef(true)
   const syncActionRef = useRef(null)
-  const [compileLog, setCompileLog] = useState('')
-  const [compileErrorLine, setCompileErrorLine] = useState(null)
   const [editingFormulaPosition, setEditingFormulaPosition] = useState(null)
   const [documentTemplates, setDocumentTemplates] = useState(() => sanitizeDocumentTemplates(restoredWorkspace?.documentTemplates ?? store.readJson('latex-document-templates', [])))
   const [activeDocumentTemplateId, setActiveDocumentTemplateId] = useState(() => activeTask.activeDocumentTemplateId)
@@ -464,24 +246,9 @@ function App({ initialWorkspace }) {
   const uploadInputRef = useRef(null)
   const imageInsertPositionRef = useRef(null)
   const [exporting, setExporting] = useState(false)
-  const [pdfUrl, setPdfUrl] = useState('')
-  const pdfBlobRef = useRef(null)
   const publishPdfRef = useRef(null), sharedPdfCaptureRef = useRef(null)
   const [sharedPdfRevision, setSharedPdfRevision] = useState(0)
-  const [pdfShared, setPdfShared] = useState(false)
-  const [pdfCached, setPdfCached] = useState(false)
-  const pdfSchedulerRef = useRef(null)
-  const [pdfStale, setPdfStale] = useState(false)
   const [editorPageCount, setEditorPageCount] = useState(1)
-  const [pdfMode, setPdfMode] = useState(() => {
-    const value = store.readText('latex-pdf-batch-mode', 'idle')
-    // 0.7.0: compiling while typing made machines sluggish; everyone moves to 'idle' once,
-    // except people who had already chosen manual updates.
-    if (store.readText('latex-pdf-idle-default-v1', '0') !== '1') return value === 'manual' ? 'manual' : 'idle'
-    return PDF_MODES.includes(value) ? value : 'idle'
-  })
-  const [compileState, setCompileState] = useState('waiting')
-  const [compileError, setCompileError] = useState('')
   const [customTemplates, setCustomTemplates] = useState(() => sanitizeFormulaTemplates(restoredWorkspace?.customTemplates ?? store.readJson('latex-custom-templates', [])))
   const [docData, setDocData] = useState(() => {
     const storedDocument = activeTask.document
@@ -501,6 +268,7 @@ function App({ initialWorkspace }) {
   const docSnapshotVersionRef = useRef(0)
   const editor = useEditor({
     extensions: [
+      StableNodeViews,
       Extension.create({
         name: 'compilationReadOnly',
         addProseMirrorPlugins() {
@@ -845,12 +613,6 @@ function App({ initialWorkspace }) {
     const timer = window.setTimeout(() => saveCurrentTaskSnapshot(), 220)
     return () => window.clearTimeout(timer)
   }, [saveCurrentTaskSnapshot])
-  useLayoutEffect(() => {
-    document.documentElement.dataset.theme = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#000000' : '#f3f4f9')
-    store.writeText('latex-theme', theme)
-    store.writeText('latex-theme-default-migrated', '1')
-  }, [theme, store])
   const latestWorkspaceRef = useRef(null)
   latestWorkspaceRef.current = {
     version: 1,
@@ -1091,75 +853,10 @@ function App({ initialWorkspace }) {
         : compileAssetError ? `Không thể biên dịch với cấu hình tài nguyên hiện tại. ${compileAssetError}` : '',
     }
   }, [editor, docData, title, activeDocumentTemplate?.source, settings, activeTask.id, compileAssets, sourceTrusted, sourceEdited, compileAssetError, editorPageCount])
-  const latestCompileCaptureRef = useRef(captureCompileInput)
-  useLayoutEffect(() => { latestCompileCaptureRef.current = captureCompileInput }, [captureCompileInput])
-  useEffect(() => {
-    const scheduler = new PdfCompileScheduler({
-      compile: (...args) => compiler.compile(...args),
-      onState: state => {
-        setPdfShared(state.shared)
-        setPdfCached(state.cached)
-        setCompileState(state.status)
-        setCompileError(state.error)
-        setCompileLog(state.log)
-        setCompileErrorLine(state.line)
-        setPdfStale(state.stale)
-        if (pdfBlobRef.current !== state.blob) {
-          pdfBlobRef.current = state.blob
-          setPdfUrl(state.blob ? URL.createObjectURL(state.blob) : '')
-          if (state.status === 'ready' && state.blob && !state.cached) void publishPdfRef.current?.(state.blob, state.input)
-          if (state.status === 'ready' && state.blob && !state.cached && state.input) void rememberPdf(state.blob, state.input)
-        }
-      },
-    })
-    pdfSchedulerRef.current = scheduler
-    return () => { scheduler.dispose(); pdfSchedulerRef.current = null }
-  }, [compiler])
-  useEffect(() => {
-    pdfSchedulerRef.current?.setMode(pdfMode)
-    store.writeText('latex-pdf-batch-mode', pdfMode)
-    store.writeText('latex-pdf-idle-default-v1', '1')
-  }, [pdfMode, store])
-  useEffect(() => {
-    pdfSchedulerRef.current?.update(captureCompileInput())
-  }, [captureCompileInput, effectiveLatex, sourceEdited])
   const syncActive = Boolean(syncStatus && ((syncStatus.mode && syncStatus.mode !== 'off') || syncStatus.projectSync?.length))
-  useEffect(() => {
-    if (!window.desktopAPI?.getSyncPdf || !syncActive) return undefined
-    let disposed = false
-    const timer = window.setTimeout(async () => {
-      const input = latestCompileCaptureRef.current()
-      const scheduler = pdfSchedulerRef.current
-      try {
-        const cached = await window.desktopAPI.getSyncPdf(sharedPdfCaptureRef.current(), input)
-        if (disposed || !cached || !sameCompileInput(input, latestCompileCaptureRef.current())) return
-        if (sameCompileInput(scheduler?.result?.input, input) && (!cached.shared || scheduler.result.sha256 === cached.sha256)) return
-        scheduler.receiveShared(input, new Blob([cached.bytes], { type: 'application/pdf' }), { shared: cached.shared, sha256: cached.sha256 })
-      } catch (error) { console.error('Không nhận được PDF đồng bộ:', error) }
-    }, 150)
-    return () => { disposed = true; window.clearTimeout(timer) }
-  }, [captureCompileInput, sharedPdfRevision, syncActive])
-  // Opening the app or a document no longer compiles; show its last PDF right away.
-  useEffect(() => {
-    const cache = window.desktopAPI?.pdfCache
-    if (!cache || summaryMode) return undefined
-    let disposed = false
-    const taskId = activeTask.id
-    const timer = window.setTimeout(async () => {
-      try {
-        const entry = await cache.get(taskId)
-        const scheduler = pdfSchedulerRef.current
-        if (disposed || !entry || !scheduler || scheduler.result) return
-        const input = latestCompileCaptureRef.current()
-        if (input.id !== taskId) return
-        const blob = new Blob([entry.bytes], { type: 'application/pdf' })
-        if (!input.blocked && entry.key === await compileInputKey(input) && sameCompileInput(input, latestCompileCaptureRef.current())) scheduler.receiveShared(input, blob, { shared: false })
-        else scheduler.receiveStale(blob)
-      } catch (error) { console.error('Không mở được PDF gần nhất:', error) }
-    }, 120)
-    return () => { disposed = true; window.clearTimeout(timer) }
-  }, [activeTask.id, summaryMode])
-  useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl) }, [pdfUrl])
+  const { pdfUrl, pdfShared, pdfCached, pdfStale, pdfMode, setPdfMode, compileState, compileError, compileLog, compileErrorLine, pdfSchedulerRef, latestCompileCaptureRef } = usePdfPipeline({
+    compiler, store, captureCompileInput, effectiveLatex, sourceEdited, syncActive, sharedPdfRevision, publishPdfRef, sharedPdfCaptureRef, activeTaskId: activeTask.id, summaryMode,
+  })
   useEffect(() => {
     if (activeDocumentTemplateId && ![...builtInDocumentTemplates, ...documentTemplates].some(item => item.id === activeDocumentTemplateId)) setActiveDocumentTemplateId('')
   }, [activeDocumentTemplateId, documentTemplates])
@@ -1711,11 +1408,13 @@ function App({ initialWorkspace }) {
   const togglePdfWindow = () => {
     const pdfWindow = window.desktopAPI?.pdfWindow
     if (!pdfWindow) { if (pdfUrl) window.open(pdfUrl, '_blank', 'noopener'); else setWorkspaceNotice('Chưa có PDF. Bấm Cập nhật PDF trước.'); return }
-    if (pdfWindowOpen) { setPdfWindowOpen(false); void pdfWindow.close().catch(() => {}); return }
+    if (pdfWindowOpen) { setPdfWindowOpen(false); void pdfWindow.close().catch(error => console.error('Không đóng được cửa sổ PDF:', error)); return }
     if (!pdfUrl) { setWorkspaceNotice('Chưa có PDF. Bấm Cập nhật PDF trước.'); return }
     setPdfWindowOpen(true)
   }
-  const updatePdf = () => { void pdfSchedulerRef.current?.request(captureCompileInput(), { fresh: true }).catch(() => {}) }
+  // Compile failures reach the PDF pane through the scheduler state; the promise only matters to export.
+  const requestPdf = input => { void pdfSchedulerRef.current?.request(input, { fresh: true }).catch(() => {}) }
+  const updatePdf = () => requestPdf(captureCompileInput())
   const previewPane = <PdfPreviewPane
     pdfShared={pdfShared}
     apiRef={pdfApiRef}
@@ -2015,8 +1714,8 @@ function App({ initialWorkspace }) {
   const pdfPane = cloneElement(previewPane, { onPdfPick: jumpFromPdf })
   const leftPane = sourceShown ? sourcePane : editorPane
   const kindSwitch = !isCompact && layout !== 'preview' && <div className="pane-kind" role="group" aria-label="Kiểu soạn">
-    <button type="button" aria-pressed={!sourceShown} onClick={() => changeKind(false)}>Bản thảo</button>
-    <button type="button" aria-pressed={sourceShown} onClick={() => changeKind(true)}>Mã LaTeX</button>
+    <button type="button" data-testid="kind-draft" aria-pressed={!sourceShown} onClick={() => changeKind(false)}>Bản thảo</button>
+    <button type="button" data-testid="kind-source" aria-pressed={sourceShown} onClick={() => changeKind(true)}>Mã LaTeX</button>
   </div>
   return (
     <div className={`studio-app mono-root${focusMode ? ' mono-focus' : ''}${!navOpen ? ' mono-nav-collapsed' : ''}${homeOpen ? ' is-home' : ''}`}>
@@ -2052,7 +1751,7 @@ function App({ initialWorkspace }) {
       </div>}
 
       {!focusMode && <div className="doc-toolbar-slot" ref={setToolbarSlot} />}
-      {!sourceTrusted && <div className="studio-trust-banner" role="status"><span>Tài liệu, source hoặc tài nguyên nhập từ ngoài chưa được xác nhận để biên dịch trên máy này. XeLaTeX cục bộ có thể đọc tệp trên máy; chỉ tiếp tục khi bạn tin cậy tài liệu.</span><button type="button" onClick={() => { setSourceTrusted(true); void pdfSchedulerRef.current?.request(captureCompileInput({ trusted: true }), { fresh: true }).catch(() => {}) }}>Tin cậy và biên dịch</button></div>}
+      {!sourceTrusted && <div className="studio-trust-banner" role="status"><span>Tài liệu, source hoặc tài nguyên nhập từ ngoài chưa được xác nhận để biên dịch trên máy này. XeLaTeX cục bộ có thể đọc tệp trên máy; chỉ tiếp tục khi bạn tin cậy tài liệu.</span><button type="button" onClick={() => { setSourceTrusted(true); void requestPdf(captureCompileInput({ trusted: true })) }}>Tin cậy và biên dịch</button></div>}
       {workspaceNotice && <div className="studio-trust-banner" role="status"><span>{workspaceNotice}</span><button type="button" onClick={() => setWorkspaceNotice('')}>Đã hiểu</button></div>}
       {syncNotice && <div className="studio-trust-banner" role="status"><span>{syncNotice}</span><button type="button" onClick={() => openManager({ tab: 'sync' })}>Mở Đồng bộ</button></div>}
       {['available', 'ready'].includes(updates.status?.status) && <div className="studio-trust-banner" role="status"><span>{updateSummary(updates.status)}</span><button type="button" onClick={() => openManager({ tab: 'system' })}>Xem bản cập nhật</button></div>}
@@ -2107,7 +1806,7 @@ function App({ initialWorkspace }) {
           onTemplates={() => { setFrameOpen(false); if (!summaryMode) setDocumentTemplatesOpen(true) }}
         />}
         {!focusMode && !isCompact && <nav className="tool-rail" aria-label="Công cụ">
-          {railTools.map(({ id, label, Icon, active, run }) => <button type="button" key={id} onClick={run} disabled={aiBusy && id !== 'cite'} aria-pressed={active} aria-label={label} title={aiBusy && id !== 'cite' ? 'Đang chờ Gemini trả lời' : label}><Icon size={17} /></button>)}
+          {railTools.map(({ id, label, Icon, active, run }) => <button type="button" key={id} data-testid={`rail-${id}`} onClick={run} disabled={aiBusy && id !== 'cite'} aria-pressed={active} aria-label={label} title={aiBusy && id !== 'cite' ? 'Đang chờ Gemini trả lời' : label}><Icon size={17} /></button>)}
         </nav>}
       </div>
 
@@ -2211,13 +1910,6 @@ function App({ initialWorkspace }) {
       />
     </div>
   )
-}
-
-// Keeps the last compiled PDF of each document on this computer (desktop only).
-async function rememberPdf(blob, input) {
-  const cache = window.desktopAPI?.pdfCache
-  if (!cache || !input?.id || typeof input.source !== 'string') return
-  try { await cache.put(input.id, await compileInputKey(input), new Uint8Array(await blob.arrayBuffer())) } catch (error) { console.error('Không lưu được PDF gần nhất:', error) }
 }
 
 const reactRoot = import.meta.hot?.data.reactRoot ?? createRoot(document.getElementById('root'))

@@ -67,7 +67,7 @@ try {
     page = await app.firstWindow()
   }
   page.on('pageerror', error => { errors.push(error.message); console.error('PAGEERROR', error.stack) })
-  await page.getByRole('textbox', { name: 'Tên tài liệu' }).waitFor({ timeout: 30000 })
+  await page.getByTestId('doc-title').waitFor({ timeout: 30000 })
   const editor = page.locator('.tiptap')
   await editor.waitFor()
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
@@ -111,11 +111,11 @@ try {
       return url
     }
   })
-  await page.getByRole('group', { name: 'Bố cục' }).getByRole('button', { name: 'Chia đôi' }).click()
+  await page.getByTestId('layout-split').click()
   const tools = page.getByRole('button', { name: 'Mở công cụ PDF', exact: true })
   if (await tools.count()) await tools.click()
-  await (async () => { await page.getByRole('button', { name: 'Cách cập nhật PDF' }).click(); await page.getByRole('menuitem', { name: 'Chỉ khi bấm cập nhật' }).click() })()
-  await page.getByRole('button', { name: 'Cập nhật PDF ngay', exact: true }).click()
+  await (async () => { await page.getByTestId('pdf-mode').click(); await page.getByTestId('pdf-mode-manual').click() })()
+  await page.getByTestId('pdf-update').click()
   // An older job can finish while the forced latest revision is still queued.
   // Wait for the current revision, rather than accepting its earlier blob URL.
   await page.locator('.studio-panel-status[data-tone="ready"]').waitFor({ timeout: 90000 })

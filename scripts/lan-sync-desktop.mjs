@@ -58,7 +58,7 @@ async function launch(name, value) {
   running.add(app)
   const page = await app.firstWindow()
   page.on('pageerror', error => errors.push(error.message))
-  await page.getByRole('textbox', { name: 'Tên tài liệu' }).waitFor()
+  await page.getByTestId('doc-title').waitFor()
   // Simulate a suspended five-second renderer timer. Neither hidden app may
   // rely on renderer intervals or test-only Chromium unthrottling switches.
   await page.addInitScript(() => {
@@ -68,7 +68,7 @@ async function launch(name, value) {
     URL.createObjectURL = blob => { const url = create(blob); if (blob.type === 'application/pdf') window.lanTestPdfUrl = url; return url }
   })
   await page.reload()
-  await page.getByRole('textbox', { name: 'Tên tài liệu' }).waitFor()
+  await page.getByTestId('doc-title').waitFor()
   await page.evaluate(() => {
     window.lanNativeTicks = 0
     window.desktopAPI.onSyncTick(() => { window.lanNativeTicks++ })
@@ -150,13 +150,13 @@ try {
   // The received manuscript stays untrusted, but the sender's compiled PDF
   // must render without running LaTeX on the receiver.
   if (await client.page.getByRole('dialog').count()) await client.page.getByRole('button', { name: 'Đóng', exact: true }).click()
-  await client.page.getByRole('button', { name: 'Cập nhật PDF ngay', exact: true }).click()
+  await client.page.getByTestId('pdf-update').click()
   await client.page.waitForFunction(() => Boolean(window.lanTestPdfUrl), { timeout: 45000 })
   await client.page.locator('.studio-panel-status[data-tone="ready"]').waitFor({ timeout: 45000 })
   await host.page.locator('.studio-panel-status').filter({ hasText: 'Đã nhận qua đồng bộ' }).waitFor({ timeout: 45000 })
   await host.page.locator('.studio-pdf-page canvas').first().waitFor()
   assert.equal(await host.page.getByRole('button', { name: 'Tin cậy và biên dịch', exact: true }).count(), 1)
-  assert.equal(await host.page.getByRole('button', { name: 'Xuất PDF', exact: true }).isEnabled(), true)
+  assert.equal(await host.page.getByTestId('export-pdf').isEnabled(), true)
   const pdfBytes = async page => page.evaluate(async () => Array.from(new Uint8Array(await (await fetch(window.lanTestPdfUrl)).arrayBuffer())))
   // Manual and automatic compilation can finish back-to-back with different
   // timestamps. Allow the next sync tick to deliver the sender's latest PDF.

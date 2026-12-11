@@ -101,7 +101,7 @@ try {
   // Repeated source text can leave the old offsets pointing at an identical
   // substring after an insertion. The original document identity must match
   // before applying a response, rather than only comparing that substring.
-  await page.getByRole('group', { name: 'Kiểu soạn' }).getByRole('button', { name: 'Mã LaTeX' }).click()
+  await page.getByTestId('kind-source').click()
   const source = page.locator('.cm-content')
   await source.click()
   await source.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A')

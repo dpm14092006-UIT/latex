@@ -8,7 +8,7 @@ export default function useAppUpdates() {
     if (!api) return undefined
     let active = true
     const unsubscribe = api.onStatus(next => { if (active) setStatus(next) })
-    void api.status().then(next => { if (active) setStatus(current => current ?? next) }).catch(() => {})
+    void api.status().then(next => { if (active) setStatus(current => current ?? next) }).catch(error => console.error('Không đọc được trạng thái cập nhật:', error))
     return () => { active = false; unsubscribe() }
   }, [api])
   const call = useCallback(async (action, ...args) => {

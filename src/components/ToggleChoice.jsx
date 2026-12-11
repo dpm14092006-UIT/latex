@@ -25,5 +25,5 @@ export default function ToggleChoice({ label, value, options, onChange, disabled
 // Light/dark switch shown on every screen (title bar, start screen, focus mode).
 export function ThemeToggle({ theme, onToggle, className = '' }) {
   const dark = theme === 'dark'
-  return <button type="button" className={`theme-toggle ${className}`.trim()} onClick={onToggle} aria-label={dark ? 'Chuyển sang nền sáng' : 'Chuyển sang nền tối'} title={dark ? 'Đang dùng nền tối — bấm để chuyển sang nền sáng' : 'Đang dùng nền sáng — bấm để chuyển sang nền tối'}>{dark ? <Sun size={16} /> : <Moon size={16} />}</button>
+  return <button type="button" data-testid="theme-toggle" className={`theme-toggle ${className}`.trim()} onClick={onToggle} aria-label={dark ? 'Chuyển sang nền sáng' : 'Chuyển sang nền tối'} title={dark ? 'Đang dùng nền tối — bấm để chuyển sang nền sáng' : 'Đang dùng nền sáng — bấm để chuyển sang nền tối'}>{dark ? <Sun size={16} /> : <Moon size={16} />}</button>
 }
