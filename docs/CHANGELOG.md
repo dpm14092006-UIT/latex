@@ -2,6 +2,13 @@
 
 Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua mọi phiên bản dưới đây; nâng cấp không cần chuyển đổi tệp hay ghép máy lại.
 
+## 0.7.2 — mở tài liệu nhanh hơn
+
+- Mở tài liệu dựng nội dung một lần thay vì ba (TipTap cài lại node view thừa; bảng có thể kéo cột được cài qua plugin sau khi trình soạn thảo đã dựng). Tài liệu 400 đoạn: khoảng đứng hình khi mở từ ~1,5 giây còn ~0,5 giây.
+- Kiểm tra chính tả không còn xóa trắng danh sách khi quét lại với cùng nội dung.
+- Ghi log các lỗi trước đây bị nuốt: mở lại máy chủ LAN (kèm thông báo trong ngăn đồng bộ), `openExternal`, dọn dẹp cập nhật macOS, trạng thái cập nhật, tải lại từ điển cá nhân.
+- Mã nguồn: tách `main.jsx` (phần mở rộng trình soạn thảo, `usePdfPipeline`, `useTheme`); các điều khiển chính có `data-testid`; CI macOS có XeLaTeX cho kiểm thử đồng bộ LAN.
+
 ## 0.7.1 — bảo mật và bản macOS
 
 - Electron 44.12.2 (vá lỗi bảo mật mức cao của 44.9). Công cụ đóng gói dùng `tar` 8.
