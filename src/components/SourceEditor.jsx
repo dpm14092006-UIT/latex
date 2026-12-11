@@ -78,6 +78,8 @@ export default function SourceEditor({ readOnly = false, value, onChange, onLimi
   useEffect(() => {
     const instance = view.current
     if (!instance || !errorLine) return
+    // A compile finishing in the background must not replace text the user has selected.
+    if (!instance.state.selection.main.empty) return
     const line = instance.state.doc.line(Math.min(instance.state.doc.lines, Math.max(1, errorLine)))
     instance.dispatch({ selection: { anchor: line.from, head: line.to }, effects: EditorView.scrollIntoView(line.from, { y: 'center' }) })
   }, [errorLine])

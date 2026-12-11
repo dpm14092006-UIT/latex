@@ -55,12 +55,12 @@ try {
   })
   const openTools = page.getByRole('button', { name: 'Mở công cụ PDF', exact: true })
   if (await openTools.count()) await openTools.click()
-  await page.getByRole('combobox', { name: 'Chế độ cập nhật PDF', exact: true }).selectOption('live')
+  await (async () => { await page.getByRole('button', { name: 'Cách cập nhật PDF' }).click(); await page.getByRole('menuitem', { name: 'Gần như tức thì (nặng máy)' }).click() })()
   // Incoming LAN documents keep their trust gate. Only this isolated, known
   // prose fixture is approved for the PDF layout regression.
   const trustFixture = page.getByRole('button', { name: 'Tin cậy và biên dịch', exact: true })
   if (await trustFixture.count()) await trustFixture.click()
-  await page.getByRole('button', { name: 'Cập nhật PDF', exact: true }).click()
+  await page.getByRole('button', { name: 'Cập nhật PDF ngay', exact: true }).click()
   await page.waitForFunction(() => Boolean(window.previewTestPdfUrl), undefined, { timeout: 90000 })
   const currentProject = fixture.projects.find(p => p.id === fixture.activeProjectId)
   const current = currentProject.tasks.find(t => t.id === currentProject.activeTaskId)
@@ -127,8 +127,9 @@ try {
   assert.equal(zoomGeometry.clippedLeft, false, 'zoomed PDF left edge remains reachable')
   assert.ok(Math.max(...zoomGeometry.widths) - Math.min(...zoomGeometry.widths) < 2, 'placeholder and rendered pages use identical scaled dimensions')
   await page.getByRole('combobox', { name: 'Thu phóng PDF', exact: true }).selectOption('1')
-  await page.getByRole('button', { name: 'Nền trắng', exact: true }).click()
-  await page.screenshot({ path: join(output, 'preview.png') })
+  await (async () => { await page.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: 'Xem', exact: true }).click(); await page.getByRole('menuitem', { name: 'Nền sáng' }).click() })()
+  // Hidden Windows windows may not produce compositor frames; the capture is only an artifact.
+  await page.screenshot({ path: join(output, 'preview.png'), timeout: 10_000 }).catch(() => {})
   // Check paste handling and automatic compile by editing the end of the document.
   const oldUrl = await page.evaluate(() => window.previewTestPdfUrl)
   await page.locator('.tiptap').evaluate(el => {
@@ -150,7 +151,7 @@ try {
   await latestLoading.destroy()
   await page.locator('.studio-paper-stage').evaluate(el => el.scrollTo({ top: (el.scrollHeight - el.clientHeight) * .7, behavior: 'instant' }))
   await page.waitForTimeout(500)
-  await page.screenshot({ path: join(output, 'preview.png') })
+  await page.screenshot({ path: join(output, 'preview.png'), timeout: 10_000 }).catch(() => {})
   assert.deepEqual(errors, [])
   await writeFile(join(output, 'report.json'), JSON.stringify({ pages: pdf.numPages, items, overflows, clipped, independentScrolling: true, automaticUpdate: true, errors }, null, 2))
   console.log('Preview regression passed: repaired NBSP, complete PDF text inside margins, editor glyph bounds, independent scrolling, paste and automatic PDF refresh.')

@@ -12,6 +12,8 @@ const { startGoBackend } = require('./backend-client.cjs')
 const { lanAddresses } = require('./lan-sync.cjs')
 const { createProjectSync } = require('./project-sync.cjs')
 const { createUpdater } = require('./updater.cjs')
+const { createPdfTempStore, createPdfWindowController, sweepStalePdfTempDirs } = require('./pdf-window.cjs')
+const { createPdfCache } = require('./pdf-cache.cjs')
 
 protocol.registerSchemesAsPrivileged([{
   scheme: APP_SCHEME.slice(0, -1),
@@ -36,6 +38,8 @@ let syncTickTimer
 let keepAwakeBlocker = null
 const inspectFirewall = process.platform === 'win32' ? require('./win/firewall.cjs').createFirewallInspector() : null
 let updater
+let pdfWindow
+let pdfCache
 const requestSyncTick = () => {
   if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('sync:tick')
 }
@@ -264,8 +268,10 @@ function registerNativeActions() {
     }
     const controller = new AbortController()
     compileControllers.set(id, controller)
+    const traceStarted = startupTrace ? performance.now() : 0
     try {
       const pdf = await (await getBackend()).compileLatex(latex, images, id, assets, fresh === true, controller.signal)
+      if (startupTrace) console.log(`[compile] at=${Math.round(process.uptime() * 1000)}ms took=${Math.round(performance.now() - traceStarted)}ms latex=${latex?.length || 0} pdf=${pdf?.byteLength || pdf?.length || 0} fresh=${fresh === true}`)
       return { ok: true, pdf }
     } catch (error) {
       return { ok: false, error: error.message || 'Không thể biên dịch PDF.', status: error.status || 500, log: error.log, line: error.line }
@@ -273,6 +279,20 @@ function registerNativeActions() {
       if (compileControllers.get(id) === controller) compileControllers.delete(id)
     }
   })
+
+  ipcMain.handle('pdf-window:show', async (event, bytes, title) => {
+    assertTrustedSender(event)
+    if (!pdfWindow || backendShutdownPromise) throw new Error('Cửa sổ PDF chưa sẵn sàng.')
+    await pdfWindow.show(bytes, title)
+  })
+  // Last compiled PDF per document, shown again when the app or document reopens.
+  ipcMain.handle('pdf-cache:get', async (event, taskId) => { assertTrustedSender(event); return pdfCache?.get(taskId) ?? null })
+  ipcMain.handle('pdf-cache:put', async (event, taskId, key, bytes) => {
+    assertTrustedSender(event)
+    try { return await pdfCache?.put(taskId, key, bytes instanceof Uint8Array ? bytes : null) ?? false } catch (error) { console.error('Không lưu được PDF gần nhất:', error); return false }
+  })
+  ipcMain.handle('pdf-window:close', event => { assertTrustedSender(event); return pdfWindow?.close() })
+  ipcMain.handle('pdf-window:is-open', event => { assertTrustedSender(event); return Boolean(pdfWindow?.isOpen()) })
 
   ipcMain.handle('file:save-pdf', async (event, bytes, requestedName) => {
     assertTrustedSender(event)
@@ -328,7 +348,7 @@ async function createMainWindow() {
     },
   })
   mainWindow.on('page-title-updated', event => event.preventDefault())
-  mainWindow.once('ready-to-show', () => { if (process.env.VIETLATEX_TEST_HIDE_WINDOW !== 'true') mainWindow?.show() })
+  mainWindow.once('ready-to-show', () => { traceStartup('ready-to-show'); if (startupTrace) console.log(`[startup] ${startupTrace.map(([label, ms]) => `${label}=${ms}ms`).join(' ')}`); if (process.env.VIETLATEX_TEST_HIDE_WINDOW !== 'true') mainWindow?.show() })
   mainWindow.on('close', event => {
     if (allowWindowClose) return
     event.preventDefault()
@@ -358,7 +378,11 @@ async function createMainWindow() {
   mainWindow.webContents.on('render-process-gone', () => { if (closeSavePending) finishWindowClose(true) })
   // Registered before loading so a window closed or failing during load is released.
   const createdWindow = mainWindow
-  createdWindow.on('closed', () => { if (mainWindow === createdWindow) mainWindow = null })
+  createdWindow.on('closed', () => {
+    if (mainWindow === createdWindow) mainWindow = null
+    // The PDF window belongs to the editor; it never outlives it.
+    pdfWindow?.closeWithMainWindow()
+  })
   try {
     if (usesBuiltRenderer()) await createdWindow.loadURL(DESKTOP_URL)
     else {
@@ -424,6 +448,9 @@ async function getBackend() {
   return backendRestartPromise
 }
 
+// VIETLATEX_STARTUP_TRACE=1 prints how long each startup step took (diagnostics only).
+const startupTrace = process.env.VIETLATEX_STARTUP_TRACE === '1' ? [] : null
+const traceStartup = label => { startupTrace?.push([label, Math.round(process.uptime() * 1000)]) }
 const hasSingleInstance = app.requestSingleInstanceLock()
 if (!hasSingleInstance) app.quit()
 else {
@@ -434,21 +461,25 @@ else {
   })
   app.whenReady().then(async () => {
     try {
+      traceStartup('ready')
       registerRendererProtocol()
       // Start the Go backend alongside the window; the first compile waits for it.
       backendRestartPromise = startBackend().then(() => backend).finally(() => { backendRestartPromise = undefined })
+      if (startupTrace) backendRestartPromise.then(() => console.log(`[startup] backend-ready=${Math.round(process.uptime() * 1000)}ms`), () => {})
       backendRestartPromise.catch(error => {
         console.error('Không khởi động được backend Go:', error)
         dialog.showErrorBox('Chưa khởi động được bộ biên dịch', `${error.message}
 
 Bạn vẫn có thể soạn thảo; biên dịch PDF sẽ thử khởi động lại backend.`)
       })
+      traceStartup('backend-spawned')
       workspaceStore = createWorkspaceStore(app)
       spellcheckStore = createSpellcheckStore(app.getPath('userData'))
       // Desktop tests point the assistant at a local mock; packaged builds always use Google.
       const testGeminiApi = !app.isPackaged && /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.VIETLATEX_TEST_GEMINI_API || '') ? process.env.VIETLATEX_TEST_GEMINI_API : undefined
       gemini = createGemini({ directory: app.getPath('userData'), safeStorage, fetch: (url, init) => net.fetch(url, init), api: testGeminiApi })
       lanSync = createProjectSync({ directory: app.getPath('userData'), appPath: app.getAppPath(), defaultRelayUrl: process.env.VIETLATEX_SYNC_RELAY_URL || '', preferLan: app.isPackaged || process.env.VIETLATEX_TEST_SYNC_RELAY_ONLY !== 'true' })
+      traceStartup('stores')
       try { await lanSync.init() } catch (error) {
         console.error('Không mở được hồ sơ đồng bộ:', error)
         await lanSync?.stop().catch(() => {})
@@ -464,11 +495,22 @@ Bạn vẫn có thể soạn thảo; biên dịch PDF sẽ thử khởi động 
         // Keep a restore point of the final workspace before the app is replaced.
         beforeInstall: () => workspaceStore.backup().catch(error => { if (error.code !== 'ENOENT') throw error }),
       })
+      traceStartup('sync-init')
       await updater.start({ automatic: app.isPackaged && process.env.VIETLATEX_DISABLE_UPDATE_CHECK !== 'true' })
+      traceStartup('updater')
+      const pdfTempStore = createPdfTempStore({ root: app.getPath('temp') })
+      sweepStalePdfTempDirs(app.getPath('temp'), { keep: pdfTempStore.directory })
+      pdfCache = createPdfCache({ directory: join(app.getPath('userData'), 'pdf-cache') })
+      pdfWindow = createPdfWindowController({
+        BrowserWindow, screen, tempStore: pdfTempStore,
+        onClosed: () => { if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('pdf-window:closed') },
+      })
       registerNativeActions()
       registerPermissionPolicy()
       startupComplete = true
+      traceStartup('before-window')
       await createMainWindow()
+      traceStartup('window-loaded')
       // Chromium throttles renderer timers in hidden/minimized windows. LAN
       // polling must keep running while either machine's app is in the background.
       syncTickTimer = setInterval(requestSyncTick, 5000)
@@ -493,6 +535,7 @@ Bạn vẫn có thể soạn thảo; biên dịch PDF sẽ thử khởi động 
     else void shutdownApplication()
   })
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
+  app.on('will-quit', () => pdfWindow?.dispose())
   // Terminal/installer shutdown uses the same save-and-stop handshake as Cmd+Q.
   process.on('SIGTERM', () => app.quit())
   process.on('SIGINT', () => app.quit())

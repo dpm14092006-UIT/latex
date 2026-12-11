@@ -1,3 +1,4 @@
+import ToggleChoice from './ToggleChoice.jsx'
 import { useEffect, useMemo, useState } from 'react'
 import { formatShortcut } from '../services/KeyboardShortcuts.js'
 import { TableMap } from '@tiptap/pm/tables'
@@ -211,7 +212,7 @@ export default function TableLibrary({ editor, onClose }) {
             <label>Cỡ chữ<select value={style.fontSize} onChange={event => updateStyle({ fontSize: event.target.value })}>{TABLE_FONT_SIZES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
             <label>Giãn dòng<select value={style.rowSpacing} onChange={event => updateStyle({ rowSpacing: event.target.value })}>{TABLE_ROW_SPACINGS.map(item => <option key={item.id} value={item.id}>{item.label} ({item.id})</option>)}</select></label>
             <label>Độ rộng<select value={style.tableWidth} onChange={event => updateStyle({ tableWidth: event.target.value })} title={TABLE_WIDTHS.find(item => item.id === style.tableWidth)?.description}>{TABLE_WIDTHS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-            <label>Chú thích<select value={style.captionPosition} onChange={event => updateStyle({ captionPosition: event.target.value })}>{TABLE_CAPTION_POSITIONS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+            <div className="toggle-choice-row"><span>Chú thích</span><ToggleChoice label="Vị trí chú thích bảng" value={style.captionPosition} options={TABLE_CAPTION_POSITIONS.map(item => [item.id, item.label])} onChange={captionPosition => updateStyle({ captionPosition })} /></div>
             <label className="table-library-check"><input type="checkbox" checked={style.headerBold} onChange={event => updateStyle({ headerBold: event.target.checked })} />Tiêu đề in đậm</label>
           </div>
           {editMode && <div className="table-library-size">

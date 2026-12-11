@@ -53,8 +53,8 @@ try {
   // Not connected yet: the panel points to settings.
   await page.locator('.tiptap p').first().click()
   await page.getByRole('button', { name: 'Trợ lý AI', exact: true }).click()
-  await page.getByRole('dialog', { name: 'Trợ lý AI Gemini' }).getByRole('button', { name: 'Nhập API key' }).click()
-  const manager = page.getByRole('dialog', { name: 'Quản lý không gian làm việc' })
+  await page.getByRole('complementary', { name: 'Trợ lý AI Gemini' }).getByRole('button', { name: 'Nhập API key' }).click()
+  const manager = page.getByRole('dialog', { name: 'Cài đặt' })
   await manager.getByLabel('API key Gemini').fill('wrong_key_000000000000000000000')
   await manager.getByRole('button', { name: 'Kiểm tra và lưu' }).click()
   await manager.getByText('API key Gemini không hợp lệ hoặc đã bị thu hồi.').waitFor()
@@ -70,7 +70,7 @@ try {
   // Send the caret paragraph, replace it, then undo.
   await page.locator('.tiptap p').first().click()
   await page.getByRole('button', { name: 'Trợ lý AI', exact: true }).click()
-  const panel = page.getByRole('dialog', { name: 'Trợ lý AI Gemini' })
+  const panel = page.getByRole('complementary', { name: 'Trợ lý AI Gemini' })
   await panel.getByLabel('Thao tác').selectOption('to-english')
   await panel.getByText(/Sẽ gửi \d+ ký tự/).waitFor()
   await panel.getByRole('button', { name: 'Gửi tới Gemini' }).click()
@@ -101,13 +101,15 @@ try {
   // Repeated source text can leave the old offsets pointing at an identical
   // substring after an insertion. The original document identity must match
   // before applying a response, rather than only comparing that substring.
-  await page.getByRole('button', { name: 'LaTeX', exact: true }).click()
+  await page.getByRole('group', { name: 'Kiểu soạn' }).getByRole('button', { name: 'Mã LaTeX' }).click()
   const source = page.locator('.cm-content')
   await source.click()
   await source.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A')
   await page.keyboard.insertText('alpha alpha')
   for (let index = 0; index < 5; index++) await source.press('Shift+ArrowLeft')
-  await page.getByRole('button', { name: 'Trợ lý AI', exact: true }).click()
+  // The drawer stays open after the previous replacement; the rail button would toggle it closed.
+  if (await panel.isVisible()) await panel.getByRole('button', { name: 'Lấy lại vùng chọn', exact: true }).click()
+  else await page.getByRole('button', { name: 'Trợ lý AI', exact: true }).click()
   await panel.getByText('Sẽ gửi 5 ký tự tới Google', { exact: true }).waitFor()
   const sourceGenerating = new Promise(resolve => { generationStarted = resolve })
   await panel.getByRole('button', { name: 'Gửi tới Gemini' }).click()

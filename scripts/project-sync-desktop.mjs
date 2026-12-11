@@ -50,8 +50,8 @@ async function launch(name) {
   return instance
 }
 async function panel(page) {
-  if (!await page.getByRole('dialog').count()) await page.getByRole('button', { name: 'Đồng bộ dự án', exact: true }).click()
-  await page.getByRole('button', { name: 'Đồng bộ', exact: true }).click()
+  if (!await page.getByRole('dialog').count()) await page.locator('button.doc-sync').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Đồng bộ', exact: true }).click()
 }
 async function saved(instance, text) {
   const deadline = Date.now() + 30000
@@ -71,9 +71,9 @@ async function stop(instance) {
 }
 try {
   const host = await launch('host'), client = await launch('client')
-  assert.equal(await host.page.getByRole('button', { name: 'Đồng bộ dự án', exact: true }).isVisible(), true)
+  assert.equal(await host.page.locator('button.doc-sync').isVisible(), true)
   assert.equal(await host.page.locator('.aurora-insights').count(), 0)
-  await host.page.screenshot({ path: join(output, 'toolbar.png') })
+  await host.page.screenshot({ path: join(output, 'toolbar.png'), timeout: 15_000 }).catch(error => console.warn(`Bỏ qua ảnh chụp: ${error.message.split('\n')[0]}`))
   await host.page.locator('.tiptap').fill('Project đồng bộ qua Internet 2026')
   await saved(host, 'Project đồng bộ qua Internet 2026')
   await client.page.locator('.tiptap').fill('Tài liệu riêng không chia sẻ')
@@ -95,9 +95,10 @@ try {
   await client.page.getByText(packaged ? /Đã kết nối · qua (Internet|LAN)/ : 'Đã kết nối · qua Internet', { exact: false }).waitFor()
   await client.page.screenshot({ path: join(output, 'connected.png') })
   // Open the received document through the normal project picker.
-  await client.page.getByRole('button', { name: 'Tài liệu', exact: true }).click()
   const shared = received.projects.find(project => project.id !== privateId)
-  await client.page.locator('.studio-project-card').nth(received.projects.findIndex(project => project.id === shared.id)).getByRole('button', { name: shared.tasks[0].title, exact: false }).first().click()
+  if (await client.page.getByRole('dialog').count()) await client.page.getByRole('button', { name: 'Đóng', exact: true }).click()
+  await client.page.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: 'Tệp', exact: true }).click(); await client.page.getByRole('menuitem', { name: 'Mở thư mục' }).click(); await client.page.locator('.popover-menu [role="menuitem"]:not([aria-current="true"])').filter({ hasText: shared.name }).first().click()
+  await client.page.waitForFunction(title => globalThis.document.getElementById('document-title-input')?.value === title, shared.tasks.find(task => task.id === shared.activeTaskId)?.title || shared.tasks[0].title)
   await client.page.locator('.tiptap').fill('Sửa từ laptop qua máy chủ chuyển tiếp')
   await saved(host, 'Sửa từ laptop qua máy chủ chuyển tiếp')
   const hostStored = JSON.parse(await readFile(join(host.profile, 'workspace-v1.json'), 'utf8'))
@@ -108,5 +109,5 @@ try {
   console.log(JSON.stringify({ passed: true, packaged, projectsOnRecipient: received.projects.length, privateProjectPreserved: true, encryptedRelayPairAndExchange: !packaged, screenshot: join(output, 'connected.png') }))
 } finally {
   await Promise.allSettled(apps.map(stop))
-  await relay.stop(); await rm(directory, { recursive: true, force: true })
+  await relay.stop(); await rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }).catch(error => console.warn(`Không xóa được thư mục tạm: ${error.message}`))
 }

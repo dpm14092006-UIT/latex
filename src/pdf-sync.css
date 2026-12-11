@@ -1,0 +1,27 @@
+/* Content-based jump between the draft and the PDF preview. */
+/* The PDF page is always white, so the bar uses whichever token is dark:
+   --accent in the light theme, --accent-soft in the dark theme. */
+.pdf-sync-flash {
+  --pdf-sync-ink: var(--accent, #202020);
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  pointer-events: none;
+  border-left: 3px solid var(--pdf-sync-ink);
+  background: color-mix(in srgb, var(--pdf-sync-ink) 16%, transparent);
+  opacity: 0;
+  animation: pdf-sync-flash 1.2s ease-out forwards;
+}
+:root[data-theme='dark'] .pdf-sync-flash { --pdf-sync-ink: var(--accent-soft, #272727); }
+
+@keyframes pdf-sync-flash {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  70% { opacity: .85; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pdf-sync-flash { animation-timing-function: steps(1, end); }
+}

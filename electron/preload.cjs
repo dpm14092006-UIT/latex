@@ -93,4 +93,19 @@ contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
   compileLatex: (latex, images, id, assets, fresh) => ipcRenderer.invoke('latex:compile', latex, images, id, assets, fresh),
   cancelCompile: id => ipcRenderer.send('latex:cancel', id),
   savePdf: (bytes, filename) => ipcRenderer.invoke('file:save-pdf', bytes, filename),
+  pdfCache: Object.freeze({
+    get: taskId => ipcRenderer.invoke('pdf-cache:get', String(taskId ?? '')),
+    put: (taskId, key, bytes) => ipcRenderer.invoke('pdf-cache:put', String(taskId ?? ''), String(key ?? ''), bytes),
+  }),
+  pdfWindow: Object.freeze({
+    show: (bytes, title) => ipcRenderer.invoke('pdf-window:show', bytes, String(title ?? '')),
+    close: () => ipcRenderer.invoke('pdf-window:close'),
+    isOpen: () => ipcRenderer.invoke('pdf-window:is-open'),
+    onClosed: callback => {
+      if (typeof callback !== 'function') return () => {}
+      const listener = () => callback()
+      ipcRenderer.on('pdf-window:closed', listener)
+      return () => ipcRenderer.removeListener('pdf-window:closed', listener)
+    },
+  }),
 }))

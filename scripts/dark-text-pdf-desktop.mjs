@@ -1,7 +1,7 @@
 /* global window, document, DataTransfer, ClipboardEvent, getComputedStyle */
 import assert from 'node:assert/strict'
 import { _electron as electron, chromium } from 'playwright'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:net'
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -66,7 +66,7 @@ try {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach(window => { window.webContents.setBackgroundThrottling(false); window.hide() }))
     page = await app.firstWindow()
   }
-  page.on('pageerror', error => errors.push(error.message))
+  page.on('pageerror', error => { errors.push(error.message); console.error('PAGEERROR', error.stack) })
   await page.getByRole('textbox', { name: 'Tên tài liệu' }).waitFor({ timeout: 30000 })
   const editor = page.locator('.tiptap')
   await editor.waitFor()
@@ -99,9 +99,9 @@ try {
   const darkLatex = toLatex(darkDocument, 'Màu chữ trên MacBook').latex
   assert.doesNotMatch(darkLatex, /\\textcolor\[HTML\]\{(?:FFFFFF|F2F2F2|E0E0E0)\}/)
   assert.match(darkLatex, /\\textcolor\[HTML\]\{C62828\}/)
-  await page.getByRole('button', { name: 'Nền trắng', exact: true }).click()
+  await (async () => { await page.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: 'Xem', exact: true }).click(); await page.getByRole('menuitem', { name: 'Nền sáng' }).click() })()
   assert.deepEqual(await editorDoc(), darkDocument, 'theme switching must not change document formatting')
-  await page.getByRole('button', { name: 'Nền đen', exact: true }).click()
+  await (async () => { await page.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: 'Xem', exact: true }).click(); await page.getByRole('menuitem', { name: 'Nền tối' }).click() })()
   assert.deepEqual(await editorDoc(), darkDocument)
   await page.evaluate(() => {
     const original = URL.createObjectURL.bind(URL)
@@ -111,11 +111,11 @@ try {
       return url
     }
   })
-  await page.getByRole('button', { name: 'Soạn + PDF', exact: true }).click()
+  await page.getByRole('group', { name: 'Bố cục' }).getByRole('button', { name: 'Chia đôi' }).click()
   const tools = page.getByRole('button', { name: 'Mở công cụ PDF', exact: true })
   if (await tools.count()) await tools.click()
-  await page.getByRole('combobox', { name: 'Chế độ cập nhật PDF', exact: true }).selectOption('manual')
-  await page.getByRole('button', { name: 'Cập nhật PDF', exact: true }).click()
+  await (async () => { await page.getByRole('button', { name: 'Cách cập nhật PDF' }).click(); await page.getByRole('menuitem', { name: 'Chỉ khi bấm cập nhật' }).click() })()
+  await page.getByRole('button', { name: 'Cập nhật PDF ngay', exact: true }).click()
   // An older job can finish while the forced latest revision is still queued.
   // Wait for the current revision, rather than accepting its earlier blob URL.
   await page.locator('.studio-panel-status[data-tone="ready"]').waitFor({ timeout: 90000 })
@@ -160,18 +160,22 @@ try {
   await writeFile(join(output, 'report.json'), JSON.stringify({ packaged: Boolean(process.env.DESKTOP_EXE), colors: rendered, errors }, null, 2))
   console.log(`Dark text/PDF passed: legacy repair, real typing, inherited typing, Enter/Shift+Enter/Backspace, paste, theme toggling, persisted formatting and actual black/red PDF paint (packaged=${Boolean(process.env.DESKTOP_EXE)}).`)
 } catch (error) {
+  console.error(error)
   console.error(await page?.locator('body').innerText().catch(() => 'Renderer unavailable'))
   await page?.screenshot({ path: join(output, 'failure.png') }).catch(() => {})
   throw error
 } finally {
   await loading?.destroy()
-  if (app || child) {
-    const process = child || app.process()
-    const exited = new Promise(resolve => { if (process.exitCode !== null || process.signalCode) resolve(); else process.once('exit', resolve) })
-    process.kill('SIGTERM')
-    const timer = setTimeout(() => process.kill('SIGKILL'), 20000)
+  const targets = [child, app?.process()]
+  if (app) await Promise.race([app.close().catch(() => {}), new Promise(resolve => setTimeout(resolve, 10000))])
+  for (const target of targets) {
+    if (!target?.pid || target.exitCode !== null || target.signalCode) continue
+    const exited = new Promise(resolve => target.once('exit', resolve))
+    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(target.pid), '/T', '/F'], { stdio: 'ignore' })
+    else target.kill('SIGTERM')
+    const timer = setTimeout(() => target.kill('SIGKILL'), 20000)
     try { await exited } finally { clearTimeout(timer) }
   }
   await browser?.close().catch(() => {})
-  await rm(userData, { recursive: true, force: true })
+  await rm(userData, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }).catch(error => console.warn(`Không xóa được thư mục tạm: ${error.message}`))
 }

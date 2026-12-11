@@ -75,7 +75,6 @@ try {
   assert.match(latex, /\\caption\*\{Table 5\.2\.2\. Forecast comparison\}/)
   assert.doesNotMatch(latex, /\\tablename|\\thetable|\\caption\{/)
   await page.locator('.tiptap table td').first().click()
-  await page.getByRole('button', { name: 'Chèn', exact: true }).click()
   assert.equal(await page.locator('.studio-table-meta-field input[aria-label="Table No."]').inputValue(), '5.2.2')
   await page.getByRole('button', { name: 'Kiểu bảng', exact: true }).click()
   const library = page.getByRole('dialog', { name: 'Thư viện bảng', exact: true })

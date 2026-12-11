@@ -1,3 +1,4 @@
+import ToggleChoice from './ToggleChoice.jsx'
 import { Check, RefreshCw, ScanSearch, X } from 'lucide-react'
 import { closeHistory } from '@tiptap/pm/history'
 import { useEditorState } from '@tiptap/react'
@@ -109,12 +110,9 @@ export default function MathSuggestionDialog({ editor, katexRenderer, onClose })
               <p className="math-suggestion-source"><code>{item.source}</code></p>
               <p className="studio-dialog-note">{item.reason}</p>
               <div className="studio-preview-box math-suggestion-preview" dangerouslySetInnerHTML={{ __html: preview(katexRenderer, item.latex, mode === 'block') }} />
-              <label className="math-suggestion-mode">Kiểu chèn
-                <select className="field" aria-label={`Kiểu chèn ${item.source}`} value={mode} disabled={stale} onChange={event => setModes(previous => ({ ...previous, [item.id]: event.target.value }))}>
-                  <option value="inline">Trong dòng</option>
-                  {item.blockEligible && <option value="block">Căn giữa, xuống dòng riêng</option>}
-                </select>
-              </label>
+              <div className="math-suggestion-mode toggle-choice-row"><span>Kiểu chèn</span>{item.blockEligible
+                ? <ToggleChoice label={`Kiểu chèn ${item.source}`} value={mode} disabled={stale} options={[['inline', 'Trong dòng'], ['block', 'Dòng riêng, căn giữa']]} onChange={value => setModes(previous => ({ ...previous, [item.id]: value }))} />
+                : <span className="toggle-choice-static" aria-label={`Kiểu chèn ${item.source}`} data-value="inline">Trong dòng</span>}</div>
             </article>
           })}
         </div> : <div className="math-suggestion-empty">Chưa tìm thấy đoạn đủ dấu hiệu để gợi ý. Quét này không thay đổi nội dung bản thảo.</div>}

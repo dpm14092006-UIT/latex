@@ -1,14 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { EditorContent, useEditorState } from '@tiptap/react'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, BookOpen, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Code, FileText, Highlighter, ImagePlus, IndentDecrease, IndentIncrease, Italic, Link, List, ListOrdered, ListTree, Minus, Omega, Paintbrush, PanelTopOpen, Plus, Quote, Redo2, TextQuote, Library, RemoveFormatting, Search, SeparatorHorizontal, Sigma, Strikethrough, Subscript, Superscript, Table2, Underline, Undo2, X } from 'lucide-react'
-import { FONT_SIZES, HIGHLIGHT_COLORS, MATH_SYMBOLS, TEXT_COLORS, TEXT_SYMBOLS, normalizeLinkInput } from '../services/RichTextFormats.js'
+import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, ChevronDown, ImagePlus, IndentDecrease, IndentIncrease, Italic, List, ListOrdered, Omega, Redo2, TextQuote, RemoveFormatting, Sigma, Subscript, Superscript, Table2, Underline, Undo2, X } from 'lucide-react'
+import { FONT_SIZES, MATH_SYMBOLS, TEXT_SYMBOLS, normalizeLinkInput } from '../services/RichTextFormats.js'
 import { useTrackpadZoom } from '../hooks/useTrackpadZoom.js'
 import ZoomControls, { ZOOM_LEVELS } from './ZoomControls.jsx'
 import { formatShortcut, matchesShortcut, shortcutKeys } from '../services/KeyboardShortcuts.js'
 import { tableCaptionParts } from '../services/TableCaptions.js'
 import { findTextMatches } from '../services/TextSearch.js'
+import { isSlashCommandAvailable } from '../services/SlashCommands.js'
+import SlashMenu, { useSlashMenu } from './SlashMenu.jsx'
 
 // Marks the format painter copies; links and code are content, not formatting.
 const PAINTABLE_MARKS = new Set(['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript', 'textStyle', 'highlight'])
@@ -185,14 +188,6 @@ function layoutPages(view, paper, zoom) {
   return { spacers, bridges: Array.from(bridges).sort((a, b) => a - b), contentBottom }
 }
 
-const ribbonTabs = [
-  { id: 'home', label: 'Trang chủ' },
-  { id: 'insert', label: 'Chèn' },
-  { id: 'references', label: 'Tham chiếu' },
-  { id: 'layout', label: 'Bố cục' },
-  { id: 'view', label: 'Xem' },
-]
-
 function ToolButton({ title, active, onClick, children, prominent = false, ariaExpanded, shortcutId }) {
   return (
     <button
@@ -229,11 +224,9 @@ export default function EditorPane({
   onImageChange,
   onRequestImage,
   onOpenFormula,
-  onOpenMathScan,
   focusMode = false,
-  compactTools = false,
-  onOpenManager, onOpenReferences, onOpenFormulaLibrary, onOpenTableLibrary, onOpenDocumentTemplates, onToggleFocus,
-  outline = [], onJumpToHeading, sourceEdited, sourceSyncStatus, onResetSource, sourceDraftBackupAvailable, onRestoreSourceDraft,
+  onOpenReferences, onOpenTableLibrary,
+  apiRef, statusSlot = null, toolbarSlot = null, sourceEdited, sourceSyncStatus, onResetSource, sourceDraftBackupAvailable, onRestoreSourceDraft,
 }) {
   const stageRef = useRef(null)
   const paperRef = useRef(null)
@@ -241,15 +234,11 @@ export default function EditorPane({
   const replacementInputRef = useRef(null)
   const linkInputRef = useRef(null)
   const paginationRefreshRef = useRef(null)
-  const [ribbonOpen, setRibbonOpen] = useState(true)
-  const [activeRibbonTab, setActiveRibbonTab] = useState('home')
-  const [outlineOpen, setOutlineOpen] = useState(false)
   const [navigation, setNavigation] = useState('scroll')
   const [pageCount, setPageCount] = useState(1)
   const [activePage, setActivePage] = useState(0)
   const [pageBridges, setPageBridges] = useState([])
   useEffect(() => { onPageCountChange?.(pageCount) }, [onPageCountChange, pageCount])
-  const focusToolbarWasOpenRef = useRef(null)
   const [showFind, setShowFind] = useState(false), [findText, setFindText] = useState(''), [replacement, setReplacement] = useState(''), [findMessage, setFindMessage] = useState('')
   const [findReplaceMode, setFindReplaceMode] = useState(false)
   useLayoutEffect(() => { if (showFind) (findReplaceMode ? replacementInputRef : findInputRef).current?.focus() }, [showFind, findReplaceMode])
@@ -293,7 +282,7 @@ export default function EditorPane({
       const width = menu.getBoundingClientRect().width
       const above = Math.max(0, rect.top - 14)
       const below = Math.max(0, window.innerHeight - rect.bottom - 14)
-      const opensAbove = compactTools || (below < menu.scrollHeight && above > below)
+      const opensAbove = (below < menu.scrollHeight && above > below)
       setMenuPosition({
         left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
         top: opensAbove ? 'auto' : rect.bottom + 6,
@@ -304,7 +293,7 @@ export default function EditorPane({
     place()
     window.addEventListener('resize', place)
     return () => window.removeEventListener('resize', place)
-  }, [openMenu, compactTools])
+  }, [openMenu])
   // Menus are position: fixed because the ribbon scrolls horizontally and would clip them.
   const toggleMenu = (name, event) => {
     menuAnchorRef.current = event.currentTarget
@@ -339,23 +328,41 @@ export default function EditorPane({
   }
   const insertDate = () => chain()?.insertContent(new Date().toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })).run()
   const insertTable = (rows, cols) => { chain()?.insertTable({ rows, cols, withHeaderRow: true }).run(); setOpenMenu(null); setTableSize([0, 0]) }
+  // "/" quick-insert menu: the "/query" is already deleted when a command runs.
+  const slashCapabilities = { formula: Boolean(onOpenFormula), tableLibrary: Boolean(onOpenTableLibrary), image: Boolean(onRequestImage), references: Boolean(onOpenReferences), symbols: !focusMode }
+  const runSlashCommand = command => {
+    if (!editor) return
+    const headingLevel = { 'heading-1': 1, 'heading-2': 2, 'heading-3': 3 }[command.id]
+    if (headingLevel) { chain().setHeading({ level: headingLevel }).run(); return }
+    const actions = {
+      paragraph: () => chain().setParagraph().run(),
+      'bullet-list': () => chain().toggleBulletList().run(),
+      'ordered-list': () => chain().toggleOrderedList().run(),
+      blockquote: () => chain().toggleBlockquote().run(),
+      'code-block': () => chain().toggleCodeBlock().run(),
+      formula: () => onOpenFormula?.(),
+      table: () => insertTable(3, 3),
+      'table-library': () => onOpenTableLibrary?.(),
+      image: () => onRequestImage?.(),
+      citation: () => onOpenReferences?.('cite'),
+      footnote: () => { if (editor.schema.nodes.footnote) chain().insertContent({ type: 'footnote', attrs: { text: '' } }).run() },
+      'page-break': () => chain().setPageBreak().run(),
+      'horizontal-rule': () => chain().setHorizontalRule().run(),
+      date: () => insertDate(),
+      symbols: () => document.querySelector('#editor-format-toolbar button[aria-label="Chèn ký tự đặc biệt"]')?.click(),
+    }
+    actions[command.id]?.()
+  }
+  const slash = useSlashMenu({
+    editor,
+    enabled: !readOnly,
+    isAvailable: command => isSlashCommandAvailable(command, { nodes: editor?.schema.nodes || {}, capabilities: slashCapabilities }),
+    onApply: runSlashCommand,
+  })
   const changeZoom = direction => setZoom(value => {
     const index = ZOOM_LEVELS.indexOf(value)
     return ZOOM_LEVELS[Math.max(0, Math.min(ZOOM_LEVELS.length - 1, index + direction))]
   })
-
-  // Esc hides the tool panel; while a menu is open the first Esc only closes that menu.
-  useEffect(() => {
-    if (!ribbonOpen || openMenu) return undefined
-    // An IME composition (Telex/VNI) or an open dialog owns Escape.
-    const escape = event => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || document.querySelector('.modal-backdrop [role="dialog"]')) return
-      setRibbonOpen(false)
-      setOutlineOpen(false)
-    }
-    document.addEventListener('keydown', escape)
-    return () => document.removeEventListener('keydown', escape)
-  }, [ribbonOpen, openMenu])
 
   useEffect(() => {
     if (!openMenu) return undefined
@@ -389,17 +396,6 @@ export default function EditorPane({
     setShowLink(false)
   }
 
-  useLayoutEffect(() => {
-    if (focusMode) {
-      focusToolbarWasOpenRef.current = ribbonOpen
-      setRibbonOpen(false)
-    } else if (focusToolbarWasOpenRef.current !== null) {
-      setRibbonOpen(focusToolbarWasOpenRef.current)
-      focusToolbarWasOpenRef.current = null
-    }
-  // Capture the prior ribbon state only when focus mode changes; observing ribbonOpen would overwrite it after hiding the ribbon.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusMode])
 
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed) return undefined
@@ -503,6 +499,95 @@ export default function EditorPane({
     stageRef.current?.scrollTo({ top: nextPage * PAGE_STEP * zoom, behavior: 'smooth' })
     setActivePage(nextPage)
   }
+  // Menus in the title bar and the split-view jump buttons drive the pane through this handle.
+  useLayoutEffect(() => {
+    if (!apiRef) return undefined
+    apiRef.current = {
+      openFind, insertDate, formatPainter, insertTable,
+      openLink: () => { setLinkUrl(editor?.getAttributes('link').href || ''); setShowLink(true) },
+      navigation, setNavigation: value => { setNavigation(value); if (value === 'page') goToPage(activePage) },
+      page: activePage, pageCount, goToPage, painterActive: Boolean(painterMarks),
+    }
+    return () => { apiRef.current = null }
+  })
+
+  const toolbar = (
+      <div className="studio-ribbon doc-toolbar-wrap" hidden={readOnly || focusMode}>
+        <div id="editor-format-toolbar" onScroll={() => setOpenMenu(null)} className="studio-ribbon-panel doc-toolbar" role="toolbar" aria-label="Công cụ soạn thảo">
+          <RibbonGroup label="Hoàn tác">
+            <ToolButton title="Hoàn tác (Ctrl+Z)" onClick={() => editor?.chain().focus().undo().run()}><Undo2 size={16} /></ToolButton>
+            <ToolButton title="Làm lại (Ctrl+Shift+Z)" onClick={() => editor?.chain().focus().redo().run()}><Redo2 size={16} /></ToolButton>
+          </RibbonGroup>
+          <ToolDivider />
+          <RibbonGroup label="Kiểu đoạn và cỡ chữ">
+            <label className="sr-only" htmlFor="editor-paragraph-style">Kiểu đoạn văn</label>
+            <select id="editor-paragraph-style" className="studio-ribbon-select" value={paragraphStyle} onChange={event => applyParagraphStyle(event.target.value)} aria-label="Kiểu đoạn văn">
+              <option value="paragraph">Đoạn văn</option>
+              <option value="heading-1">Tiêu đề 1</option>
+              <option value="heading-2">Tiêu đề 2</option>
+              <option value="heading-3">Tiêu đề 3</option>
+            </select>
+            <label className="sr-only" htmlFor="editor-font-size">Cỡ chữ</label>
+            <select id="editor-font-size" className="studio-ribbon-select studio-ribbon-select-narrow" value={format.fontSize || ''} onChange={event => event.target.value ? chain()?.setFontSize(event.target.value).run() : chain()?.unsetFontSize().run()} title="Cỡ chữ" aria-label="Cỡ chữ">
+              <option value="">Cỡ mặc định</option>
+              {FONT_SIZES.map(size => <option key={size} value={size}>{size.replace('pt', '')}</option>)}
+            </select>
+          </RibbonGroup>
+          <ToolDivider />
+          <RibbonGroup label="Định dạng chữ">
+            <ToolButton title="In đậm (Ctrl+B)" active={format.bold} onClick={() => onFormat('toggleBold')}><Bold size={16} /></ToolButton>
+            <ToolButton title="In nghiêng (Ctrl+I)" active={format.italic} onClick={() => onFormat('toggleItalic')}><Italic size={16} /></ToolButton>
+            <ToolButton title="Gạch chân (Ctrl+U)" active={format.underline} onClick={() => onFormat('toggleUnderline')}><Underline size={16} /></ToolButton>
+            <ToolButton title="Chỉ số dưới (Ctrl+,)" active={format.subscript} onClick={() => onFormat('toggleSubscript')}><Subscript size={16} /></ToolButton>
+            <ToolButton title="Chỉ số trên (Ctrl+.)" active={format.superscript} onClick={() => onFormat('toggleSuperscript')}><Superscript size={16} /></ToolButton>
+            <ToolButton title="Xóa định dạng" shortcutId="clear-format" onClick={clearFormatting}><RemoveFormatting size={16} /></ToolButton>
+          </RibbonGroup>
+          <ToolDivider />
+          <RibbonGroup label="Đoạn văn">
+            <ToolButton title="Danh sách" shortcutId="bullet-list" active={format.bulletList} onClick={() => onFormat('toggleBulletList')}><List size={17} /></ToolButton>
+            <ToolButton title="Danh sách đánh số" shortcutId="ordered-list" active={format.orderedList} onClick={() => onFormat('toggleOrderedList')}><ListOrdered size={16} /></ToolButton>
+            <ToolButton title="Giảm mức thụt lề (Shift+Tab)" onClick={() => chain()?.liftListItem('listItem').run()}><IndentDecrease size={16} /></ToolButton>
+            <ToolButton title="Tăng mức thụt lề (Tab)" onClick={() => chain()?.sinkListItem('listItem').run()}><IndentIncrease size={16} /></ToolButton>
+            <ToolButton title="Căn trái (Ctrl+Shift+L)" active={format.align === 'left'} onClick={() => chain()?.setTextAlign('left').run()}><AlignLeft size={16} /></ToolButton>
+            <ToolButton title="Căn giữa (Ctrl+Shift+E)" active={format.align === 'center'} onClick={() => chain()?.setTextAlign('center').run()}><AlignCenter size={16} /></ToolButton>
+            <ToolButton title="Căn đều hai bên (Ctrl+Shift+J)" active={format.align === 'justify'} onClick={() => chain()?.setTextAlign('justify').run()}><AlignJustify size={16} /></ToolButton>
+          </RibbonGroup>
+          <ToolDivider />
+          <RibbonGroup label="Chèn">
+            <ToolButton title="Chèn công thức toán học" shortcutId="formula" prominent onClick={onOpenFormula}><Sigma size={17} /><span>Công thức</span></ToolButton>
+            <div className="studio-menu-anchor">
+              <ToolButton title="Chèn bảng" active={openMenu === 'table'} ariaExpanded={openMenu === 'table'} onClick={event => toggleMenu('table', event)}><Table2 size={16} /><span>Bảng</span><ChevronDown size={12} /></ToolButton>
+              {openMenu === 'table' && <div style={menuPosition} className="studio-menu" role="dialog" aria-label="Chọn kích thước bảng">
+                <div className="studio-table-grid" onPointerLeave={() => setTableSize([0, 0])}>
+                  {Array.from({ length: 8 * 10 }, (_, index) => {
+                    const row = Math.floor(index / 10) + 1, col = (index % 10) + 1
+                    return <button type="button" key={index} className={row <= tableSize[0] && col <= tableSize[1] ? 'is-active' : ''} aria-label={`Bảng ${row} × ${col}`} onPointerEnter={() => setTableSize([row, col])} onFocus={() => setTableSize([row, col])} onClick={() => insertTable(row, col)} />
+                  })}
+                </div>
+                <p className="studio-menu-caption">{tableSize[0] ? `${tableSize[0]} hàng × ${tableSize[1]} cột` : 'Rê chuột để chọn kích thước'}</p>
+                <button type="button" className="studio-menu-item" onClick={() => { setOpenMenu(null); onOpenTableLibrary() }}>Bảng từ thư viện mẫu…</button>
+              </div>}
+            </div>
+            <ToolButton title="Chèn hình ảnh" onClick={onRequestImage}><ImagePlus size={16} /><span>Hình</span></ToolButton>
+            <ToolButton title="Chèn trích dẫn (Ctrl+Shift+C)" onClick={() => onOpenReferences?.('cite')}><TextQuote size={16} /><span>Trích dẫn</span></ToolButton>
+            <div className="studio-menu-anchor">
+              <ToolButton title="Chèn ký tự đặc biệt" active={openMenu === 'symbols'} ariaExpanded={openMenu === 'symbols'} onClick={event => toggleMenu('symbols', event)}><Omega size={16} /></ToolButton>
+              {openMenu === 'symbols' && <div style={menuPosition} className="studio-menu studio-menu-wide" role="menu" aria-label="Ký tự đặc biệt">
+                <p className="studio-menu-caption">Ký tự văn bản</p>
+                <div className="studio-symbol-grid">{TEXT_SYMBOLS.map(symbol => <button type="button" role="menuitem" key={symbol} onClick={() => insertSymbol(symbol)} aria-label={`Chèn ${symbol}`}>{symbol}</button>)}</div>
+                <p className="studio-menu-caption">Ký hiệu toán (chèn dạng công thức)</p>
+                <div className="studio-symbol-grid">{MATH_SYMBOLS.map(([symbol, latex]) => <button type="button" role="menuitem" key={latex} onClick={() => insertMathSymbol(latex)} title={latex} aria-label={`Chèn ${symbol}`}>{symbol}</button>)}</div>
+              </div>}
+            </div>
+          </RibbonGroup>
+        </div>
+      </div>
+  )
+
+  const statusContent = <>
+    <span className="studio-page-indicator" aria-live="polite">Trang {activePage + 1} / {pageCount}</span>
+    <ZoomControls value={zoom} onChange={setZoom} label="Thu phóng bản thảo" subject="bản thảo" />
+  </>
 
   return (
     <section className={`flex h-full min-h-0 w-full flex-col overflow-hidden ${focusMode ? 'studio-editor-focus' : ''}`} aria-label="Soạn thảo tài liệu" onKeyDown={event => {
@@ -531,204 +616,23 @@ export default function EditorPane({
           </strong>
         </span><button type="button" onClick={onResetSource}>Dùng lại bản thảo</button></div>
         : sourceDraftBackupAvailable && <div className="studio-source-warning"><span>PDF đang đồng bộ với bản thảo. Source riêng trước đó vẫn được giữ lại.</span><button type="button" onClick={onRestoreSourceDraft}>Khôi phục source riêng</button></div>}
-      <div className="studio-ribbon" hidden={readOnly}>
-        <div className="studio-ribbon-head">
-          <div className="mono-editor-label"><FileText size={14} /><strong>BẢN THẢO</strong></div>
-          <nav className="studio-ribbon-tabs" aria-label="Thẻ công cụ soạn thảo">
-            {/* Click a tab to open its tools; click again or press Esc to return to writing. */}
-            {ribbonTabs.map(tab => {
-              const open = ribbonOpen && activeRibbonTab === tab.id
-              return <button type="button" key={tab.id} className={'studio-ribbon-tab' + (open ? ' is-active' : '')} onClick={() => { setOutlineOpen(false); setOpenMenu(null); setActiveRibbonTab(tab.id); setRibbonOpen(!open) }} aria-expanded={open} aria-controls="editor-format-toolbar" title={open ? 'Ẩn công cụ' : `Mở công cụ ${tab.label}`}>{tab.label}</button>
-            })}
-          </nav>
-          {compactTools && <button type="button" className="noir-ribbon-toggle" aria-label={ribbonOpen ? 'Thu gọn công cụ soạn thảo' : 'Mở công cụ soạn thảo'} aria-expanded={ribbonOpen} aria-controls="editor-format-toolbar" title={ribbonOpen ? 'Thu gọn công cụ · Esc' : 'Mở công cụ soạn thảo'} onClick={() => { setOpenMenu(null); setOutlineOpen(false); setRibbonOpen(value => !value) }}><ChevronDown size={14} /></button>}
-        </div>
-
-        <div id="editor-format-toolbar" onScroll={() => setOpenMenu(null)} className="studio-ribbon-panel" role="toolbar" aria-label="Công cụ soạn thảo" hidden={!ribbonOpen}>
-          {activeRibbonTab === 'home' && <>
-            <RibbonGroup label="Thao tác thường dùng">
-              <ToolButton title="Hoàn tác (Ctrl+Z)" onClick={() => editor?.chain().focus().undo().run()}><Undo2 size={16} /></ToolButton>
-              <ToolButton title="Làm lại (Ctrl+Shift+Z)" onClick={() => editor?.chain().focus().redo().run()}><Redo2 size={16} /></ToolButton>
-              <ToolButton title="Tìm và thay thế" shortcutId="find" active={showFind} onClick={() => showFind ? setShowFind(false) : openFind()}><Search size={16} /></ToolButton>
-              <ToolButton title="Chèn trích dẫn (Ctrl+Shift+C)" onClick={() => onOpenReferences?.('cite')}><TextQuote size={16} /></ToolButton>
-              <ToolButton title="Liên kết (Ctrl+Shift+K)" onClick={() => { setLinkUrl(editor?.getAttributes('link').href || ''); setShowLink(value => !value) }}><Link size={16} /></ToolButton>
-              <ToolButton title="Chèn công thức toán học" shortcutId="formula" onClick={onOpenFormula}><Sigma size={17} /><span>Công thức</span></ToolButton>
-            </RibbonGroup>
-            <ToolDivider />
-            <RibbonGroup label="Kiểu đoạn">
-              <label className="sr-only" htmlFor="editor-paragraph-style">Kiểu đoạn văn</label>
-              <select id="editor-paragraph-style" className="studio-ribbon-select" value={paragraphStyle} onChange={event => applyParagraphStyle(event.target.value)} aria-label="Kiểu đoạn văn">
-                <option value="paragraph">Đoạn văn</option>
-                <option value="heading-1">Tiêu đề 1</option>
-                <option value="heading-2">Tiêu đề 2</option>
-                <option value="heading-3">Tiêu đề 3</option>
-              </select>
-            </RibbonGroup>
-            <ToolDivider />
-            <RibbonGroup label="Phông chữ">
-              <label className="sr-only" htmlFor="editor-font-size">Cỡ chữ</label>
-              <select id="editor-font-size" className="studio-ribbon-select studio-ribbon-select-narrow" value={format.fontSize || ''} onChange={event => event.target.value ? chain()?.setFontSize(event.target.value).run() : chain()?.unsetFontSize().run()} title="Cỡ chữ" aria-label="Cỡ chữ">
-                <option value="">Cỡ mặc định</option>
-                {FONT_SIZES.map(size => <option key={size} value={size}>{size.replace('pt', '')}</option>)}
-              </select>
-              <ToolButton title="In đậm (Ctrl+B)" active={format.bold} onClick={() => onFormat('toggleBold')}><Bold size={16} /></ToolButton>
-              <ToolButton title="In nghiêng (Ctrl+I)" active={format.italic} onClick={() => onFormat('toggleItalic')}><Italic size={16} /></ToolButton>
-              <ToolButton title="Gạch chân (Ctrl+U)" active={format.underline} onClick={() => onFormat('toggleUnderline')}><Underline size={16} /></ToolButton>
-              <ToolButton title="Gạch ngang (Ctrl+Shift+S)" active={format.strike} onClick={() => onFormat('toggleStrike')}><Strikethrough size={16} /></ToolButton>
-              <ToolButton title="Chỉ số dưới (Ctrl+,)" active={format.subscript} onClick={() => onFormat('toggleSubscript')}><Subscript size={16} /></ToolButton>
-              <ToolButton title="Chỉ số trên (Ctrl+.)" active={format.superscript} onClick={() => onFormat('toggleSuperscript')}><Superscript size={16} /></ToolButton>
-              <div className="studio-menu-anchor">
-                <ToolButton title="Màu chữ" active={openMenu === 'color'} ariaExpanded={openMenu === 'color'} onClick={event => toggleMenu('color', event)}><Baseline size={16} /><span className="studio-color-bar" style={{ background: format.color || 'currentColor' }} /></ToolButton>
-                {openMenu === 'color' && <div style={menuPosition} className="studio-menu" role="menu" aria-label="Màu chữ">
-                  <div className="studio-swatches">{TEXT_COLORS.map(([value, name]) => <button type="button" key={value} role="menuitem" className={'studio-swatch' + (format.color === value ? ' is-active' : '')} style={{ background: value }} title={name} aria-label={name} onClick={() => { chain()?.setColor(value).run(); setOpenMenu(null) }} />)}</div>
-                  <button type="button" className="studio-menu-item" onClick={() => { chain()?.unsetColor().run(); setOpenMenu(null) }}>Màu tự động</button>
-                </div>}
-              </div>
-              <div className="studio-menu-anchor">
-                <ToolButton title="Tô sáng văn bản" active={openMenu === 'highlight'} ariaExpanded={openMenu === 'highlight'} onClick={event => toggleMenu('highlight', event)}><Highlighter size={16} /><span className="studio-color-bar" style={{ background: format.highlight || 'currentColor' }} /></ToolButton>
-                {openMenu === 'highlight' && <div style={menuPosition} className="studio-menu" role="menu" aria-label="Màu tô sáng">
-                  <div className="studio-swatches">{HIGHLIGHT_COLORS.map(([value, name]) => <button type="button" key={value} role="menuitem" className={'studio-swatch' + (format.highlight === value ? ' is-active' : '')} style={{ background: value }} title={name} aria-label={name} onClick={() => { chain()?.setHighlight({ color: value }).run(); setOpenMenu(null) }} />)}</div>
-                  <button type="button" className="studio-menu-item" onClick={() => { chain()?.unsetHighlight().run(); setOpenMenu(null) }}>Không tô sáng</button>
-                </div>}
-              </div>
-              <ToolButton title="Xóa định dạng" shortcutId="clear-format" onClick={clearFormatting}><RemoveFormatting size={16} /></ToolButton>
-              <ToolButton title={painterMarks ? 'Chọn văn bản rồi bấm lại để áp dụng định dạng' : 'Sao chép định dạng'} active={Boolean(painterMarks)} onClick={formatPainter}><Paintbrush size={16} /></ToolButton>
-            </RibbonGroup>
-            <ToolDivider />
-            <RibbonGroup label="Đoạn văn">
-              <ToolButton title="Danh sách" shortcutId="bullet-list" active={format.bulletList} onClick={() => onFormat('toggleBulletList')}><List size={17} /></ToolButton>
-              <ToolButton title="Danh sách đánh số" shortcutId="ordered-list" active={format.orderedList} onClick={() => onFormat('toggleOrderedList')}><ListOrdered size={16} /></ToolButton>
-              <ToolButton title="Giảm mức thụt lề (Shift+Tab)" onClick={() => chain()?.liftListItem('listItem').run()}><IndentDecrease size={16} /></ToolButton>
-              <ToolButton title="Tăng mức thụt lề (Tab)" onClick={() => chain()?.sinkListItem('listItem').run()}><IndentIncrease size={16} /></ToolButton>
-              <ToolButton title="Trích dẫn" active={format.blockquote} onClick={() => onFormat('toggleBlockquote')}><Quote size={16} /></ToolButton>
-              <ToolButton title="Khối mã" active={format.codeBlock} onClick={() => onFormat('toggleCodeBlock')}><Code size={16} /></ToolButton>
-              <ToolButton title="Căn trái (Ctrl+Shift+L)" active={format.align === 'left'} onClick={() => chain()?.setTextAlign('left').run()}><AlignLeft size={16} /></ToolButton>
-              <ToolButton title="Căn giữa (Ctrl+Shift+E)" active={format.align === 'center'} onClick={() => chain()?.setTextAlign('center').run()}><AlignCenter size={16} /></ToolButton>
-              <ToolButton title="Căn phải (Ctrl+Shift+R)" active={format.align === 'right'} onClick={() => chain()?.setTextAlign('right').run()}><AlignRight size={16} /></ToolButton>
-              <ToolButton title="Căn đều hai bên (Ctrl+Shift+J)" active={format.align === 'justify'} onClick={() => chain()?.setTextAlign('justify').run()}><AlignJustify size={16} /></ToolButton>
-            </RibbonGroup>
-          </>}
-
-          {activeRibbonTab === 'insert' && <>
-            <RibbonGroup label="Trang">
-              <ToolButton title="Ngắt trang (Ctrl+Enter)" onClick={() => chain()?.setPageBreak().run()}><SeparatorHorizontal size={17} /><span>Ngắt trang</span></ToolButton>
-              <ToolButton title="Đường kẻ ngang" onClick={() => chain()?.setHorizontalRule().run()}><Minus size={17} /><span>Đường kẻ</span></ToolButton>
-            </RibbonGroup>
-            <ToolDivider />
-            <RibbonGroup label="Nội dung">
-              <div className="studio-menu-anchor">
-                <ToolButton title="Chèn bảng" active={openMenu === 'table'} ariaExpanded={openMenu === 'table'} onClick={event => toggleMenu('table', event)}><Table2 size={17} /><span>Bảng</span><ChevronDown size={12} /></ToolButton>
-                {openMenu === 'table' && <div style={menuPosition} className="studio-menu" role="dialog" aria-label="Chọn kích thước bảng">
-                  <div className="studio-table-grid" onPointerLeave={() => setTableSize([0, 0])}>
-                    {Array.from({ length: 8 * 10 }, (_, index) => {
-                      const row = Math.floor(index / 10) + 1, col = (index % 10) + 1
-                      return <button type="button" key={index} className={row <= tableSize[0] && col <= tableSize[1] ? 'is-active' : ''} aria-label={`Bảng ${row} × ${col}`} onPointerEnter={() => setTableSize([row, col])} onFocus={() => setTableSize([row, col])} onClick={() => insertTable(row, col)} />
-                    })}
-                  </div>
-                  <p className="studio-menu-caption">{tableSize[0] ? `${tableSize[0]} hàng × ${tableSize[1]} cột` : 'Rê chuột để chọn kích thước'}</p>
-                </div>}
-              </div>
-              <ToolButton title="Thư viện bảng: mẫu dựng sẵn, kiểu đường kẻ, căn cột và mã LaTeX" onClick={onOpenTableLibrary}><Table2 size={17} /><span>Thư viện bảng</span></ToolButton>
-              <ToolButton title="Chèn hình ảnh" onClick={onRequestImage}><ImagePlus size={17} /><span>Hình ảnh</span></ToolButton>
-              <ToolButton title="Chèn liên kết (Ctrl+Shift+K)" onClick={() => { setLinkUrl(editor?.getAttributes('link').href || ''); setShowLink(value => !value) }}><Link size={16} /><span>Liên kết</span></ToolButton>
-            </RibbonGroup>
-            {format.inTable && <>
-              <ToolDivider />
-              <RibbonGroup label="Chú thích bảng">
-                <label className="studio-table-meta-field studio-table-meta-field-label">
-                  <span>Table No.</span>
-                  <input aria-label="Table No." maxLength={50} defaultValue={format.tableNumber} key={`table-number-${format.tableNumber}`} onBlur={event => {
-                    const tableNumber = event.currentTarget.value.trim()
-                    if (tableNumber !== format.tableNumber) editor?.chain().updateAttributes('table', { tableNumber, caption: format.tableCaption }).run()
-                  }} />
-                </label>
-                <label className="studio-table-meta-field">
-                  <span>Caption</span>
-                  <input aria-label="Chú thích bảng" placeholder="Table title…" title="Chỉ nhập tiêu đề. Số bảng được nhập riêng ở Table No." maxLength={500} defaultValue={format.tableCaption} key={`table-caption-${format.tableCaption}`} onBlur={event => {
-                    const caption = event.currentTarget.value.trim()
-                    if (caption !== format.tableCaption) editor?.chain().updateAttributes('table', { tableNumber: format.tableNumber, caption }).run()
-                  }} />
-                </label>
-                <label className="studio-table-meta-field studio-table-meta-field-label">
-                  <span>Nhãn</span>
-                  <input aria-label="Nhãn bảng LaTeX" maxLength={100} placeholder="tab:budget" defaultValue={format.tableLabel} key={`table-label-${format.tableLabel}`} onBlur={event => {
-                    const label = event.currentTarget.value.trim().replace(/[^A-Za-z0-9:._-]/g, '').slice(0, 100)
-                    if (label !== format.tableLabel) editor?.chain().updateAttributes('table', { label }).run()
-                  }} />
-                </label>
-              </RibbonGroup>
-            </>}
-            <ToolDivider />
-            <RibbonGroup label="Ký hiệu">
-              <div className="studio-menu-anchor">
-                <ToolButton title="Chèn ký tự đặc biệt" active={openMenu === 'symbols'} ariaExpanded={openMenu === 'symbols'} onClick={event => toggleMenu('symbols', event)}><Omega size={16} /><span>Ký hiệu</span><ChevronDown size={12} /></ToolButton>
-                {openMenu === 'symbols' && <div style={menuPosition} className="studio-menu studio-menu-wide" role="menu" aria-label="Ký tự đặc biệt">
-                  <p className="studio-menu-caption">Ký tự văn bản</p>
-                  <div className="studio-symbol-grid">{TEXT_SYMBOLS.map(symbol => <button type="button" role="menuitem" key={symbol} onClick={() => insertSymbol(symbol)} aria-label={`Chèn ${symbol}`}>{symbol}</button>)}</div>
-                  <p className="studio-menu-caption">Ký hiệu toán (chèn dạng công thức)</p>
-                  <div className="studio-symbol-grid">{MATH_SYMBOLS.map(([symbol, latex]) => <button type="button" role="menuitem" key={latex} onClick={() => insertMathSymbol(latex)} title={latex} aria-label={`Chèn ${symbol}`}>{symbol}</button>)}</div>
-                </div>}
-              </div>
-              <ToolButton title="Chèn ngày hôm nay" onClick={insertDate}><CalendarDays size={16} /><span>Ngày</span></ToolButton>
-            </RibbonGroup>
-            <ToolDivider />
-            <RibbonGroup label="Công thức">
-              <ToolButton title="Chèn công thức toán học" shortcutId="formula" prominent onClick={onOpenFormula}><Sigma size={17} /><span>Chèn công thức</span><Plus size={12} /></ToolButton>
-              <ToolButton title="Quét công thức trong bản thảo và xem gợi ý LaTeX" onClick={onOpenMathScan}><Search size={16} /><span>Quét công thức</span></ToolButton>
-              <ToolButton title="Thư viện công thức" onClick={onOpenFormulaLibrary}><BookOpen size={16} /><span>Thư viện</span></ToolButton>
-            </RibbonGroup>
-            <ToolDivider />
-            <RibbonGroup label="Mẫu">
-              <ToolButton title="Chọn mẫu tài liệu" onClick={onOpenDocumentTemplates}><FileText size={16} /><span>Mẫu tài liệu</span></ToolButton>
-            </RibbonGroup>
-          </>}
-
-          {activeRibbonTab === 'references' && <>
-            <RibbonGroup label="Trích dẫn">
-              <ToolButton prominent title="Chèn trích dẫn sau đoạn đang chọn (Ctrl+Shift+C)" onClick={() => onOpenReferences?.('cite')}><TextQuote size={17} /><span>Chèn trích dẫn</span></ToolButton>
-              <ToolButton title="Quản lý danh mục tài liệu tham khảo, kiểu trích dẫn (IEEE, APA…)" onClick={() => onOpenReferences?.('library')}><Library size={17} /><span>Danh mục tài liệu</span></ToolButton>
-            </RibbonGroup>
-            <ToolDivider />
-            <RibbonGroup label="Tài liệu học thuật">
-              <ToolButton title="Nhãn, tham chiếu chéo và chú thích" onClick={() => onOpenManager('academic')}><BookOpen size={17} /><span>Nhãn & chú thích</span></ToolButton>
-              <ToolButton title="Mở mục lục tài liệu" active={outlineOpen} onClick={() => setOutlineOpen(value => !value)} aria-expanded={outlineOpen}><ListTree size={17} /><span>Mục lục</span></ToolButton>
-            </RibbonGroup>
-          </>}
-
-          {activeRibbonTab === 'layout' && <>
-            <RibbonGroup label="Thiết lập trang">
-              <ToolButton title="Thiết lập tài liệu, trang và tác giả" onClick={() => onOpenManager('settings')}><FileText size={17} /><span>Thiết lập tài liệu</span></ToolButton>
-              <ToolButton title="Chọn mẫu tài liệu" onClick={onOpenDocumentTemplates}><BookOpen size={16} /><span>Mẫu trang</span></ToolButton>
-            </RibbonGroup>
-          </>}
-
-          {activeRibbonTab === 'view' && <>
-            <RibbonGroup label="Cách xem trang">
-              <button type="button" className={'studio-ribbon-choice' + (navigation === 'scroll' ? ' is-active' : '')} onClick={() => setNavigation('scroll')} aria-pressed={navigation === 'scroll'}>Cuộn liên tục</button>
-              <button type="button" className={'studio-ribbon-choice' + (navigation === 'page' ? ' is-active' : '')} onClick={() => { setNavigation('page'); goToPage(activePage) }} aria-pressed={navigation === 'page'}>Từng trang</button>
-              {navigation === 'page' && <div className="studio-page-stepper" role="group" aria-label="Chuyển trang">
-                <button type="button" onClick={() => goToPage(activePage - 1)} disabled={activePage === 0} title="Trang trước" aria-label="Trang trước"><ChevronLeft size={16} /></button>
-                <button type="button" onClick={() => goToPage(activePage + 1)} disabled={activePage >= pageCount - 1} title="Trang tiếp" aria-label="Trang tiếp"><ChevronRight size={16} /></button>
-              </div>}
-            </RibbonGroup>
-            <ToolDivider />
-            <RibbonGroup label="Điều hướng">
-              <ToolButton title="Mở mục lục tài liệu" active={outlineOpen} onClick={() => setOutlineOpen(value => !value)} aria-expanded={outlineOpen}><ListTree size={17} /><span>Mục lục</span></ToolButton>
-              <ToolButton title="Bật hoặc tắt chế độ tập trung" onClick={onToggleFocus}><PanelTopOpen size={16} /><span>Tập trung</span></ToolButton>
-            </RibbonGroup>
-          </>}
-        </div>
-
-        {outlineOpen && ribbonOpen && <div className="studio-outline-popover" aria-label="Mục lục tài liệu">
-          <div className="studio-outline-popover-title"><strong>Mục lục</strong><span>{outline.length}</span></div>
-          {outline.length ? <nav aria-label="Tiêu đề trong tài liệu">{outline.map((item, index) => <button type="button" key={index} onClick={() => { onJumpToHeading?.(index); setOutlineOpen(false) }} title={item.label} style={{ paddingLeft: item.level > 1 ? 22 : 10 }}><span>{String(index + 1).padStart(2, '0')}</span><strong>{item.label}</strong></button>)}</nav> : <p>Thêm tiêu đề H1 hoặc H2 để tạo mục lục và di chuyển nhanh.</p>}
-        </div>}
-      </div>
-
+      {toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar}
       {!readOnly && showFind && <div className="studio-inline-tools" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setShowFind(false); editor?.view.focus() } }}><input ref={findInputRef} aria-label="Tìm trong bản thảo" placeholder="Tìm nội dung…" value={findText} onChange={event => setFindText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); search() } }} /><input ref={replacementInputRef} aria-label="Thay bằng" placeholder="Thay bằng…" value={replacement} onChange={event => setReplacement(event.target.value)} /><button type="button" onClick={() => search()}>Tìm tiếp</button><button type="button" onClick={() => { if (editor && findText && findTextMatches(editor.state.doc, findText).some(match => match.from === editor.state.selection.from && match.to === editor.state.selection.to)) editor.chain().focus().insertContent(replacement).run(); search() }}>Thay</button><button type="button" onClick={() => search(true)}>Thay tất cả</button><span role="status">{findMessage}</span><button type="button" className="noir-inline-close" aria-label="Đóng tìm kiếm" title="Đóng tìm kiếm · Esc" onClick={() => { setShowFind(false); editor?.view.focus() }}><X size={14} /></button></div>}
       {!readOnly && showLink && <div className="studio-inline-tools" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setShowLink(false); editor?.view.focus() } }}><input ref={linkInputRef} aria-label="Địa chỉ liên kết" placeholder="example.com hoặc email…" value={linkUrl} onChange={event => setLinkUrl(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && linkHref) { event.preventDefault(); applyLink() } }} /><button type="button" disabled={!linkHref} title={linkUrl.trim() && !linkHref ? 'Nhập địa chỉ web (ví dụ example.com) hoặc email' : undefined} onClick={() => { applyLink() }}>Áp dụng</button><button type="button" onClick={() => { editor?.chain().focus().unsetLink().run(); setShowLink(false) }}>Gỡ liên kết</button><button type="button" className="noir-inline-close" aria-label="Đóng công cụ liên kết" title="Đóng công cụ liên kết · Esc" onClick={() => { setShowLink(false); editor?.view.focus() }}><X size={14} /></button></div>}
       {!readOnly && format.inTable && <div className="studio-inline-tools" role="toolbar" aria-label="Công cụ bảng">
         <button type="button" onClick={onOpenTableLibrary} title="Chọn kiểu bảng, căn cột, cỡ chữ, giãn dòng và xem mã LaTeX"><Table2 size={14} /> Kiểu bảng</button>
+        <label className="studio-table-meta-field studio-table-meta-field-label"><span>Số</span><input aria-label="Table No." maxLength={50} defaultValue={format.tableNumber} key={`table-number-${format.tableNumber}`} onBlur={event => {
+          const tableNumber = event.currentTarget.value.trim()
+          if (tableNumber !== format.tableNumber) editor?.chain().updateAttributes('table', { tableNumber, caption: format.tableCaption }).run()
+        }} /></label>
+        <label className="studio-table-meta-field"><span>Chú thích</span><input aria-label="Chú thích bảng" placeholder="Tên bảng…" title="Chỉ nhập tiêu đề. Số bảng nhập riêng ở ô Số." maxLength={500} defaultValue={format.tableCaption} key={`table-caption-${format.tableCaption}`} onBlur={event => {
+          const caption = event.currentTarget.value.trim()
+          if (caption !== format.tableCaption) editor?.chain().updateAttributes('table', { tableNumber: format.tableNumber, caption }).run()
+        }} /></label>
+        <label className="studio-table-meta-field studio-table-meta-field-label"><span>Nhãn</span><input aria-label="Nhãn bảng LaTeX" maxLength={100} placeholder="tab:budget" defaultValue={format.tableLabel} key={`table-label-${format.tableLabel}`} onBlur={event => {
+          const label = event.currentTarget.value.trim().replace(/[^A-Za-z0-9:._-]/g, '').slice(0, 100)
+          if (label !== format.tableLabel) editor?.chain().updateAttributes('table', { label }).run()
+        }} /></label>
         {[['left', 'Căn trái ô', AlignLeft], ['center', 'Căn giữa ô', AlignCenter], ['right', 'Căn phải ô', AlignRight]].map(([value, label, Icon]) => <button type="button" key={value} title={label} aria-label={label} onClick={() => editor.chain().focus().setCellAttribute('align', value).run()}><Icon size={14} /></button>)}
         {[['toggleHeaderRow', 'Hàng tiêu đề'], ['addRowBefore', 'Hàng trước'], ['addRowAfter', 'Hàng sau'], ['addColumnBefore', 'Cột trước'], ['addColumnAfter', 'Cột sau'], ['mergeCells', 'Gộp ô'], ['splitCell', 'Tách ô'], ['deleteRow', 'Xóa hàng'], ['deleteColumn', 'Xóa cột'], ['deleteTable', 'Xóa bảng']].map(([command, label]) => <button type="button" key={command} onClick={() => editor.chain().focus()[command]().run()}>{label}</button>)}
       </div>}
@@ -756,11 +660,8 @@ export default function EditorPane({
           <EditorContent editor={editor} />
         </div>
       </div>
-      <footer className="studio-panel-foot mono-editor-foot">
-        <span className="studio-page-indicator" aria-live="polite">Trang {activePage + 1} / {pageCount}</span>
-        <ZoomControls value={zoom} onChange={setZoom} label="Thu phóng bản thảo" subject="bản thảo" />
-        <span>Tự động lưu · UTF-8</span>
-      </footer>
+      <SlashMenu editor={editor} menu={slash.menu} onApply={slash.apply} onHover={slash.setActive} />
+      {statusSlot ? createPortal(statusContent, statusSlot) : !focusMode && <footer className="studio-panel-foot mono-editor-foot">{statusContent}</footer>}
     </section>
   )
 }
