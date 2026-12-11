@@ -19,8 +19,13 @@ import (
 // Compilers run without a console window, and cancellation stops the whole
 // process tree: MiKTeX's biber.exe, for example, is a launcher for the real
 // biber, and a surviving helper keeps the work directory busy.
+// createNoWindow keeps console programs (xelatex, xdvipdfmx, biber) from each
+// getting a hidden console host. Warm XeLaTeX processes sit at TeX's prompt for
+// minutes, and a console per process cost the desktop app real CPU on Windows.
+const createNoWindow = 0x08000000
+
 func configureCommand(command *exec.Cmd) {
-	command.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	command.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
 	if command.Cancel != nil {
 		command.Cancel = func() error { return killCommandGroup(command) }
 	}
@@ -119,7 +124,7 @@ func killCommandGroup(command *exec.Cmd) error {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		taskkill := exec.CommandContext(ctx, filepath.Join(root, "System32", "taskkill.exe"), "/T", "/F", "/PID", strconv.Itoa(command.Process.Pid))
-		taskkill.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+		taskkill.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
 		_ = taskkill.Run()
 	}
 	err := command.Process.Kill()

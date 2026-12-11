@@ -1,3 +1,4 @@
+import ToggleChoice from './ToggleChoice.jsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EditorView } from '@codemirror/view'
 import { isolateHistory } from '@codemirror/commands'
@@ -10,7 +11,7 @@ import { loadPersonalDictionary, mutatePersonalDictionary, watchPersonalDictiona
 
 const occurrenceKey = error => `${error.target.kind}:${error.target.from ?? error.target.pos ?? ''}:${error.from}:${error.original}`
 
-export default function SpellcheckTools({ editor, sourceView, source, sourceMode, title, onTitle, settings, onSettings, readOnly = false, children }) {
+export default function SpellcheckTools({ editor, sourceView, source, sourceMode, title, onTitle, settings, onSettings, readOnly = false, drawerOpen = false, onCloseDrawer }) {
   const preference = sanitizeSpellcheckSettings(settings.spellcheck)
   const enabled = preference.enabled && !readOnly
   const [version, setVersion] = useState(0)
@@ -20,7 +21,6 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
   const [status, setStatus] = useState('')
   const [notice, setNotice] = useState('')
   const [truncated, setTruncated] = useState(false)
-  const [panel, setPanel] = useState(false)
   const [dictionaryPanel, setDictionaryPanel] = useState(false)
   const [wordInput, setWordInput] = useState('')
   const [wordFilter, setWordFilter] = useState('')
@@ -58,13 +58,21 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
     editor.registerPlugin(createSpellcheckPlugin())
+    // Every keystroke lands here. Bail out of unchanged state and coalesce the
+    // rescan into one timer so fast typing cannot chain synchronous renders
+    // (React #185 when a burst of DOM-observer transactions arrives at once).
+    let rescan = 0
     const changed = ({ transaction }) => {
       if (!transaction.docChanged) return
       revision.current++; client.current?.cancel()
-      setErrors([]); setPopup(null); setIgnoredOnce(new Set()); setVersion(value => value + 1)
+      setErrors(previous => previous.length ? [] : previous)
+      setPopup(previous => previous ? null : previous)
+      setIgnoredOnce(previous => previous.size ? new Set() : previous)
+      if (!rescan) rescan = window.setTimeout(() => { rescan = 0; setVersion(value => value + 1) }, 0)
     }
     editor.on('transaction', changed)
     return () => {
+      window.clearTimeout(rescan)
       editor.off('transaction', changed)
       if (!editor.isDestroyed) editor.unregisterPlugin(spellcheckPluginKey)
     }
@@ -227,20 +235,21 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
     setFieldUndo(null)
   }
 
-  return <div className="spellcheck-tools" aria-label="Kiểm tra chính tả tiếng Anh">
-    <div className="spellcheck-toolbar">
-      <label><input type="checkbox" aria-label="Bật kiểm tra chính tả tiếng Anh" checked={preference.enabled} disabled={readOnly} onChange={event => onSettings(previous => ({ ...previous, spellcheck: { ...preference, enabled: event.target.checked } }))} /> Chính tả tiếng Anh</label>
-      <select aria-label="Biến thể tiếng Anh" value={preference.locale} disabled={readOnly} onChange={event => onSettings(previous => ({ ...previous, spellcheck: { ...preference, locale: event.target.value } }))}><option value="en-US">Anh Mỹ</option><option value="en-GB">Anh Anh</option></select>
-      <button type="button" disabled={!enabled} onClick={() => { setPanel(value => !value); setDictionaryPanel(false); setVersion(value => value + 1) }} aria-expanded={panel}>Kiểm tra {sourceMode ? 'LaTeX' : 'bản thảo'}{enabled && errors.length ? ` (${errors.length})` : ''}</button>
-      <button type="button" onClick={() => { setPanel(true); setDictionaryPanel(value => !value) }}>Từ điển cá nhân</button>
-      {fieldUndo && <button type="button" disabled={readOnly} onClick={undoField}>Hoàn tác sửa {fieldUndo.kind === 'title' ? 'tiêu đề' : 'Abstract'}</button>}
-      {children}
-      <span role="status" className="spellcheck-status">{readOnly ? 'Tổng hợp chỉ xem — kiểm tra ở tab gốc.' : preference.enabled ? status : 'Đã tắt'}</span>
-    </div>
-    {notice && !panel && <p className="spellcheck-notice" role="status">{notice} <button type="button" aria-label="Đóng thông báo chính tả" onClick={() => setNotice('')}>×</button></p>}
-    {panel && <section className="spellcheck-panel" aria-label={dictionaryPanel ? 'Từ điển cá nhân tiếng Anh' : 'Danh sách lỗi chính tả'}>
-      <div className="spellcheck-panel-head"><strong>{dictionaryPanel ? `Từ điển cá nhân (${personal.words.length})` : `${sourceMode ? 'LaTeX' : 'Bản thảo'} · ${status}`}</strong><button type="button" aria-label="Đóng bảng chính tả" onClick={() => setPanel(false)}>Đóng</button></div>
-      {notice && <p role="status">{notice}</p>}
+  return <>
+    {drawerOpen && <aside className="tool-drawer spellcheck-tools" aria-label="Chính tả">
+      <div className="tool-drawer-head"><strong>Chính tả</strong><button type="button" className="btn btn--icon btn--ghost" aria-label="Đóng ngăn chính tả" title="Đóng" onClick={onCloseDrawer}>×</button></div>
+      <div className="spellcheck-toolbar">
+        <label><input type="checkbox" aria-label="Bật kiểm tra chính tả tiếng Anh" checked={preference.enabled} disabled={readOnly} onChange={event => onSettings(previous => ({ ...previous, spellcheck: { ...preference, enabled: event.target.checked } }))} /> Kiểm tra tiếng Anh</label>
+        <ToggleChoice label="Biến thể tiếng Anh" value={preference.locale} disabled={readOnly} options={[['en-US', 'Anh Mỹ'], ['en-GB', 'Anh Anh']]} onChange={locale => onSettings(previous => ({ ...previous, spellcheck: { ...preference, locale } }))} />
+        <div className="tool-drawer-tabs" role="group" aria-label="Nội dung chính tả">
+          <button type="button" aria-pressed={!dictionaryPanel} onClick={() => { setDictionaryPanel(false); setVersion(value => value + 1) }}>Lỗi{enabled && errors.length ? ` (${errors.length})` : ''}</button>
+          <button type="button" aria-pressed={dictionaryPanel} onClick={() => setDictionaryPanel(true)}>Từ điển cá nhân ({personal.words.length})</button>
+        </div>
+        {fieldUndo && <button type="button" disabled={readOnly} onClick={undoField}>Hoàn tác sửa {fieldUndo.kind === 'title' ? 'tiêu đề' : 'Abstract'}</button>}
+        <span role="status" className="spellcheck-status">{readOnly ? 'Bản tổng hợp chỉ xem — kiểm tra ở tài liệu gốc.' : preference.enabled ? `${sourceMode ? 'Mã LaTeX' : 'Bản thảo'} · ${status}` : 'Đã tắt'}</span>
+      </div>
+      <section className="spellcheck-panel" aria-label={dictionaryPanel ? 'Từ điển cá nhân tiếng Anh' : 'Danh sách lỗi chính tả'}>
+      {notice && <p role="status">{notice} <button type="button" aria-label="Đóng thông báo chính tả" onClick={() => setNotice('')}>×</button></p>}
       {dictionaryPanel ? <>
         <form onSubmit={event => { event.preventDefault(); void changeDictionary('add', wordInput) }}><input aria-label="Từ cá nhân mới" maxLength={64} value={wordInput} onChange={event => setWordInput(event.target.value)} placeholder="Thuật ngữ hoặc tên riêng" /><button type="submit" disabled={!wordInput.trim()}>Thêm từ</button><button type="button" onClick={() => importInput.current.click()}>Nhập từ điển</button><button type="button" onClick={exportWords}>Xuất từ điển</button><input ref={importInput} type="file" accept=".json,.txt" hidden onChange={importWords} /></form>
         <p>Từ cá nhân được lưu trên máy. Dùng Nhập/Xuất để chuyển máy; danh sách này không nằm trong sao lưu .vls hoặc đồng bộ LAN.</p>
@@ -254,7 +263,8 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
         <ul className="spellcheck-error-list">{errors.slice(0, 200).map(error => <li key={error.id}><button type="button" onClick={event => jump(error, event.currentTarget)}><strong>{error.original}</strong><small>{error.label}</small><span>{error.context}</span></button></li>)}</ul>
         {errors.length > 200 && <p>Hiển thị 200 lỗi đầu; các lỗi còn lại vẫn được đánh dấu trong trình soạn thảo.</p>}
       </>}
-    </section>}
+      </section>
+    </aside>}
     {popup && <div ref={popupRef} className="spellcheck-popover" role="dialog" aria-label={`Gợi ý chính tả: ${popup.error.original}`} style={{ left: popup.left, top: popup.top }}>
       <div className="spellcheck-panel-head"><strong>{popup.error.original}</strong><button type="button" aria-label="Đóng gợi ý chính tả" onClick={closePopup}>×</button></div>
       {suggestions === null ? <p role="status">Đang tìm gợi ý…</p> : suggestions.length ? <div className="spellcheck-suggestions">{suggestions.map(word => <button type="button" key={word} onClick={() => replace(word)}>{word}</button>)}</div> : <p>Không có gợi ý phù hợp.</p>}
@@ -262,5 +272,5 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
       <button type="button" onClick={() => { setIgnoredWords(previous => new Set([...previous, popup.error.original])); closePopup() }}>Bỏ qua từ trong phiên tài liệu</button>
       <button type="button" onClick={() => { void changeDictionary('add', popup.error.original) }}>Thêm vào từ điển</button>
     </div>}
-  </div>
+  </>
 }

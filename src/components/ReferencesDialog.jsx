@@ -1,3 +1,4 @@
+import ToggleChoice from './ToggleChoice.jsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatShortcut } from '../services/KeyboardShortcuts.js'
 import { AlertTriangle, BookMarked, FileUp, Plus, Quote, Search, Trash2, X } from 'lucide-react'
@@ -215,7 +216,7 @@ export default function ReferencesDialog({ open, initialTab = 'cite', editing = 
             {!filtered.length && <div className="cite-empty">{entries.length ? 'Không có tài liệu khớp.' : 'Chưa có tài liệu nào. Bấm “Thêm tài liệu” để dán DOI, BibTeX, RIS hoặc danh sách tham khảo.'}</div>}
           </div>
           <span className="sr-only" role="status">{filtered.length ? `Kết quả ${Math.min(active + 1, filtered.length)} trên ${filtered.length}: ${describeEntry(filtered[Math.min(active, filtered.length - 1)]).title || filtered[Math.min(active, filtered.length - 1)].key}` : 'Không có tài liệu khớp.'}</span>
-          <label className="cite-preview">Cách cite<select aria-label="Cách cite" value={citationMode} onChange={event => setCitationMode(event.target.value)}><option value="parenthetical">Trong ngoặc — (Smith, 2025) / [1]</option><option value="narrative">Tường thuật — Smith (2025) / Smith [1]</option></select></label>
+          <div className="cite-preview toggle-choice-row"><span>Cách cite</span><ToggleChoice label="Cách cite" value={citationMode} options={[['parenthetical', 'Trong ngoặc — (Smith, 2025) / [1]'], ['narrative', 'Tường thuật — Smith (2025) / Smith [1]']]} onChange={setCitationMode} /></div>
           <div className="cite-selected">
             {selected.map(key => <span key={key} className="cite-chip">{key}<button type="button" aria-label={`Bỏ ${key}`} onClick={() => toggle(key)}><X size={11} /></button></span>)}
             {preview && <span className="cite-preview">→ hiển thị {preview}</span>}

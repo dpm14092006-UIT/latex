@@ -47,12 +47,21 @@ export function AiSettingsPanel() {
   </div>
 }
 
-export default function AiTools({ editor, sourceView, sourceMode, compileError, source, onSettings, readOnly, onOpenSettings }) {
-  const [open, setOpen] = useState(false), [action, setAction] = useState('academic')
+// Controlled by the tool rail: `open` shows the drawer, `onOpenChange(false)` closes it.
+export default function AiTools({ editor, sourceView, sourceMode, compileError, source, onSettings, readOnly, onOpenSettings, open = false, onOpenChange, onBusyChange }) {
+  const onOpenChangeRef = useRef(onOpenChange)
+  useEffect(() => { onOpenChangeRef.current = onOpenChange })
+  const setOpen = useCallback(value => onOpenChangeRef.current?.(value), [])
+  const [action, setAction] = useState('academic')
   const [request, setRequest] = useState(null), [result, setResult] = useState(null)
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState(''), [configured, setConfigured] = useState(null)
   const panel = useRef(null)
   const available = Boolean(ai())
+  const onBusyChangeRef = useRef(onBusyChange)
+  useEffect(() => { onBusyChangeRef.current = onBusyChange })
+  // Report in the same update as the local state so the tool rail locks before the request leaves.
+  const updateBusy = value => { setBusy(value); onBusyChangeRef.current?.(value) }
+  useEffect(() => () => onBusyChangeRef.current?.(false), [])
 
   // Captures what will be sent, so the user sees it before anything leaves the machine.
   const capture = useCallback(nextAction => {
@@ -76,10 +85,12 @@ export default function AiTools({ editor, sourceView, sourceMode, compileError, 
   }, [compileError, editor, source, sourceMode, sourceView])
 
   const show = () => {
-    setOpen(true)
     void ai().status().then(status => setConfigured(status.configured)).catch(() => setConfigured(false))
     capture(action)
   }
+  const showRef = useRef(show)
+  useEffect(() => { showRef.current = show })
+  useEffect(() => { if (open) showRef.current() }, [open])
   useEffect(() => {
     if (!open) return
     panel.current?.querySelector('select')?.focus()
@@ -90,14 +101,14 @@ export default function AiTools({ editor, sourceView, sourceMode, compileError, 
     }
     document.addEventListener('keydown', escape)
     return () => document.removeEventListener('keydown', escape)
-  }, [open, busy])
+  }, [open, busy, setOpen])
 
   const send = async () => {
     if (!request || request.tooLong) return
-    setBusy(true); setNotice(''); setResult(null)
+    updateBusy(true); setNotice(''); setResult(null)
     try { setResult(await ai().generate({ action, text: request.text, context: request.context })) }
     catch (error) { setNotice(message(error)) }
-    finally { setBusy(false) }
+    finally { updateBusy(false) }
   }
   const replace = () => {
     if (!result || readOnly) return
@@ -123,9 +134,8 @@ export default function AiTools({ editor, sourceView, sourceMode, compileError, 
   if (!available) return null
   const canReplace = result && !readOnly && action !== 'explain-error' && request && !request.whole && request.kind !== 'error'
   return <>
-    <button type="button" disabled={busy} aria-expanded={open} aria-haspopup="dialog" onClick={() => open ? setOpen(false) : show()}>Trợ lý AI</button>
-    {open && <div ref={panel} className="ai-panel" role="dialog" aria-label="Trợ lý AI Gemini">
-      <div className="spellcheck-panel-head"><strong>Trợ lý AI · Gemini</strong><button type="button" aria-label="Đóng trợ lý AI" disabled={busy} onClick={() => setOpen(false)}>Đóng</button></div>
+    {open && <aside ref={panel} className="tool-drawer ai-panel" aria-label="Trợ lý AI Gemini">
+      <div className="tool-drawer-head"><strong>Trợ lý AI · Gemini</strong><button type="button" className="btn btn--icon btn--ghost" aria-label="Đóng trợ lý AI" title="Đóng" disabled={busy} onClick={() => setOpen(false)}>×</button></div>
       {configured === false ? <p>Chưa kết nối Gemini. <button type="button" onClick={() => { setOpen(false); onOpenSettings() }}>Nhập API key</button></p> : <>
         <label className="ai-row">Thao tác<select value={action} disabled={busy} onChange={event => { setAction(event.target.value); capture(event.target.value) }}>{ACTION_LABELS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
         {request
@@ -150,6 +160,6 @@ export default function AiTools({ editor, sourceView, sourceMode, compileError, 
           <small>{result.model.replace(/^models\//, '')} · {(result.elapsedMs / 1000).toFixed(1)} giây · Hãy kiểm tra lại trước khi dùng; AI có thể sai.</small>
         </>}
       </>}
-    </div>}
+    </aside>}
   </>
 }

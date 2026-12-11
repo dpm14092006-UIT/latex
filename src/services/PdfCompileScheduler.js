@@ -1,5 +1,18 @@
 // Page equivalents are a batching heuristic, never a prediction of PDF pagination.
 export const PDF_BATCH_POLICY = { idleMs: 5000, intervalMs: 30000, maxDirtyMs: 60000, sourceCharsPerPage: 3000 }
+// 'idle' (default): compile only after the writer has stopped typing for a while,
+// never while they type and never just because a document was opened.
+export const PDF_IDLE_MS = 20000
+// [id, label, hint] in menu order; the first is the default.
+export const PDF_MODE_OPTIONS = [
+  ['idle', 'Khi ngừng gõ (mặc định)', 'Không biên dịch khi đang gõ hay khi vừa mở tài liệu; tự cập nhật sau khi bạn ngừng gõ 20 giây. Bấm ⟳ để cập nhật ngay.'],
+  ['manual', 'Chỉ khi bấm cập nhật', 'PDF chỉ đổi khi bạn bấm ⟳ hoặc xuất tệp. Nhẹ máy nhất.'],
+  ['2', 'Tự động mỗi 2 trang', 'Đợi ngừng gõ 5 giây; biên dịch thường xuyên hơn.'],
+  ['1', 'Tự động mỗi trang', 'Đợi ngừng gõ 5 giây; cập nhật khi sang trang mới.'],
+  ['live', 'Gần như tức thì (nặng máy)', 'Biên dịch sau khoảng 1 giây ngừng gõ; tốn CPU nhất.'],
+]
+export const PDF_MODES = PDF_MODE_OPTIONS.map(([id]) => id)
+const OPEN_SETTLE_MS = 3000
 
 export function estimateSourcePages(source = '') {
   return Math.max(1, Math.ceil(String(source).length / PDF_BATCH_POLICY.sourceCharsPerPage))
@@ -8,19 +21,28 @@ export function estimateSourcePages(source = '') {
 const sameFiles = (a = [], b = []) => a.length === b.length && a.every((file, i) => file.filename === b[i].filename && file.data === b[i].data)
 export const sameCompileInput = (a, b) => Boolean(a && b && a.id === b.id && a.source === b.source && sameFiles(a.images, b.images) && sameFiles(a.assets, b.assets))
 
+// SHA-256 of everything that shapes the PDF; identifies a stored PDF as current.
+export async function compileInputKey(input) {
+  const files = list => (list || []).map(file => [file.filename, file.data])
+  const text = JSON.stringify([input.source, files(input.images), files(input.assets)])
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
 const cancelled = () => new DOMException('Yêu cầu PDF đã bị hủy.', 'AbortError')
 
 export class PdfCompileScheduler {
   constructor({ compile, onState, now = () => Date.now(), setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id) }) {
     Object.assign(this, { compile, onState, now, setTimer, clearTimer })
-    this.mode = '2'
+    this.mode = 'idle'
     this.waiters = []
     this.lastStarted = -Infinity
   }
 
   update(input) {
     if (this.disposed) return
-    const switched = this.input && this.input.id !== input.id
+    const opened = !this.input || this.input.id !== input.id
+    const switched = Boolean(this.input) && opened
     const changed = !sameCompileInput(this.input, input) || this.input?.blocked !== input.blocked
     this.input = input
     if (switched || input.blocked) {
@@ -30,6 +52,10 @@ export class PdfCompileScheduler {
       this.fresh = false
     }
     if (switched) { this.result = null; this.lastStarted = -Infinity; this.dirtySince = null }
+    if (opened) { this.openedAt = this.now(); this.pristine = true }
+    // Opening settles the serialized source once or twice (fonts, normalization);
+    // only a change after that counts as an edit that may trigger 'idle' compiles.
+    else if (changed && this.now() - this.openedAt > OPEN_SETTLE_MS) this.pristine = false
     if (changed) {
       this.lastChanged = this.now()
       this.dirtySince ??= this.now()
@@ -41,7 +67,7 @@ export class PdfCompileScheduler {
   }
 
   setMode(mode) {
-    this.mode = ['manual', 'live', '1', '2'].includes(mode) ? mode : '2'
+    this.mode = PDF_MODES.includes(mode) ? mode : 'idle'
     this.schedule()
   }
 
@@ -65,6 +91,11 @@ export class PdfCompileScheduler {
     if (this.disposed || !this.input || this.input.blocked || this.active) return
     if (this.forced) { void this.run(); return }
     if (this.mode === 'manual' || this.failure || sameCompileInput(this.result?.input, this.input)) return
+    if (this.mode === 'idle') {
+      if (this.pristine) return
+      this.timer = this.setTimer(() => { void this.run() }, Math.max(0, this.lastChanged + PDF_IDLE_MS - this.now()))
+      return
+    }
     // The editor measures manuscript pages. PDF pagination can differ, but this follows
     // the user's 1/2-page cadence more closely than guessing from LaTeX character count.
     const pagesSinceCompile = this.result
@@ -149,6 +180,16 @@ export class PdfCompileScheduler {
     this.clearTimer(this.timer)
     for (const waiter of this.waiters.splice(0)) waiter.resolve(blob)
     this.publish()
+    return true
+  }
+
+  // Shows a PDF from an earlier revision (the last session) until the next
+  // compile. It never counts as current, so the pane reports pending changes.
+  receiveStale(blob) {
+    if (this.disposed || this.active || this.result || !this.input) return false
+    this.result = { input: { ...this.input, source: null }, blob, cached: true, restored: true }
+    this.publish()
+    this.schedule()
     return true
   }
 

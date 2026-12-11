@@ -1,9 +1,48 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Sigma, ChevronLeft, ChevronRight, LoaderCircle, Settings2 } from 'lucide-react'
+import { Sigma, ChevronDown, ChevronLeft, ChevronRight, LoaderCircle, RefreshCw } from 'lucide-react'
+import PopoverMenu from './PopoverMenu.jsx'
+import { PDF_MODE_OPTIONS } from '../services/PdfCompileScheduler.js'
 import ZoomControls from './ZoomControls.jsx'
 import { useTrackpadZoom } from '../hooks/useTrackpadZoom.js'
+import { buildPageText, findBestMatch, itemAtOffset, textAroundPoint } from '../services/PdfTextSync.js'
+import '../pdf-sync.css'
 
-const PdfPageCanvas = memo(function PdfPageCanvas({ pdf, pageNumber, width, zoom, shouldRender, onRendered, onError }) {
+const PICK_TITLE = 'Nhấp đúp (hoặc Ctrl/⌘ + nhấp) để tới đoạn này trong bản thảo'
+const FLASH_MS = 1200
+
+function pageScale(width, baseWidth, zoom) {
+  return Math.max(.1, Math.min((width - 40) / baseWidth, 1.5)) * zoom
+}
+
+// pdf.js Util.transform: the item's text matrix in viewport (CSS px, top-left) space.
+function multiplyTransform(m1, m2) {
+  return [
+    m1[0] * m2[0] + m1[2] * m2[1],
+    m1[1] * m2[0] + m1[3] * m2[1],
+    m1[0] * m2[2] + m1[2] * m2[3],
+    m1[1] * m2[2] + m1[3] * m2[3],
+    m1[0] * m2[4] + m1[2] * m2[5] + m1[4],
+    m1[1] * m2[4] + m1[3] * m2[5] + m1[5],
+  ]
+}
+
+// Text items of one page at scale 1, as boxes with a top-left origin.
+async function extractPageText(pdf, pageNumber) {
+  const page = await pdf.getPage(pageNumber)
+  const viewport = page.getViewport({ scale: 1 })
+  const content = await page.getTextContent()
+  const items = []
+  for (const item of content.items) {
+    if (typeof item.str !== 'string') continue
+    const tx = multiplyTransform(viewport.transform, item.transform)
+    const height = Math.hypot(tx[2], tx[3]) || Math.abs(item.height) || 10
+    // pdf.js places the baseline at tx[5]; the glyph box rises about 0.8 em above it.
+    items.push({ str: item.str, hasEOL: Boolean(item.hasEOL), x: tx[4], y: tx[5] - height * .8, width: Math.abs(item.width || 0), height })
+  }
+  return { width: viewport.width, height: viewport.height, items, ...buildPageText(items) }
+}
+
+const PdfPageCanvas = memo(function PdfPageCanvas({ pdf, pageNumber, width, zoom, shouldRender, onRendered, onError, flash = null, onPick = null }) {
   const canvasRef = useRef(null)
   const [rendering, setRendering] = useState(true)
   // Whether the visible canvas already shows a page. A live recompile then
@@ -62,15 +101,23 @@ const PdfPageCanvas = memo(function PdfPageCanvas({ pdf, pageNumber, width, zoom
     return () => { disposed = true; renderTask?.cancel() }
   }, [pdf, pageNumber, width, zoom, shouldRender, onRendered, onError])
 
-  const scale = Math.max(.1, Math.min((width - 40) / pageSize.width, 1.5)) * zoom
+  const scale = pageScale(width, pageSize.width, zoom)
   const size = { width: pageSize.width * scale, height: pageSize.height * scale, boxSizing: 'content-box' }
+  const pickProps = onPick ? {
+    title: PICK_TITLE,
+    'data-pdf-pick': '',
+    onDoubleClick: event => onPick(pageNumber, event),
+    onClick: event => { if (event.ctrlKey || event.metaKey) onPick(pageNumber, event) },
+  } : {}
+  const flashBar = flash && <span key={flash.key} className="pdf-sync-flash" style={{ top: flash.top * scale, height: Math.max(flash.height * scale, 12) }} aria-hidden="true" />
 
-  if (!shouldRender) return <div className="studio-pdf-page studio-pdf-page-placeholder" data-pdf-page={pageNumber} style={size} aria-label={`Trang ${pageNumber}`} />
+  if (!shouldRender) return <div className="studio-pdf-page studio-pdf-page-placeholder" data-pdf-page={pageNumber} style={size} aria-label={`Trang ${pageNumber}`} {...pickProps}>{flashBar}</div>
 
-  return <div className="studio-pdf-page" data-pdf-page={pageNumber} style={size} aria-busy={rendering}>
+  return <div className="studio-pdf-page" data-pdf-page={pageNumber} style={size} aria-busy={rendering} {...pickProps}>
     {/* Until the new bitmap arrives, an earlier one is stretched to the new page box. */}
     <canvas ref={canvasRef} style={{ width: size.width, height: size.height }} aria-label={`Trang ${pageNumber} của tài liệu PDF`} />
     {rendering && !painted && <span className="studio-pdf-page-loading"><LoaderCircle size={14} className="animate-spin" />Đang hiển thị trang {pageNumber}…</span>}
+    {flashBar}
   </div>
 })
 
@@ -87,7 +134,7 @@ async function findLastImagePage(pdf, imageOperators) {
   return 0
 }
 
-function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWarning, controlsCollapsed = false }) {
+function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWarning, controlsCollapsed = false, apiRef, onPdfPick }) {
   const containerRef = useRef(null)
   const canvasStageRef = useRef(null)
   const pageStackRef = useRef(null)
@@ -138,6 +185,25 @@ function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWarning, controlsC
   const onPageError = useCallback((cause, source) => {
     if (source === loadedPdfRef.current) setError(cause.message || 'Không thể dựng trang PDF.')
   }, [])
+
+  // Per-document cache of extracted page text (a new PDF object starts empty).
+  const textCacheRef = useRef(new WeakMap())
+  const getPageText = useCallback((document, number) => {
+    let pages = textCacheRef.current.get(document)
+    if (!pages) { pages = new Map(); textCacheRef.current.set(document, pages) }
+    if (!pages.has(number)) {
+      pages.set(number, extractPageText(document, number).catch(cause => { pages.delete(number); throw cause }))
+    }
+    return pages.get(number)
+  }, [])
+  const [flash, setFlash] = useState(null)
+  useEffect(() => {
+    if (!flash) return undefined
+    const timer = setTimeout(() => setFlash(null), FLASH_MS + 100)
+    return () => clearTimeout(timer)
+  }, [flash])
+  const latestRef = useRef({})
+  latestRef.current = { pageNumber, width, zoom, onPdfPick }
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)))
@@ -251,6 +317,60 @@ function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWarning, controlsC
     }
   }
 
+  const findText = useCallback(async snippet => {
+    const document = loadedPdfRef.current
+    if (!document || !String(snippet || '').trim()) return false
+    let pages
+    try {
+      pages = await Promise.all(Array.from({ length: document.numPages }, (_, index) => getPageText(document, index + 1)))
+    } catch {
+      return false
+    }
+    if (document !== loadedPdfRef.current) return false
+    const match = findBestMatch(pages.map(page => page.text), snippet, { nearPage: latestRef.current.pageNumber })
+    if (!match) return false
+    const page = pages[match.pageIndex]
+    const first = page.items[itemAtOffset(page.itemStarts, page.map[match.index] ?? 0)]
+    const last = page.items[itemAtOffset(page.itemStarts, page.map[match.index + match.length - 1] ?? 0)]
+    const top = first ? first.y : 0
+    const bottom = last ? Math.max(last.y + last.height, top + (first?.height || 12)) : top + 12
+    // A match running over many lines only needs its start marked.
+    const height = Math.min(bottom - top, (first?.height || 12) * 3)
+    setPageNumber(match.page)
+    setFlash({ page: match.page, top, height, key: Date.now() })
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const stage = canvasStageRef.current
+      const target = stage?.querySelector(`[data-pdf-page="${match.page}"]`)
+      if (!stage || !target) return
+      const scale = pageScale(latestRef.current.width, page.width, latestRef.current.zoom)
+      const pageTop = target.getBoundingClientRect().top - stage.getBoundingClientRect().top + stage.scrollTop + target.clientTop
+      stage.scrollTo({ top: Math.max(0, pageTop + top * scale - stage.clientHeight * .3), behavior: 'smooth' })
+    }))
+    return true
+  }, [getPageText])
+
+  const handlePick = useCallback(async (number, event) => {
+    const document = loadedPdfRef.current
+    const element = event.currentTarget
+    if (!document || !element || !latestRef.current.onPdfPick) return
+    const bounds = element.getBoundingClientRect()
+    const localX = event.clientX - bounds.left - element.clientLeft
+    const localY = event.clientY - bounds.top - element.clientTop
+    const boxWidth = element.clientWidth
+    let page
+    try { page = await getPageText(document, number) } catch { return }
+    if (document !== loadedPdfRef.current || !boxWidth) return
+    const ratio = page.width / boxWidth
+    const snippet = textAroundPoint(page.items, localX * ratio, localY * ratio)
+    if (snippet) latestRef.current.onPdfPick?.(snippet)
+  }, [getPageText])
+
+  useEffect(() => {
+    if (!apiRef) return undefined
+    apiRef.current = { page: pageNumber, pageCount: pdf?.numPages || 0, goToPage: navigateToPage, findText }
+    return () => { apiRef.current = null }
+  })
+
   const allPageNumbers = useMemo(() => Array.from({ length: pdf?.numPages || 0 }, (_, index) => index + 1), [pdf?.numPages])
   const visiblePages = navigation === 'scroll' ? allPageNumbers : pdf ? [pageNumber] : []
 
@@ -276,7 +396,7 @@ function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWarning, controlsC
     <div ref={canvasStageRef} className="studio-pdf-canvas" data-navigation={navigation} aria-label="Các trang PDF" aria-busy={rendering} onScroll={onPageRendered}>
       {rendering && !pdf && <span className="studio-pdf-loading" role="status"><LoaderCircle size={14} className="animate-spin" />Đang hiển thị trang…</span>}
       <div ref={pageStackRef} className="studio-pdf-page-stack">
-      {visiblePages.map(number => <PdfPageCanvas key={number} pdf={pdf} pageNumber={number} width={width} zoom={zoom} shouldRender={navigation === 'page' || Math.abs(number - pageNumber) <= 1} onRendered={onPageRendered} onError={onPageError} />)}
+      {visiblePages.map(number => <PdfPageCanvas key={number} pdf={pdf} pageNumber={number} width={width} zoom={zoom} shouldRender={navigation === 'page' || Math.abs(number - pageNumber) <= 1} onRendered={onPageRendered} onError={onPageError} flash={flash?.page === number ? flash : null} onPick={onPdfPick ? handlePick : null} />)}
       </div>
       {error && <p className="studio-alert" role="alert">Không hiển thị được PDF: {error}</p>}
     </div>
@@ -284,7 +404,6 @@ function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWarning, controlsC
 }
 
 export default function PdfPreviewPane({
-  collapsibleTools = false,
   compileState,
   pdfStale,
   pdfShared = false,
@@ -293,55 +412,41 @@ export default function PdfPreviewPane({
   compileBlocked,
   onUpdate,
   compileError,
-  onRetry,
   pdfUrl,
   images = [],
   imageFocusKey,
   imageSyncWarning = '',
   compileLog = '',
+  apiRef,
+  onPdfPick,
 }) {
-  const [controlsCollapsed, setControlsCollapsed] = useState(() => {
-    if (!collapsibleTools) return false
-    try { return localStorage.getItem('noir-pdf-tools-expanded') === '0' } catch { return false }
-  })
-  const toggleControls = () => {
-    const next = !controlsCollapsed
-    try { localStorage.setItem('noir-pdf-tools-expanded', next ? '0' : '1') } catch { /* Keep the session preference if storage is unavailable. */ }
-    setControlsCollapsed(next)
-  }
-  const statusLabel = compileState === 'ready' ? (pdfShared ? 'Đã nhận qua đồng bộ' : 'Đã cập nhật') : compileState === 'error' ? 'Cần kiểm tra' : compileState === 'blocked' ? 'Chờ xác nhận' : compileState === 'compiling' ? 'Đang cập nhật' : 'Chưa cập nhật'
-  const statusTone = compileState === 'ready' ? 'ready' : compileState === 'error' ? 'error' : compileState === 'compiling' ? 'busy' : 'idle'
+  const statusLabel = compileState === 'compiling' ? 'Đang cập nhật…' : compileState === 'error' ? 'Cần kiểm tra' : compileState === 'blocked' ? 'Chờ xác nhận' : pdfStale ? 'Có thay đổi chưa cập nhật' : compileState === 'ready' ? (pdfShared ? 'Đã nhận qua đồng bộ' : 'Đã khớp bản thảo') : 'Chưa tạo'
+  const statusTone = compileState === 'ready' && !pdfStale ? 'ready' : compileState === 'error' ? 'error' : compileState === 'compiling' ? 'busy' : 'idle'
   const loadingTitle = compileState === 'error' ? 'Chưa tạo được PDF' : compileState === 'compiling' ? 'Đang tạo PDF' : 'PDF chưa được tạo'
   const loadingDescription = compileState === 'error'
     ? 'Kiểm tra thông báo lỗi rồi chỉnh sửa tài liệu.'
-    : 'Tiếp tục soạn thảo; công thức hiển thị ngay trong bản thảo. Bấm Cập nhật PDF khi cần xem bản in.'
+    : 'Tiếp tục soạn thảo; công thức hiển thị ngay trong bản thảo. Bấm Cập nhật khi cần xem bản in.'
+  const currentMode = PDF_MODE_OPTIONS.find(([id]) => id === pdfMode) || PDF_MODE_OPTIONS[0]
 
   return (
     <section className="relative flex h-full min-h-0 w-full flex-col overflow-hidden" aria-label="Bản PDF xem trước">
-      {collapsibleTools && <button type="button" className="btn btn--icon noir-pdf-tools-toggle" aria-label={controlsCollapsed ? 'Mở công cụ PDF' : 'Thu gọn công cụ PDF'} aria-expanded={!controlsCollapsed} title={`${controlsCollapsed ? 'Mở' : 'Thu gọn'} công cụ PDF · ${statusLabel}`} onClick={toggleControls}><Settings2 size={14} /><span className="sr-only" role="status">{statusLabel}</span></button>}
-      <div className="studio-panel-head" hidden={controlsCollapsed}>
+      <div className="studio-panel-head pdf-head">
         <div className="studio-panel-title">
-          <h2>Bản in PDF</h2>
+          <h2>PDF</h2>
           <span className="studio-panel-status" data-tone={statusTone} role="status">{statusLabel}</span>
         </div>
         <div className="studio-panel-actions">
-          <select className="studio-panel-select" aria-label="Chế độ cập nhật PDF" value={pdfMode} onChange={event => onPdfModeChange(event.target.value)} title={pdfMode === 'manual' ? 'PDF chỉ cập nhật khi bạn yêu cầu hoặc xuất tệp.' : pdfMode === 'live' ? 'PDF tự cập nhật sau khi ngừng gõ khoảng 1 giây; mỗi lượt cách nhau ít nhất 2 giây.' : 'Đợi ngừng gõ 5 giây; các lượt tự động cách nhau ít nhất 30 giây. Sửa ít trong cùng trang được cập nhật sau 60 giây. Source riêng ước lượng theo độ dài LaTeX; số trang PDF có thể khác bản thảo.'}>
-            <option value="live">Tự động · theo bản thảo</option>
-            <option value="2">Tự động · 2 trang</option>
-            <option value="1">Tự động · 1 trang</option>
-            <option value="manual">Thủ công</option>
-          </select>
-          <button type="button" className="btn btn--sm btn--solid" aria-label="Cập nhật PDF" onClick={onUpdate} disabled={compileBlocked}>{compileState === 'compiling' ? 'Xếp bản mới nhất' : 'Cập nhật PDF'}</button>
+          <PopoverMenu className="pdf-mode" label="Cách cập nhật PDF" title={currentMode[2]} align="end" items={PDF_MODE_OPTIONS.map(([id, label, hint]) => ({ label, hint: id === pdfMode ? '✓' : '', current: id === pdfMode, run: () => onPdfModeChange(id), title: hint }))}>{currentMode[1]}<ChevronDown size={12} /></PopoverMenu>
+          <button type="button" className="btn btn--icon btn--ghost" aria-label="Cập nhật PDF ngay" title={compileState === 'compiling' ? 'Xếp bản mới nhất' : 'Cập nhật PDF ngay'} onClick={onUpdate} disabled={compileBlocked}><RefreshCw size={15} className={compileState === 'compiling' ? 'animate-spin' : undefined} /></button>
         </div>
       </div>
-      {pdfStale && <p className="studio-alert" role="status">Có thay đổi chưa cập nhật vào PDF. Bên dưới là bản PDF gần nhất.</p>}
       {compileLog && <details className="studio-compile-log"><summary>Nhật ký biên dịch</summary><pre>{compileLog}</pre></details>}
 
-      {compileError && <div className="studio-alert max-h-28 overflow-auto" role="alert"><code>{compileError}</code>{!compileBlocked && <button type="button" onClick={onRetry} className="btn btn--sm ml-auto">Thử lại</button>}</div>}
+      {compileError && <div className="studio-alert max-h-28 overflow-auto" role="alert"><code>{compileError}</code></div>}
       {imageSyncWarning && <div className="studio-alert" role="alert">{imageSyncWarning}</div>}
       <div className="min-h-0 flex-1 overflow-hidden">
         {pdfUrl ? (
-          <PdfViewer src={pdfUrl} imageCount={images.length} imageFocusKey={imageFocusKey} imageSyncWarning={imageSyncWarning} controlsCollapsed={controlsCollapsed} />
+          <PdfViewer src={pdfUrl} imageCount={images.length} imageFocusKey={imageFocusKey} imageSyncWarning={imageSyncWarning} apiRef={apiRef} onPdfPick={onPdfPick} />
         ) : (
           <div className="studio-empty studio-pdf-canvas">
             <div className="studio-empty-mark"><Sigma size={24} /></div>

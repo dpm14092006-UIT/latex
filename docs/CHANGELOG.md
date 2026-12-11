@@ -2,6 +2,21 @@
 
 Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua mọi phiên bản dưới đây; nâng cấp không cần chuyển đổi tệp hay ghép máy lại.
 
+## 0.7.0 — giao diện làm lại toàn bộ
+
+- PDF không còn biên dịch khi đang gõ hay khi vừa mở tài liệu. Chế độ mặc định mới “Khi ngừng gõ”: tự cập nhật sau 20 giây ngừng gõ; bấm ⟳ hoặc Xuất PDF để cập nhật ngay. Ai đã chọn “Chỉ khi bấm cập nhật” vẫn giữ nguyên; các chế độ tự động cũ vẫn có trong menu.
+- Mở app hay mở lại tài liệu là thấy ngay PDF lần trước (lưu trên máy, mỗi tài liệu một bản, tối đa 40 tài liệu). Nếu bản thảo đã đổi, PDF vẫn hiện kèm trạng thái “Có thay đổi chưa cập nhật”.
+- Nút sáng/tối luôn ở ngoài: thanh tiêu đề, màn hình chính và chế độ tập trung. Bấm một lần là đổi nền. Các tùy chọn chỉ có hai giá trị (nền, Anh Mỹ/Anh Anh, tiêu đề Abstract/Tóm tắt, cách cite, vị trí chú thích bảng, kiểu chèn công thức) thành nút bấm chuyển thay cho danh sách thả xuống.
+- Windows: các tiến trình XeLaTeX không còn kèm cửa sổ console ẩn. Trước đây đôi khi một lần biên dịch kéo dài 25–30 giây và làm cả máy giật; nay ổn định khoảng 2 giây với tài liệu 400 đoạn.
+- Mở tài liệu nhiều công thức nhanh hơn: mỗi công thức chỉ được KaTeX vẽ một lần rồi dùng lại.
+- Thanh tiêu đề kiểu Google Docs với 7 menu (Tệp, Chỉnh sửa, Xem, Chèn, Định dạng, Công cụ, Trợ giúp), ô tìm lệnh Ctrl K và nút bố cục Chỉ soạn · Chia đôi · Chỉ PDF; thanh công cụ một hàng thay ribbon 5 thẻ.
+- Chia đôi Soạn | PDF mặc định; công tắc Bản thảo | Mã LaTeX; nút → / ← nhảy theo nội dung; nhấp đúp vào PDF để về đúng đoạn trong bản thảo; PDF ở cửa sổ riêng (macOS, Windows).
+- Gõ “/” để chèn nhanh; màn hình chính với mẫu, tìm kiếm và danh sách tài liệu; dải công cụ bên phải (tham khảo, AI, chính tả, khung tài liệu).
+- Lịch sử phiên bản theo từng tài liệu, có so sánh khác biệt và khôi phục thành bản sao.
+- Gộp chỗ trùng: một thanh trạng thái, một nhãn “Đã lưu”, Cài đặt tách thành Cài đặt / Thiết lập tài liệu / Lịch sử phiên bản, nhập/xuất gom về menu Tệp; bỏ logo, dòng “Writing Studio”, thanh quy trình và thẻ “Thư mục & tài liệu”.
+- Sửa lỗi: gõ rất nhanh có thể làm trình soạn thảo báo lỗi “vòng cập nhật” (có từ 0.6.x, do bộ kiểm tra chính tả cập nhật trạng thái sau mỗi phím); đang chờ Gemini trả lời thì các nút ở dải công cụ bị khóa để không đóng mất ngăn AI; khung PDF báo “Có thay đổi chưa cập nhật” giống thanh trạng thái; biên dịch lỗi xong không còn chọn đè lên đoạn mã LaTeX bạn đang bôi đen.
+- Chi tiết: [UPGRADE-0.7.0](UPGRADE-0.7.0.md).
+
 ## 0.6.16 — thư mục và tài liệu kiểu Google Drive
 
 - Thanh bên là cây thư mục: thư mục mở/thu gọn được, tài liệu nằm bên trong; tìm kiếm khớp cả tên thư mục. Thay cho ô chọn “Dự án” và danh sách tài liệu phẳng.

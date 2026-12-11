@@ -80,8 +80,11 @@ async function close(instance) {
   await instance.app.close(); clearTimeout(timer); running.delete(instance.app)
 }
 async function panel(page) {
-  if (!await page.getByRole('dialog').count()) await page.getByRole('button', { name: 'Quản lý tài liệu', exact: true }).click()
-  await page.getByRole('button', { name: 'Đồng bộ', exact: true }).click()
+  if (!await page.getByRole('dialog').count()) {
+    if (await page.locator('button.doc-sync').count()) await page.locator('button.doc-sync').click()
+    else { await page.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: 'Công cụ', exact: true }).click(); await page.getByRole('menuitem', { name: 'Cài đặt…' }).click() }
+  }
+  await page.getByRole('dialog').getByRole('button', { name: 'Đồng bộ', exact: true }).click()
   const legacy = page.locator('details').filter({ has: page.locator('summary', { hasText: 'Đồng bộ LAN toàn workspace' }) })
   if (await legacy.getAttribute('open') === null) await page.getByText('Đồng bộ LAN toàn workspace', { exact: true }).click()
 }
@@ -140,15 +143,14 @@ try {
   assert.ok(await host.page.evaluate(() => window.lanNativeTicks) >= 2, 'main-process clock polls the hidden host')
   assert.ok(await client.page.evaluate(() => window.lanNativeTicks) >= 2, 'main-process clock polls the hidden client')
   assert.equal(await host.page.getByRole('button', { name: 'Đồng bộ cuộn bản thảo và PDF', exact: true }).count(), 0)
-  await panel(host.page)
-  await host.page.getByRole('button', { name: 'Tài liệu', exact: true }).click()
-  await host.page.getByRole('dialog').getByRole('button', { name: /^Máy MacBook/ }).click()
+  if (await host.page.getByRole('dialog').count()) await host.page.getByRole('button', { name: 'Đóng', exact: true }).click()
+  await host.page.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: 'Tệp', exact: true }).click(); await host.page.getByRole('menuitem', { name: 'Mở thư mục' }).click(); await host.page.getByRole('menuitem', { name: /^Máy MacBook/ }).click()
   await host.page.waitForFunction(() => document.querySelector('.tiptap')?.textContent.includes('Sửa trên máy MacBook'))
   await host.page.getByRole('button', { name: 'Tin cậy và biên dịch', exact: true }).waitFor()
   // The received manuscript stays untrusted, but the sender's compiled PDF
   // must render without running LaTeX on the receiver.
   if (await client.page.getByRole('dialog').count()) await client.page.getByRole('button', { name: 'Đóng', exact: true }).click()
-  await client.page.getByRole('button', { name: 'Cập nhật PDF', exact: true }).click()
+  await client.page.getByRole('button', { name: 'Cập nhật PDF ngay', exact: true }).click()
   await client.page.waitForFunction(() => Boolean(window.lanTestPdfUrl), { timeout: 45000 })
   await client.page.locator('.studio-panel-status[data-tone="ready"]').waitFor({ timeout: 45000 })
   await host.page.locator('.studio-panel-status').filter({ hasText: 'Đã nhận qua đồng bộ' }).waitFor({ timeout: 45000 })

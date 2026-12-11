@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { formatShortcut } from '../services/KeyboardShortcuts.js'
 import { matchesSearchQuery } from '../services/TextSearch.js'
-import { BookOpen, ChevronDown, ChevronRight, Copy, FilePlus2, FileText, Folder, FolderInput, FolderOpen, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Copy, FilePlus2, FileText, Folder, FolderInput, FolderOpen, Layers, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import PopoverMenu from './PopoverMenu.jsx'
 
 function RenameField({ value, label, onSave, onCancel }) {
@@ -19,7 +18,7 @@ function RenameField({ value, label, onSave, onCancel }) {
   }} />
 }
 
-export default function StudioNavigation({ projects, activeProject, activeTaskId, currentTitle, outline, open, onToggle, onClose, isCompact, onSelect, onCreateProject, onCreateTaskIn, onAction, newMenu = [], onJump, onTemplates, onCommand, blocked, summary = false }) {
+export default function StudioNavigation({ projects, activeProject, activeTaskId, currentTitle, outline, open, onToggle, onClose, isCompact, onSelect, onCreateProject, onCreateTaskIn, onAction, newMenu = [], onJump, onSummary, blocked, summary = false }) {
   const [query, setQuery] = useState('')
   const [expanded, setExpanded] = useState(() => new Set([activeProject.id]))
   const [renaming, setRenaming] = useState(null)
@@ -75,16 +74,8 @@ export default function StudioNavigation({ projects, activeProject, activeTaskId
   return <>
     {isCompact && open && <button type="button" className="mono-nav-shade" onClick={onClose} aria-label="Đóng điều hướng" />}
     <aside id="workspace-navigation" className="mono-navigator" aria-label="Điều hướng tài liệu" hidden={!open} inert={blocked}>
-      <div className="mono-nav-head">
-        <svg className="mono-brand-mark" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M7.2 3.8c3.1 0 5 3.5 5 8.2s-1.9 8.2-5 8.2S2.2 16.7 2.2 12s1.9-8.2 5-8.2Z" />
-          <path d="M16.8 3.8c-3.1 0-5 3.5-5 8.2s1.9 8.2 5 8.2 5-3.5 5-8.2-1.9-8.2-5-8.2Z" />
-          <path d="m9 8.8 6 6.4m0-6.4-6 6.4" />
-        </svg>
-        <div className="aurora-brand"><strong>VietLaTeX<span>studio</span></strong><small>Ý tưởng thành bản thảo.</small></div>
-        {isCompact && <button type="button" className="btn btn--icon btn--ghost" title="Đóng" aria-label="Thu gọn điều hướng" onClick={onToggle}><X size={16} /></button>}
-      </div>
-      <label className="mono-search"><Search size={15} /><input ref={searchRef} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Tìm tài liệu, thư mục…" aria-label="Tìm theo tên tài liệu hoặc thư mục" /><button type="button" className="mono-search-command" title={formatShortcut('Bảng lệnh (Ctrl+K)')} aria-label="Bảng lệnh" onClick={() => runAction(onCommand)}><kbd>{formatShortcut('Ctrl K')}</kbd></button></label>
+      {isCompact && <div className="mono-nav-head"><button type="button" className="btn btn--icon btn--ghost" title="Đóng" aria-label="Thu gọn điều hướng" onClick={onToggle}><X size={16} /></button></div>}
+      <label className="mono-search"><Search size={15} /><input ref={searchRef} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Tìm tài liệu, thư mục…" aria-label="Tìm theo tên tài liệu hoặc thư mục" /></label>
       <div className="mono-new-row">
         <PopoverMenu className="btn mono-new-button" label="Mới" title="Tạo tài liệu, thư mục hoặc nhập tệp" items={newMenu}><Plus size={16} /><span>Mới</span></PopoverMenu>
         <button type="button" className="btn btn--icon btn--ghost" title="Thư mục mới" aria-label="Thư mục mới" onClick={() => runAction(onCreateProject)}><Folder size={15} /></button>
@@ -113,13 +104,13 @@ export default function StudioNavigation({ projects, activeProject, activeTaskId
                 <PopoverMenu className="btn btn--icon btn--ghost mono-tree-more" label={`Tùy chọn tài liệu ${name}`} title="Tùy chọn tài liệu" align="end" items={taskMenu(project, task)}><MoreHorizontal size={15} /></PopoverMenu>
               </div>
             })}
+              {!searching && isActiveFolder && project.tasks.length > 1 && <button type="button" className="mono-doc-item mono-tree-summary" aria-current={summary ? 'page' : undefined} title="Ghép các tài liệu trong thư mục thành một bản để xem và xuất" onClick={() => { onSummary(); if (isCompact) onClose() }}><Layers size={15} /><span>Bản tổng hợp</span></button>}
               {!searching && <button type="button" className="mono-tree-add" onClick={() => runAction(() => onCreateTaskIn(project.id))}><Plus size={13} /><span>Tài liệu mới</span></button>}
             </div>}
           </div>
         })}{!tree.length && <p className="mono-empty-note">Không tìm thấy thư mục hoặc tài liệu phù hợp.</p>}</nav>
       </div>
       <section className="mono-outline-wrap"><div className="mono-section-title"><span>Mục lục</span><span>{outline.length}</span></div><nav aria-label="Mục lục bản thảo" className="mono-outline">{outline.map((heading, index) => <button type="button" key={index} style={{ paddingLeft: 9 + (heading.level - 1) * 11 }} title={heading.label} onClick={() => { onJump(index); if (isCompact) onClose() }}>{heading.label}</button>)}</nav>{!outline.length && <p className="mono-empty-note">Thêm tiêu đề vào bản thảo để điều hướng nhanh giữa các phần.</p>}</section>
-      <div className="mono-nav-foot"><button type="button" disabled={summary} onClick={() => runAction(onTemplates)}><BookOpen size={15} />Thư viện mẫu</button></div>
 
     </aside>
   </>

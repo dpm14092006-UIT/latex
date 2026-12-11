@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { _electron as electron, chromium } from 'playwright'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:net'
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -65,7 +65,7 @@ try {
   await outline.getByRole('button', { name: '3.1 Dữ liệu vệ tinh', exact: true }).waitFor()
   await outline.getByRole('button', { name: '3.1.1 Night time light', exact: true }).waitFor()
   assert.equal(await page.locator('.tiptap h2').first().innerText(), '3.1 Dữ liệu vệ tinh')
-  await page.getByRole('button', { name: 'Cập nhật PDF', exact: true }).click()
+  await page.getByRole('button', { name: 'Cập nhật PDF ngay', exact: true }).click()
   await page.waitForFunction(() => Boolean(globalThis.numberingPdfUrl), undefined, { timeout: 90000 })
   const bytes = Buffer.from(await page.evaluate(async () => Array.from(new Uint8Array(await (await fetch(globalThis.numberingPdfUrl)).arrayBuffer()))))
   await writeFile(join(output, 'document.pdf'), bytes)
@@ -100,22 +100,16 @@ try {
   console.log(`Heading numbering passed: ${environment.version}, outline, Shift+Enter/Word structure and real PDF (packaged=${Boolean(process.env.DESKTOP_EXE)}).`)
 } finally {
   await loading?.destroy()
-  if (app) {
-    const process = app.process()
-    const exited = new Promise(resolve => {
-      if (process.exitCode !== null) resolve()
-      else process.once('exit', resolve)
-    })
-    process.kill('SIGTERM')
-    const timer = setTimeout(() => process.kill('SIGKILL'), 20000)
+  const targets = [child, app?.process()]
+  if (app) await Promise.race([app.close().catch(() => {}), new Promise(resolve => setTimeout(resolve, 10000))])
+  for (const target of targets) {
+    if (!target?.pid || target.exitCode !== null || target.signalCode) continue
+    const exited = new Promise(resolve => target.once('exit', resolve))
+    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(target.pid), '/T', '/F'], { stdio: 'ignore' })
+    else target.kill('SIGTERM')
+    const timer = setTimeout(() => target.kill('SIGKILL'), 20000)
     try { await exited } finally { clearTimeout(timer) }
   }
-  if (child?.exitCode === null) {
-    child.kill('SIGTERM')
-    const deadline = Date.now() + 20000
-    while (child.exitCode === null && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100))
-    if (child.exitCode === null) child.kill('SIGKILL')
-  }
   await browser?.close().catch(() => {})
-  await rm(userData, { recursive: true, force: true })
+  await rm(userData, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }).catch(error => console.warn(`Không xóa được thư mục tạm: ${error.message}`))
 }

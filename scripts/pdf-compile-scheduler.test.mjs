@@ -52,6 +52,7 @@ test('live preview compiles small edits promptly and queues the latest revision 
 
 test('first trusted document is compiled after idle and small edits wait 60 seconds', async () => {
   const f = fixture()
+  f.scheduler.setMode('2')
   f.scheduler.update(input('first'))
   await f.advance(4999)
   assert.equal(f.jobs.length, 0)
@@ -71,6 +72,7 @@ test('first trusted document is compiled after idle and small edits wait 60 seco
 
 test('two-page threshold uses editor pagination; automatic runs stay 30 seconds apart', async () => {
   const f = fixture()
+  f.scheduler.setMode('2')
   f.scheduler.update(input('page one'))
   await f.advance(5000)
   f.jobs[0].resolve(new Blob(['one'])); await flush()
@@ -141,6 +143,7 @@ test('typing never cancels active compile; only newest pending revision is compi
 
 test('automatic work publishes stale preview and backs off for one-page edits', async () => {
   const f = fixture()
+  f.scheduler.setMode('2')
   f.scheduler.update(input('one page'))
   await f.advance(5000)
   f.jobs[0].resolve(new Blob(['previous'])); await flush()
@@ -238,4 +241,52 @@ test('matching received PDF can be viewed and exported without compiling untrust
   assert.equal(f.states.at(-1).stale, true)
   await assert.rejects(f.scheduler.request(changed), /untrusted/)
   f.scheduler.dispose()
+})
+
+test('idle mode (default) never compiles on open or while typing, only after a 20 second pause', async () => {
+  const f = fixture()
+  f.scheduler.update(input('opened document'))
+  await f.advance(1000)
+  f.scheduler.update(input('opened document, settled serialization'))
+  await f.advance(120_000)
+  assert.equal(f.jobs.length, 0, 'opening a document is not an edit')
+  f.scheduler.update(input('typed a word'))
+  await f.advance(10_000)
+  f.scheduler.update(input('typed another word'))
+  await f.advance(19_999)
+  assert.equal(f.jobs.length, 0, 'typing keeps postponing the compile')
+  await f.advance(1)
+  assert.equal(f.jobs.length, 1)
+  assert.equal(f.jobs[0].source, 'typed another word')
+})
+
+test('idle mode still compiles immediately when the user asks', async () => {
+  const f = fixture()
+  f.scheduler.update(input('opened'))
+  const pdf = f.scheduler.request(input('opened'))
+  await f.advance(0)
+  assert.equal(f.jobs.length, 1)
+  f.jobs[0].resolve(new Blob(['pdf']))
+  assert.ok(await pdf)
+})
+
+test('a PDF restored from the last session shows as stale and does not trigger a compile', async () => {
+  const f = fixture()
+  f.scheduler.update(input('opened'))
+  assert.equal(f.scheduler.receiveStale(new Blob(['old pdf'])), true)
+  const state = f.states.at(-1)
+  assert.equal(state.stale, true)
+  assert.ok(state.blob)
+  await f.advance(120_000)
+  assert.equal(f.jobs.length, 0)
+  assert.equal(f.scheduler.receiveStale(new Blob(['second'])), false, 'only before any result')
+})
+
+test('a restored PDF that matches the opened revision is current', async () => {
+  const f = fixture()
+  const opened = input('opened')
+  f.scheduler.update(opened)
+  assert.equal(f.scheduler.receiveShared(opened, new Blob(['pdf']), { shared: false }), true)
+  assert.equal(f.states.at(-1).status, 'ready')
+  assert.equal(f.states.at(-1).stale, false)
 })

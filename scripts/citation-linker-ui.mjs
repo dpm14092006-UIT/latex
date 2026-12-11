@@ -204,7 +204,6 @@ try {
   }, { version: 1, projects: [tableProject], activeProjectId: tableProject.id, mode: 'write', activeTab: 'write' })
   await page.goto('http://127.0.0.1:5187')
   await page.locator('.tiptap table td, .tiptap table th').first().click()
-  await page.getByRole('button', { name: 'Chèn', exact: true }).click()
   const captionInput = page.getByRole('textbox', { name: 'Chú thích bảng', exact: true })
   await captionInput.fill('Intermediate predictor budgets')
   await page.getByRole('textbox', { name: 'Nhãn bảng LaTeX', exact: true }).click()
