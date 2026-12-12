@@ -93,6 +93,8 @@ contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
   compileLatex: (latex, images, id, assets, fresh) => ipcRenderer.invoke('latex:compile', latex, images, id, assets, fresh),
   cancelCompile: id => ipcRenderer.send('latex:cancel', id),
   savePdf: (bytes, filename) => ipcRenderer.invoke('file:save-pdf', bytes, filename),
+  accessibilityEnabled: !process.argv.includes('--vietlatex-no-accessibility'),
+  toggleAccessibility: () => ipcRenderer.invoke('accessibility:toggle'),
   pdfCache: Object.freeze({
     get: taskId => ipcRenderer.invoke('pdf-cache:get', String(taskId ?? '')),
     put: (taskId, key, bytes) => ipcRenderer.invoke('pdf-cache:put', String(taskId ?? ''), String(key ?? ''), bytes),

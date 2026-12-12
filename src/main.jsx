@@ -1696,6 +1696,7 @@ function App({ initialWorkspace }) {
   const helpMenu = [
     { label: 'Phím tắt', hint: 'F1', run: () => setShortcutsOpen(true) },
     { label: 'Phiên bản và cập nhật', run: () => openManager({ tab: 'system' }) },
+    ...(window.desktopAPI?.toggleAccessibility ? [{ label: 'Hỗ trợ trình đọc màn hình', testId: 'toggle-accessibility', hint: window.desktopAPI.accessibilityEnabled ? '✓' : '', run: () => { void window.desktopAPI.toggleAccessibility().catch(error => setWorkspaceNotice(`Không đổi được hỗ trợ trình đọc màn hình: ${error.message}`)) } }] : []),
   ]
   const menus = [
     { id: 'file', label: 'Tệp', items: fileMenu },

@@ -14,6 +14,7 @@ const { createProjectSync } = require('./project-sync.cjs')
 const { createUpdater } = require('./updater.cjs')
 const { createPdfTempStore, createPdfWindowController, sweepStalePdfTempDirs } = require('./pdf-window.cjs')
 const { createPdfCache } = require('./pdf-cache.cjs')
+const { detectScreenReader, readAccessibilityEnabled, writeAccessibilityEnabled } = require('./accessibility.cjs')
 
 protocol.registerSchemesAsPrivileged([{
   scheme: APP_SCHEME.slice(0, -1),
@@ -94,6 +95,20 @@ try {
 } catch (error) {
   dialog.showErrorBox('Không mở được nơi lưu dữ liệu', error.message)
   process.exit(1)
+}
+// Must be decided before the app is ready; see accessibility.cjs.
+const accessibilityEnabled = readAccessibilityEnabled(app.getPath('userData'))
+if (!accessibilityEnabled) app.commandLine.appendSwitch('disable-renderer-accessibility')
+async function offerAccessibility(wanted, message) {
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: 'question', buttons: ['Khởi động lại', 'Để sau'], defaultId: 0, cancelId: 1, noLink: true,
+    title: 'Hỗ trợ trình đọc màn hình', message,
+    detail: wanted ? 'Với tài liệu dài, ứng dụng có thể chạy chậm hơn khi bật hỗ trợ này. Ứng dụng sẽ lưu tài liệu trước khi khởi động lại.' : 'Ứng dụng sẽ lưu tài liệu trước khi khởi động lại.',
+  })
+  if (response !== 0) return
+  writeAccessibilityEnabled(app.getPath('userData'), wanted)
+  app.relaunch()
+  app.quit()
 }
 let allowWindowClose = false
 let startupComplete = false
@@ -242,6 +257,10 @@ function registerNativeActions() {
   ipcMain.handle('latex:parse-source', (event, source) => { assertTrustedSender(event); return getBackend().then(client => client.parseLatexSource(source)) })
   ipcMain.handle('citation:doi', (event, doi) => { assertTrustedSender(event); return getBackend().then(client => client.lookupDoi(doi)) })
   ipcMain.handle('word:convert', (event, direction, input) => { assertTrustedSender(event); return getBackend().then(client => client.convertWord(direction, input)) })
+  ipcMain.handle('accessibility:toggle', async event => {
+    assertTrustedSender(event)
+    await offerAccessibility(!accessibilityEnabled, accessibilityEnabled ? 'Tắt hỗ trợ trình đọc màn hình?' : 'Bật hỗ trợ trình đọc màn hình?')
+  })
   ipcMain.handle('workspace:load', async event => {
     assertTrustedSender(event)
     return workspaceStore.load()
@@ -345,6 +364,7 @@ async function createMainWindow() {
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
+      additionalArguments: accessibilityEnabled ? [] : ['--vietlatex-no-accessibility'],
     },
   })
   mainWindow.on('page-title-updated', event => event.preventDefault())
@@ -511,6 +531,7 @@ Bạn vẫn có thể soạn thảo; biên dịch PDF sẽ thử khởi động 
       traceStartup('before-window')
       await createMainWindow()
       traceStartup('window-loaded')
+      if (!accessibilityEnabled) void detectScreenReader().then(active => active && offerAccessibility(true, 'Phát hiện trình đọc màn hình đang chạy. Khởi động lại để ứng dụng đọc được nội dung tài liệu?')).catch(error => console.error('Không bật được hỗ trợ trình đọc màn hình:', error))
       // Chromium throttles renderer timers in hidden/minimized windows. LAN
       // polling must keep running while either machine's app is in the background.
       syncTickTimer = setInterval(requestSyncTick, 5000)
