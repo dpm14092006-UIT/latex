@@ -1,4 +1,5 @@
 import { recognizeFormula } from '../formula-recognition.js'
+import { calculusPattern } from '../calculus-recognition.js'
 import { unicodeScriptFormulas } from '../math-input.js'
 
 const BLOCK_SEPARATOR = '\u0000'
@@ -6,13 +7,19 @@ const MAX_BLOCK_LENGTH = 12_000
 const MAX_BLOCKS = 5_000
 const MAX_SUGGESTIONS = 2_000
 const relationPattern = /(?:>=|<=|!=|==|=|≤|≥|≈|∈|∉)/g
-const potentialMathPattern = /[=<>≤≥≈∈∉+*/^_{}()\u00B9\u00B2\u00B3\u2070-\u207F\u2080-\u208E\u2090-\u209C]/
+const potentialMathPattern = /[=<>→≤≥≈∈∉+*/^_{}()\u00B9\u00B2\u00B3\u2070-\u207F\u2080-\u208E\u2090-\u209C]/
 const proseWords = new Set([
   'a', 'about', 'after', 'also', 'an', 'and', 'are', 'as', 'at', 'because', 'before', 'between', 'by', 'can', 'compared', 'define', 'described', 'during', 'each', 'equation', 'equations', 'expression', 'formula', 'formulas', 'for', 'from', 'given', 'has', 'have', 'identity', 'in', 'is', 'it', 'let', 'may', 'model', 'of', 'on', 'or', 'our', 'result', 'results', 'see', 'set', 'shown', 'that', 'the', 'their', 'this', 'to', 'use', 'using', 'we', 'when', 'where', 'which', 'with', 'was', 'were',
 ])
 const mathWords = new Set(['alpha', 'beta', 'cos', 'det', 'exp', 'gamma', 'log', 'ln', 'max', 'min', 'pi', 'sin', 'sqrt', 'tan'])
 
 const specialPatterns = [
+  {
+    id: 'calculus',
+    pattern: calculusPattern,
+    confidence: 0.9,
+    reason: 'Nhận diện giới hạn, tổng hoặc tích phân có cận. Kiểm tra lại các cận và biểu thức.',
+  },
   {
     id: 'macro-average',
     pattern: /Macro-[A-Za-z]+\d*\s*=\s*[A-Za-z]+\d*[A-Z][A-Za-z]*(?:\s*\+\s*[A-Za-z]+\d*[A-Z][A-Za-z]*)+\s*(?:\d+|\/\s*\d+)/g,
@@ -82,7 +89,7 @@ function collectFromSegment(text, segmentOffset, output) {
     const range = trimRange(text, start, end)
     if (!range.source || range.source.length > 180 || range.source.includes(BLOCK_SEPARATOR) || datePattern.test(range.source)) return
     const parsed = recognizeFormula(range.source)
-    if (parsed.error || !parsed.latex || !isFormulaLike(range.source)) return
+    if (parsed.error || !parsed.latex || (kind !== 'calculus' && !isFormulaLike(range.source))) return
     const score = quality(range.source, parsed.latex, kind, confidence)
     if (score < 0.64) return
     output.push({
@@ -159,7 +166,7 @@ function collectFromSegment(text, segmentOffset, output) {
   ]
   for (const rule of standalonePatterns) {
     for (const match of text.matchAll(rule.pattern)) {
-      if (containsProse(match[0])) continue
+      if (containsProse(match[0]) && !/^[a-z]\s*\/\s*[a-z]$/i.test(match[0])) continue
       add(match.index, match.index + match[0].length, rule.kind, rule.reason)
     }
   }
@@ -177,7 +184,12 @@ function preferCandidate(candidate, existing) {
 
 export function scanMathText(textValue, basePosition = 0) {
   const completeText = String(textValue ?? '')
+  // Mask non-math spans without changing UTF-16 offsets in the editor.
   const text = completeText.slice(0, MAX_BLOCK_LENGTH)
+    .split(BLOCK_SEPARATOR)
+    .map(part => part.replace(/(?:\b(?:https?|ftp):\/\/|\bwww\.|\b[A-Za-z]:[\\/]|\b10\.\d{4,9}\/|\b[\w-]+\.(?:com|org|net|edu|vn|io)\b|\b[\w.+-]{1,64}@[\w.-]+)\S*/gi, match => BLOCK_SEPARATOR.repeat(match.length)))
+    .join(BLOCK_SEPARATOR)
+    .replace(/\b(?:\d{1,2}\s*\/\s*\d{1,2}\s*\/\s*(?:\d{4}|\d{2})|\d{4}\s*\/\s*\d{1,2}\s*\/\s*\d{1,2}|\d{1,2}\s*\/\s*(?:19|20)\d{2})\b/g, match => BLOCK_SEPARATOR.repeat(match.length))
   if (!text) return { suggestions: [], truncated: false }
   const candidates = []
   let segmentOffset = 0
@@ -190,17 +202,16 @@ export function scanMathText(textValue, basePosition = 0) {
     .sort((a, b) => b.confidence - a.confidence || (b.end - b.start) - (a.end - a.start) || a.start - b.start)
   const selected = []
   for (const candidate of sorted) {
-    let replaceIndex = -1
+    const replace = []
     let rejected = false
     for (let index = 0; index < selected.length; index += 1) {
       const preference = preferCandidate(candidate, selected[index])
       if (preference === null) continue
       if (!preference) { rejected = true; break }
-      replaceIndex = index
-      break
+      replace.push(index)
     }
     if (rejected) continue
-    if (replaceIndex >= 0) selected.splice(replaceIndex, 1)
+    for (const index of replace.reverse()) selected.splice(index, 1)
     selected.push(candidate)
   }
   selected.sort((a, b) => a.start - b.start)
@@ -232,7 +243,7 @@ export function scanMathDocument(doc) {
     if (!node.isTextblock) return true
     if (node.type.name === 'codeBlock') return false
     scannedBlocks += 1
-    if (scannedBlocks > MAX_BLOCKS) {
+    if (scannedBlocks > MAX_BLOCKS || suggestions.length >= MAX_SUGGESTIONS) {
       truncated = true
       return false
     }

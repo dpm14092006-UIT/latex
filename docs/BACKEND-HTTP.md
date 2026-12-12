@@ -17,9 +17,13 @@ Backend gửi một dòng JSON kết thúc bằng newline trên stdout:
 | `POST /api/compile` | JSON `latex`, `images`, `assets`, `fresh` | Byte PDF, `application/pdf` |
 | `POST /api/word/import` | Byte DOCX, MIME Word | Pandoc JSON AST trực tiếp |
 | `POST /api/word/export` | Pandoc JSON AST trực tiếp | Byte DOCX, MIME Word |
+| `POST /api/markdown/import` | Markdown UTF-8, tối đa 32 MiB | Pandoc JSON AST trực tiếp |
+| `POST /api/markdown/export` | Pandoc JSON AST, tối đa 32 MiB | Markdown UTF-8, `text/markdown` |
 | `POST /api/latex/parse` | Source UTF-8, `text/plain` | Pandoc JSON AST trực tiếp |
 | `POST /api/doi` | JSON `{"doi":"10.1038/s41586-020-2649-2"}` | JSON `{"bibtex":"..."}` |
 | `POST /api/shutdown` | `{}` | JSON xác nhận, sau đó dừng dịch vụ |
+
+Trong ứng dụng desktop, chọn **Tệp → Nhập → Nhập Markdown** để mở tệp UTF-8 thành bản thảo mới. Chọn **Tệp → Tải xuống → Markdown** để xuất bản thảo. Hai thao tác dùng Pandoc cục bộ cùng hàng đợi với Word. Ảnh tham chiếu URL hoặc đường dẫn được giữ dưới dạng mô tả và địa chỉ. Ứng dụng không truy xuất tệp ảnh ngoài khi nhập Markdown. Bố cục trang, ngắt trang và định dạng chữ nâng cao có thể được giản lược. Dùng gói sao lưu để lưu đầy đủ dự án.
 
 `images` và `assets` là mảng `{filename, data}`; `data` là base64 của byte tệp, không có tiền tố data URL. `images` dùng tên `image-N.png`/`image-N.jpg`. Trích dẫn nằm trong tài nguyên `.bib`. `id` từ Electron dùng để quản lý việc hủy ở phía client, không tham gia nội dung biên dịch. `fresh: true` bỏ qua cache.
 

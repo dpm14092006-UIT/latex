@@ -17,9 +17,11 @@ import { lanSyncLabel, syncAttentionMessage } from './services/LanSyncStatus.js'
 import { richTextExtensions } from './services/RichTextExtensions.js'
 import { sanitizeSettings } from './services/DocumentSettings.js'
 import { assetBudgetError, base64ByteLength, validateAssetFileBatch, validateAssets, bytesToBase64 } from './services/ProjectAssets.js'
-import { acceptsSourceEdit, MAX_LATEX_SOURCE_BYTES, MAX_DOCUMENT_IMAGES, MAX_TOTAL_DOCUMENT_IMAGE_BYTES } from './services/DocumentLimits.js'
-import { exportLatexProject, exportWorkspace, importWorkspace, importLatexProject } from './services/ArchiveService.js'
-import { readLatexSource, readWord, writeWord } from './services/WordDocument.js'
+import { acceptsSourceEdit, MAX_DOCUMENT_IMAGES, MAX_TOTAL_DOCUMENT_IMAGE_BYTES } from './services/DocumentLimits.js'
+import { exportWorkspace, importLatexProject } from './services/ArchiveService.js'
+import { readLatexSource, readWord } from './services/WordDocument.js'
+import { createFileActions } from './editor/FileActions.js'
+import { matchingConversion } from './services/ConversionGuard.js'
 import { updateMathNode } from './services/MathNodeTransforms.js'
 import { bibtexForCompile, parseBibtex, resolveCitationStyle } from './services/Bibliography.js'
 import { CITATION_REFRESH } from './services/AcademicNodes.js'
@@ -27,7 +29,7 @@ import ReferencesDialog from './components/ReferencesDialog.jsx'
 import StudioManager from './components/StudioManager.jsx'
 import useAppUpdates from './hooks/useAppUpdates.js'
 import { updateSummary } from './components/UpdatePanel.jsx'
-import { ArrowLeft, ArrowRight, BookOpen, Copy, Download, Eye, FileCode2, FileDown, FilePenLine, FilePlus2, FileUp, Folder, FolderInput, FolderPlus, History, ListTree, PanelTopOpen, Pencil, Save, Settings2, Sigma, Sparkles, SpellCheck, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, Copy, Download, Eye, FileCode2, FileDown, FilePenLine, FilePlus2, FileUp, Folder, FolderInput, FolderPlus, History, ListTree, PanelTopOpen, Pencil, Save, Settings2, Sigma, Sparkles, SpellCheck, Trash2 } from 'lucide-react'
 import { Group, Panel, Separator, useDefaultLayout } from 'react-resizable-panels'
 import { normalizeFormulaInput } from './math-input.js'
 import { containsUntrustedLatex, UNTRUSTED_LATEX_INSERT_META, UNTRUSTED_LATEX_TEMPLATE_META } from './services/UntrustedLatex.js'
@@ -59,6 +61,7 @@ import DocumentFrame from './components/DocumentFrame.jsx'
 import ProjectTabs from './components/ProjectTabs.jsx'
 import { compileProject } from './services/ProjectCompilation.js'
 import { locateInDocument } from './services/PdfTextSync.js'
+import { academicOutlines, addAcademicProject } from './services/AcademicOutlines.js'
 import CommandPalette from './components/CommandPalette.jsx'
 import KeyboardShortcutsDialog from './components/KeyboardShortcutsDialog.jsx'
 import EditorPane from './components/EditorPane.jsx'
@@ -216,7 +219,7 @@ function App({ initialWorkspace }) {
   const sourceDraftRef = useRef(sourceDraft)
   sourceDraftRef.current = sourceDraft
   const sourceSyncRequestRef = useRef(0)
-  const lastSourceSyncRef = useRef({ taskId: '', sourceDraft: '', status: null })
+  const lastSourceSyncRef = useRef(null)
   const [sourceTrusted, setSourceTrusted] = useState(() => activeTask.sourceTrusted !== false)
   const [settings, setSettings] = useState(() => sanitizeSettings(activeTask.settings))
   const [spellingSourceView, setSpellingSourceView] = useState(null)
@@ -332,6 +335,7 @@ function App({ initialWorkspace }) {
       }, 120)
       const wasSourceEdited = sourceEditedRef.current
       if (wasSourceEdited) {
+        lastSourceSyncRef.current = null
         // Keep rich-text edits and the PDF in sync. The custom source remains
         // in sourceDraft so it can be restored if the user needs it again.
         sourceSyncRequestRef.current += 1
@@ -426,10 +430,9 @@ function App({ initialWorkspace }) {
       setSourceSyncStatus({ kind: 'idle', text: '' })
       return undefined
     }
-    if (lastSourceSyncRef.current.taskId === taskId && lastSourceSyncRef.current.sourceDraft === sourceDraft) {
-      setSourceSyncStatus(current => current.kind === 'pending'
-        ? lastSourceSyncRef.current.status || { kind: 'ready', text: 'Bản thảo đã được cập nhật từ LaTeX.' }
-        : current)
+    const previous = matchingConversion(lastSourceSyncRef.current, taskId, sourceDraft, editor.state.doc, assets)
+    if (previous) {
+      setSourceSyncStatus(previous)
       return undefined
     }
 
@@ -442,8 +445,10 @@ function App({ initialWorkspace }) {
         docSnapshotVersionRef.current += 1
         window.clearTimeout(docSnapshotTimerRef.current)
         docSnapshotTimerRef.current = 0
-        editor.chain().setMeta('addToHistory', false).setContent(normalizeDocumentContent(result.document), { emitUpdate: false }).run()
-        setDocData(normalizeDocumentContent(result.document))
+        const document = normalizeDocumentContent(result.document)
+        const applied = editor.chain().setMeta('addToHistory', false).setContent(document, { emitUpdate: false, errorOnInvalidContent: true }).run()
+        if (!applied) throw new Error('Không thể áp dụng nội dung đã chuyển đổi.')
+        setDocData(document)
         if (result.title) setTitle(result.title)
         setSettings(current => {
           const metadata = result.metadata
@@ -462,7 +467,7 @@ function App({ initialWorkspace }) {
           kind: result.warnings.length ? 'warning' : 'ready',
           text: result.warnings.length ? `Đã cập nhật bản thảo; một số phần được giản lược: ${details}` : 'Bản thảo đã được cập nhật từ LaTeX.',
         }
-        lastSourceSyncRef.current = { taskId, sourceDraft, status: syncStatus }
+        lastSourceSyncRef.current = { taskId, sourceDraft, status: syncStatus, doc: editor.state.doc, assets }
         setSourceSyncStatus(syncStatus)
       } catch (error) {
         if (requestId !== sourceSyncRequestRef.current || !sourceEditedRef.current || editor.isDestroyed) return
@@ -1108,23 +1113,25 @@ function App({ initialWorkspace }) {
     setSourceEdited(true)
   }
   const resetSource = () => {
-    if (sourceEdited && !window.confirm('Quay về source tạo từ bản thảo? Hãy sao lưu trước nếu cần giữ source riêng.')) return
+    if (sourceEdited && !window.confirm('Dùng lại bản thảo? Mã LaTeX riêng sẽ được giữ để khôi phục đến khi bạn sửa mã lần tiếp theo.')) return
     sourceSyncRequestRef.current += 1
     sourceEditedRef.current = false
-    sourceDraftRef.current = ''
     setSourceSyncStatus({ kind: 'idle', text: '' })
-    setSourceDraft('')
-    setSourceDraftBackup(false)
+    setSourceDraftBackup(Boolean(sourceDraftRef.current.trim()))
     setSourceEdited(false)
     store.writeText('latex-source', latex)
     store.remove('latex-source-mode')
   }
   const restoreSourceDraft = () => {
     if (!sourceDraftBackup || !sourceDraft.trim()) return
-    sourceEditedRef.current = true
-    setSourceDraftBackup(false)
-    setSourceEdited(true)
-    setSourceTrusted(false)
+    // Importing the old source replaces editor content. Preserve subsequent
+    // draft edits in the original and keep the copy out of project exports.
+    const copy = createTask(`${title.slice(0, 136)} (khôi phục LaTeX)`, editor?.getJSON() || docData)
+    addImportedDocument({
+      ...copy, sourceDraft, sourceEdited: true, sourceTrusted: false,
+      assets, settings, activeDocumentTemplateId, includeInCompilation: false,
+    })
+    setWorkspaceNotice('Đã mở mã LaTeX trong bản sao riêng. Bản thảo gốc được giữ nguyên. Bản sao chưa được đưa vào bản tổng hợp.')
   }
   const format = (action, options) => { if (summaryModeRef.current) return; const chain = editor?.chain().focus(); if (!chain) return; (options ? chain[action](options) : chain[action]()).run() }
   const openFormula = () => {
@@ -1470,36 +1477,12 @@ function App({ initialWorkspace }) {
     if (project && (projectId !== workspaceRef.current.activeProjectId || summaryModeRef.current)) switchToTask(project.id, project.activeTaskId)
     createItem('task')
   }
-  const pickFile = (accept, handler) => {
-    const input = document.createElement('input')
-    input.type = 'file'
-    input.accept = accept
-    input.addEventListener('change', () => {
-      const file = input.files?.[0]
-      if (!file) return
-      void Promise.resolve().then(() => handler(file)).then(message => { if (typeof message === 'string') setWorkspaceNotice(message) }, error => setWorkspaceNotice(error.message || 'Không mở được tệp.'))
-    }, { once: true })
-    input.click()
-  }
-  const runFileAction = task => { void Promise.resolve().then(task).then(message => { if (typeof message === 'string') setWorkspaceNotice(message) }, error => setWorkspaceNotice(error.message || 'Không thực hiện được thao tác.')) }
-  const importBackupFile = async file => { await appendIncoming(await importWorkspace(file)); return 'Đã mở gói sao lưu thành các thư mục mới.' }
-  const exportBackupFile = async () => { await exportWorkspace(captureWorkspace()); return 'Đã xuất gói sao lưu.' }
-  const exportWordFile = async () => { await writeWord(editor?.getJSON() || docData, title, settings, activeDocumentTemplate?.source); return 'Đã xuất Word. Trích dẫn và danh mục tài liệu theo kiểu đã chọn; tham chiếu chéo được giữ dưới dạng tên nhãn — hãy rà soát bố cục trong Word.' }
-  const importTexFile = async file => {
-    if (file.size > MAX_LATEX_SOURCE_BYTES) throw new Error('Source LaTeX vượt quá giới hạn 800 KB.')
-    const value = (await file.text()).replace(/^\uFEFF/u, '')
-    if (!value.trim()) throw new Error('Tệp LaTeX đang trống.')
-    if (new TextEncoder().encode(value).length > MAX_LATEX_SOURCE_BYTES) throw new Error('Source LaTeX vượt quá giới hạn 800 KB.')
-    addImportedDocument({ ...createTask(file.name.replace(/\.tex$/i, '') || 'Source nhập'), sourceDraft: value, sourceEdited: true, sourceTrusted: false })
-    return `Đã mở ${file.name} thành tài liệu mới.`
-  }
-  const exportLatexFile = async () => { await exportLatexProject(effectiveLatex, serialization.images, compileAssets, title); return 'Đã tải gói LaTeX kèm ảnh (.zip).' }
-  const importMenuItems = [
-    { label: 'Nhập tệp Word (.docx)…', Icon: FileUp, run: () => pickFile('.docx', importWord) },
-    { label: 'Nhập dự án LaTeX (.zip)…', Icon: FileUp, run: () => pickFile('.zip', importLatex) },
-    { label: 'Mở tệp LaTeX (.tex)…', Icon: FileUp, run: () => pickFile('.tex,text/plain', importTexFile) },
-    { label: 'Mở gói sao lưu (.vls)…', Icon: Upload, run: () => pickFile('.vls,.zip', importBackupFile) },
-  ]
+  const { importMenuItems, runFileAction, importBackupFile, exportBackupFile, exportWordFile, exportLatexFile } = createFileActions({
+    editor, editorTaskIdRef, activeTask, sourceEditedRef, sourceDraftRef, lastSourceSyncRef,
+    summaryMode, compilation, sourceSyncStatus, assets, title, settings, activeDocumentTemplate,
+    latestCompileCaptureRef, setWorkspaceNotice, appendIncoming, captureWorkspace,
+    addImportedDocument, importWord, importLatex,
+  })
   const newMenu = [
     { label: 'Tài liệu mới', Icon: FilePlus2, hint: activeProject.name, run: () => createTaskIn(activeProject.id) },
     { label: 'Thư mục mới', Icon: FolderPlus, run: () => createItem('project') },
@@ -1519,6 +1502,7 @@ function App({ initialWorkspace }) {
     { label: 'Tải xuống', Icon: Download, items: [
       { label: 'PDF (.pdf)', Icon: FileDown, disabled: exporting || !((sourceTrusted && !compileAssetError) || (pdfCached && !pdfStale)), run: () => { void exportPdf() } },
       { label: 'Word (.docx)', Icon: FileDown, run: () => runFileAction(exportWordFile) },
+      { label: 'Markdown (.md)', Icon: FileDown, run: () => runFileAction(() => exportWordFile('Markdown')) },
       { label: 'LaTeX kèm ảnh (.zip)', Icon: FileDown, disabled: summaryMode && Boolean(compileAssetError), run: () => runFileAction(exportLatexFile) },
       { label: 'Gói sao lưu toàn bộ (.vls)', Icon: FileDown, run: () => runFileAction(exportBackupFile) },
     ] },
@@ -1536,6 +1520,15 @@ function App({ initialWorkspace }) {
     { id: 'scan-citations', label: 'Quét trích dẫn chưa liên kết REF', Icon: BookOpen, run: () => openReferencesDialog('scan') },
     { id: 'new-task', label: 'Tạo tài liệu mới', Icon: FilePenLine, run: () => createItem('task') },
     { id: 'new-project', label: 'Tạo thư mục mới', Icon: FolderPlus, run: () => createItem('project') },
+    ...academicOutlines.map(outline => ({
+      id: 'outline-' + outline[0], label: 'Tạo dự án nhiều chương · ' + outline[0], Icon: FolderPlus, disabled: aiBusy,
+      run: () => {
+        if (!saveCurrentTaskSnapshot()) return
+        activateWorkspace(addAcademicProject(workspaceRef.current, outline))
+        setMode('write')
+        setActiveTab('write')
+      },
+    })),
     ...workspace.projects.flatMap(project => project.tasks.map(task => ({
       id: `open-${project.id}-${task.id}`,
       label: `Mở ${task.title || 'Chưa đặt tên'} · ${project.name}`,
@@ -1833,7 +1826,10 @@ function App({ initialWorkspace }) {
         <span className="status-right">{window.desktopAPI?.exchangeSync && <button type="button" className="studio-lan-status" aria-label="Mở trạng thái đồng bộ" onClick={() => openManager({ tab: 'sync' })}>{lanSyncLabel(syncStatus)}</button>}</span>
       </footer>}
       </div>
-      {commandOpen && <CommandPalette commands={commandItems} onClose={() => setCommandOpen(false)} />}
+      {commandOpen && <CommandPalette commands={commandItems} onClose={() => setCommandOpen(false)}
+        notesContext={!summaryMode && !sourceShown && editor ? { editor, taskId: activeTask.id } : null}
+        projectTools={{ read: captureForSync, open: switchToTask, locked: aiBusy || syncActive || summaryMode || sourceEdited,
+          apply: project => activateWorkspace({ ...workspaceRef.current, projects: workspaceRef.current.projects.map(item => item.id === project.id ? project : item) }) }} />}
       {shortcutsOpen && <KeyboardShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
 
       <FormulaDialog

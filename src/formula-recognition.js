@@ -1,5 +1,6 @@
 import { unicodeSubscripts as subscriptMap, unicodeSuperscripts as superscriptMap } from './unicode-scripts.js'
 import { unicodeScriptFormulas } from './math-input.js'
+import { recognizeCalculus } from './calculus-recognition.js'
 
 const greek = new Map(Object.entries({
   alpha: '\\alpha', beta: '\\beta', gamma: '\\gamma', delta: '\\delta', epsilon: '\\epsilon',
@@ -318,7 +319,7 @@ export function recognizeFormula(value) {
   if (input.includes('\\')) return failure('Ô này nhận công thức gõ thường; hãy chuyển sang chế độ LaTeX để nhập mã LaTeX.')
   if (/[\r\n]/.test(input)) return failure('Chỉ nhập một công thức trên mỗi lần nhận diện.')
 
-  const special = macroAverage(input) || categoricalLabel(input) || perRatio(input)
+  const special = macroAverage(input) || categoricalLabel(input) || perRatio(input) || recognizeCalculus(input.trim(), recognizeFormula)
   if (special) return special
   const unicode = unicodeScriptFormulas(input.trim())
   if (unicode.length === 1 && unicode[0].source === input.trim() && unicode[0].latex.startsWith('\\mathrm')) return success(unicode[0].latex)

@@ -5,12 +5,18 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 
 const require = createRequire(import.meta.url)
-const { extractFile } = require('@electron/asar')
+const { extractFile, listPackage } = require('@electron/asar')
 const pkg = require('../package.json'), config = require('./electron-builder.config.cjs')
 const app = join(config.directories.output, 'win-unpacked')
 const asar = join(app, 'resources', 'app.asar')
 for (const file of [`${pkg.build.productName}.exe`, 'resources/backend/vietlatex-backend.exe', 'resources/pandoc/pandoc.exe', 'resources/app.asar']) await access(join(app, file))
 const packaged = JSON.parse(extractFile(asar, 'package.json').toString('utf8'))
+// Renderer dependencies are already bundled by Vite. The desktop side only
+// needs Electron, built-ins and the data modules exercised by test:sync.
+const paths = listPackage(asar).map(name => name.replaceAll('\\', '/'))
+assert.ok(!paths.some(name => name.includes('/node_modules/')), 'Duplicate renderer dependencies in app.asar')
+assert.ok(!paths.some(name => /\/KaTeX_[^/]+\.(woff|ttf)$/.test(name)), 'Redundant KaTeX fallback fonts')
+assert.ok(extractFile(asar, 'dist/third-party-licenses.md').length > 0, 'Missing renderer license notices')
 for (const file of ['electron/spellcheck-store.cjs', 'electron/gemini.cjs', 'src/services/SpellcheckSettings.js', 'dist/spellcheck/en-US.aff', 'dist/spellcheck/en-US.dic', 'dist/spellcheck/en-GB.aff', 'dist/spellcheck/en-GB.dic', 'dist/spellcheck/en-US.LICENSE.txt', 'dist/spellcheck/en-GB.LICENSE.txt', 'dist/spellcheck/nspell.LICENSE.txt', 'dist/spellcheck/manifest.json']) assert.ok(extractFile(asar, join(...file.split('/'))).length > 0, `${file} missing from app.asar`)
 assert.equal(packaged.version, pkg.version, 'packaged app version must match package.json')
 for (const file of ['electron/main.cjs', 'electron/updater.cjs', 'electron/win/environment.cjs', 'electron/win/firewall.cjs', 'electron/lan-discovery.cjs', 'dist/index.html']) assert.ok(extractFile(asar, join(...file.split('/'))), `${file} missing from app.asar`)

@@ -811,6 +811,16 @@ func auxiliaryState(directory string) string {
 	return string(hash.Sum(nil))
 }
 
+// MiKTeX's Windows Biber launcher extracts thousands of Perl modules on a
+// cold start. Killing it midway leaves the next invocation to repeat that
+// work. The caller's cancellation still takes precedence over this ceiling.
+func bibliographyTimeout(program, platform string) time.Duration {
+	if program == "biber" && platform == "windows" {
+		return 2 * time.Minute
+	}
+	return maxTexCommandTime
+}
+
 func runBibtex(ctx context.Context, directory string) error {
 	program := "bibtex"
 	if _, err := os.Stat(filepath.Join(directory, "document.bcf")); err == nil {
@@ -834,8 +844,12 @@ func runBibtex(ctx context.Context, directory string) error {
 		}
 		args = []string{"--configfile=" + config, "document"}
 	}
-	_, err = runCommand(ctx, bibtex, args, directory, maxTexCommandTime)
+	timeout := bibliographyTimeout(program, runtime.GOOS)
+	_, err = runCommand(ctx, bibtex, args, directory, timeout)
 	var command *commandError
+	if errors.As(err, &command) && command.timeout {
+		return appError(http.StatusGatewayTimeout, fmt.Sprintf("%s chưa xử lý xong tài liệu tham khảo sau %d giây.", program, int(timeout.Seconds())))
+	}
 	if errors.As(err, &command) && command.missing {
 		return appError(http.StatusServiceUnavailable, fmt.Sprintf("Không tìm thấy %s để xử lý tài liệu tham khảo. APA 7th cần Biber, biblatex-apa và csquotes trong %s.", program, texDistribution))
 	}

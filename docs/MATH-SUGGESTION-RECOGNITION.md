@@ -15,6 +15,10 @@ Quét bản thảo để tìm các đoạn có khả năng là biểu thức to�
 
 ## Các lớp phát hiện hiện có
 
+- **Giải tích gõ nhanh** hỗ trợ `lim x->0 sin(x)/x`, `lim x→0 x`, `sum i=1..n i` và `int_0^1 x^2 dx` trong cả ô nhập công thức lẫn trình quét bản thảo. Dùng dấu cách giữa cận và biểu thức. Cận có thể là số nguyên, biến đơn hoặc vô cực `∞` (cận dưới của tổng cần là số nguyên). Với biểu thức phức tạp, hãy kiểm tra phạm vi toán hạng hoặc dùng chế độ LaTeX.
+- **Loại trừ văn bản dễ nhầm** gồm liên kết web thông dụng, địa chỉ email, DOI, đường dẫn Windows có ký tự ổ đĩa và ngày tháng có dấu gạch chéo. Phân số ngắn như `1/2` và `a/b` vẫn được đề xuất để người viết duyệt.
+- **Bảo vệ khi nhập tiếng Việt** tạm bỏ qua quét và chuyển khi bộ gõ đang ghép ký tự. Sau khi nhập xong, bấm quét lại để cập nhật vị trí.
+
 - **Mẫu xác định, độ tin cậy cao:** Macro-F1 theo lớp, nhãn phân loại có chỉ số/phiên bản/tập giá trị, và biểu thức tỉ số “Per” có chỉ số trùng nhau.
 - **Cấu trúc quan hệ:** dấu bằng, bất đẳng thức, phép thuộc tập; ưu tiên biểu thức có biến kèm số mũ/chỉ số hoặc nhiều toán tử.
 - **Biểu thức cục bộ:** phép toán, phân số gõ bằng `/`, số mũ/chỉ số, và một số hàm phổ biến như `sqrt`, `sin`, `log`.

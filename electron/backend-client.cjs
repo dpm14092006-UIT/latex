@@ -89,6 +89,14 @@ class GoBackendClient {
   }
 
   async convertWord(direction, input) {
+    if (direction === 'markdown-import' && typeof input === 'string') {
+      const response = await this.request('/api/markdown/import', { method: 'POST', body: input, contentType: 'text/markdown; charset=utf-8' })
+      return { ast: await response.json() }
+    }
+    if (direction === 'markdown-export' && Array.isArray(input?.blocks)) {
+      const response = await this.request('/api/markdown/export', { method: 'POST', body: JSON.stringify(input) })
+      return { bytes: new Uint8Array(await response.arrayBuffer()) }
+    }
     if (direction === 'import') {
       if (!ArrayBuffer.isView(input) || input.byteLength > 25 * 1024 * 1024) {
         throw new Error('Tệp Word vượt 25 MB hoặc không hợp lệ.')

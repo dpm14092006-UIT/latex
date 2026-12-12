@@ -1,0 +1,23 @@
+# Kiểm soát dung lượng bản desktop
+
+Các phép đo dưới đây so sánh bản Windows có sẵn trong workspace với bản đóng gói thử trong lúc phát triển. Các thay đổi tính năng đồng thời cũng ảnh hưởng đến số đo. Đây là dung lượng chưa nén, không phải dung lượng bộ cài hoặc bộ nhớ RAM.
+
+| Thành phần | Trước (byte) | Sau (byte) |
+| --- | ---: | ---: |
+| `resources/app.asar` | 126.907.199 | 7.198.896 |
+| Tệp JavaScript chính `assets/index-*.js` | 870.975 | 585.062 |
+
+Electron và Pandoc nằm ngoài `app.asar`. Kích thước của hai thành phần này không đổi.
+
+## Khi bổ sung tính năng
+
+- Vite đóng gói các thư viện trình duyệt và ghi thông tin giấy phép vào `dist/third-party-licenses.md`. Không đưa lại toàn bộ cây `node_modules` vào gói Electron.
+- Các mô-đun dùng chung cho đồng bộ và kiểm tra chính tả phía Electron chỉ được sử dụng thư viện tích hợp của Node hoặc mã được đóng gói cùng ứng dụng. Nếu thêm thư viện chạy trực tiếp trong tiến trình chính, phải cập nhật danh sách đóng gói và kiểm thử tương ứng.
+- Chỉ nhập CodeMirror trong cây phụ thuộc của `SourceEditor`. Các công cụ có mặt ngay khi mở ứng dụng gọi hành động thông qua đối tượng trình sửa mã khi đã sẵn sàng.
+- KaTeX dùng WOFF2 trong Chromium. Sau khi nâng cấp KaTeX, kiểm tra các công thức thực tế và bộ kiểm tra gói Windows để phát hiện thay đổi cấu trúc CSS.
+
+## Kiểm tra
+
+1. Chạy `npm run test:sync` để kiểm tra các mô-đun dữ liệu của Electron khi không có thư viện ngoài.
+2. Chạy `npm run test:spellcheck:ui` để kiểm tra thao tác sửa chính tả, hoàn tác và chuyển sang mã nguồn.
+3. Chạy `npm run desktop:build:win:dir` và `node win/verify-win-package.mjs` trên máy Windows có sẵn công cụ đóng gói. Kiểm tra kích thước `artifacts/win-package/win-unpacked/resources/app.asar` và `dist/assets/index-*.js` sau khi dựng.

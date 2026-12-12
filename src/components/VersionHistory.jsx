@@ -96,20 +96,24 @@ export default function VersionHistory({ currentTask = null, editor = null, run,
     return () => { cancelled = true }
   }, [loadList, locate, hasTask])
 
-  const choose = id => { setSelected(id); setExpanded(false); if (id !== CURRENT && currentTask) void locate(id) }
+  const [target, setTarget] = useState(CURRENT)
+  const choose = id => { setTarget(CURRENT); setSelected(id); setExpanded(false); if (id !== CURRENT && currentTask) void locate(id) }
   const selectedBackup = backups.find(backup => backup.id === selected) || null
   const entry = selectedBackup ? found[selectedBackup.id] : null
   const versionTask = entry?.status === 'ready' ? entry.result?.task || null : null
-  const sourceAvailable = Boolean(currentVersion?.sourceEdited || currentVersion?.sourceDraft || versionTask?.sourceEdited || versionTask?.sourceDraft)
+  const targetId = selected === CURRENT || !backups.some(b => b.id === target) ? CURRENT : target
+  const destination = targetId === CURRENT ? currentVersion : found[targetId]?.result?.task
+  const targetName = targetId === CURRENT ? 'bản hiện tại' : 'bản đối chiếu'
+  const sourceAvailable = Boolean(destination?.sourceEdited || destination?.sourceDraft || versionTask?.sourceEdited || versionTask?.sourceDraft)
   const activeView = sourceAvailable ? view : 'text'
 
   const diff = useMemo(() => {
-    if (!currentVersion) return null
-    const now = versionText(currentVersion, activeView)
+    if (!destination) return null
+    const now = versionText(destination, activeView)
     if (selected === CURRENT) return diffLines(now, now)
     if (!versionTask) return null
     return diffLines(versionText(versionTask, activeView), now)
-  }, [currentVersion, versionTask, selected, activeView])
+  }, [destination, versionTask, selected, activeView])
   const stats = diff ? diffStats(diff) : null
   const rows = useMemo(() => diff ? foldDiff(diff, expanded) : [], [diff, expanded])
 
@@ -150,7 +154,18 @@ export default function VersionHistory({ currentTask = null, editor = null, run,
           <header className="version-preview-head">
             <div>
               <h3>{selected === CURRENT ? 'Bản hiện tại' : formatTime(selectedBackup?.createdAt)}</h3>
-              {selected !== CURRENT && stats && <p className="version-stats" aria-label={`Thêm ${stats.added} dòng, bớt ${stats.removed} dòng so với bản hiện tại`}><span className="is-add">+{stats.added}</span> <span className="is-del">−{stats.removed}</span> dòng so với bản hiện tại</p>}
+              {versionTask && <label>So với <select aria-label="Phiên bản đối chiếu" value={targetId} onChange={event => {
+                const id = event.target.value
+                setTarget(id)
+                setExpanded(false)
+                if (id !== CURRENT) void locate(id)
+              }}>
+                <option value={CURRENT}>Bản hiện tại</option>
+                {backups.filter(b => b.id !== selected).map(b => <option key={b.id} value={b.id}>{formatTime(b.createdAt)}</option>)}
+              </select></label>}
+              {versionTask && !destination && <p role="status">{found[targetId]?.error || (found[targetId] ? 'Bản đối chiếu thiếu tài liệu này.' : 'Đang đọc bản đối chiếu…')}</p>}
+              {targetId !== CURRENT && found[targetId]?.result?.match === 'title' && <p>Bản đối chiếu chỉ khớp tên tài liệu.</p>}
+              {selected !== CURRENT && stats && <p className="version-stats" aria-label={`Thêm ${stats.added} dòng, bớt ${stats.removed} dòng so với ${targetName}`}><span className="is-add">+{stats.added}</span> <span className="is-del">−{stats.removed}</span> dòng so với {targetName}</p>}
               {selected !== CURRENT && entry?.status === 'ready' && entry.result?.match === 'title' && <p className="version-note">Không tìm thấy đúng tài liệu này; đang so với tài liệu cùng tên “{versionTask.title}”.</p>}
             </div>
             {sourceAvailable && <div className="version-view" role="group" aria-label="Nội dung so sánh">
@@ -160,7 +175,7 @@ export default function VersionHistory({ currentTask = null, editor = null, run,
           </header>
           {selected !== CURRENT && (!entry || (entry.status === 'ready' && !entry.result) || entry.status === 'error') && <p className="version-note" role="status">{!entry ? 'Đang đọc phiên bản…' : entry.status === 'error' ? entry.error : 'Phiên bản này không chứa tài liệu đang mở. Bạn vẫn có thể khôi phục toàn bộ không gian làm việc.'}</p>}
           {diff && <>
-            {selected !== CURRENT && <p className="version-legend"><span className="is-add">Xanh</span>: có ở bản hiện tại, không có ở phiên bản này. <span className="is-del">Đỏ gạch</span>: chỉ có ở phiên bản này.{diff.truncated ? ' Hai bản khác nhau quá nhiều nên phần giữa được hiển thị nguyên khối.' : ''}</p>}
+            {selected !== CURRENT && <p className="version-legend"><span className="is-add">Xanh</span>: có ở {targetName}, không có ở phiên bản này. <span className="is-del">Đỏ gạch</span>: chỉ có ở phiên bản này.{diff.truncated ? ' Hai bản khác nhau quá nhiều nên phần giữa được hiển thị nguyên khối.' : ''}</p>}
             <div className="version-diff" role="region" aria-label="So sánh nội dung" tabIndex={0}>
               {!diff.length && <p className="version-empty">Tài liệu trống.</p>}
               {rows.slice(0, MAX_RENDERED_LINES).map(row => row.type === 'fold'

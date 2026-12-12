@@ -43,7 +43,7 @@ export function dataUrlToBlob(url) {
   return new Blob([bytes], { type: match[1] || 'application/octet-stream' })
 }
 
-export async function importWordAst(ast) {
+export async function importWordAst(ast, { deduplicateTableHeader = true } = {}) {
   const warnings = new Set()
   const encoder = new ImageEncoder()
   let imageCount = 0
@@ -112,7 +112,7 @@ export async function importWordAst(ast) {
         // second time as the first body row. Drop that boundary duplicate so
         // it does not appear twice in the editor and exported documents.
         const rowSignature = row => JSON.stringify((row?.[1] || []).map(cell => [cell?.[2] || 1, cell?.[3] || 1, plain(cell?.[4]).replace(/\s+/gu, ' ').trim()]))
-        while (headRows.length && rows[headRows.length]?.[0] && rowSignature(headRows.at(-1)[0]) === rowSignature(rows[headRows.length][0])) rows.splice(headRows.length, 1)
+        while (deduplicateTableHeader && headRows.length && rows[headRows.length]?.[0] && rowSignature(headRows.at(-1)[0]) === rowSignature(rows[headRows.length][0])) rows.splice(headRows.length, 1)
         // Cell alignment wins; a row without merged cells falls back to the column alignment.
         const columnAligns = (item.c[2] || []).map(spec => PANDOC_ALIGNMENTS[spec?.[0]?.t] || null)
         const cellAlign = (row, cell, index) => PANDOC_ALIGNMENTS[cell[1]?.t] || (row[1].length === columnAligns.length ? columnAligns[index] : null)

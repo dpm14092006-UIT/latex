@@ -1,0 +1,66 @@
+import { downloadBlob } from './ArchiveService.js'
+import { MAX_DOCUMENT_IMAGE_BYTES } from './DocumentLimits.js'
+import { base64ByteLength, isValidBase64, matchesImageSignature } from './ProjectAssets.js'
+import { normalizeLinkInput } from './RichTextFormats.js'
+import { importWordAst, toWordAst } from './WordDocument.js'
+
+function converter() {
+  if (!window.desktopAPI?.convertWord) throw new Error('Nhập và xuất Markdown cần ứng dụng desktop có Pandoc.')
+  return window.desktopAPI.convertWord
+}
+
+function embeddedImage(src) {
+  const match = /^data:image\/(png|jpeg);base64,/.exec(src)
+  if (!match) return false
+  const data = src.slice(match[0].length)
+  return base64ByteLength(data) <= MAX_DOCUMENT_IMAGE_BYTES && isValidBase64(data) && matchesImageSignature(match[1], data)
+}
+
+// Pandoc returns a fresh object. Never follow links to resolve an image, even
+// for relative paths. Keep the readable description and original path as text.
+export async function importMarkdownAst(ast) {
+  const warnings = new Set()
+  function prepare(node, depth = 0) {
+    if (!node || typeof node !== 'object') return
+    if (depth > 128) throw new Error('Nội dung Markdown lồng quá nhiều cấp.')
+    if (node.t === 'Image' || node.t === 'Link') {
+      const [, caption, [target]] = node.c
+      const image = node.t === 'Image'
+      if (image ? !embeddedImage(target) : !target || normalizeLinkInput(target) !== target) {
+        node.t = 'Span'
+        node.c = [['', [], []], [...caption, { t: 'Str', c: /^data:/i.test(target) ? ' [dữ liệu không hỗ trợ]' : ' (' + target + ')' }]]
+        warnings.add(image ? 'Ảnh ngoài hoặc không hỗ trợ được giữ dưới dạng mô tả, không tải ảnh.' : 'Liên kết không hỗ trợ được giữ dưới dạng văn bản.')
+      }
+    }
+    if (node.t === 'Header' && node.c[0] > 3) warnings.add('Tiêu đề cấp 4–6 được chuyển thành cấp 3.')
+    for (const child of Object.values(node)) prepare(child, depth + 1)
+  }
+  prepare(ast.blocks)
+  const result = await importWordAst(ast, { deduplicateTableHeader: false })
+  return { document: result.document, warnings: [...warnings, ...result.warnings.map(w => w.replace('Word', 'Markdown'))] }
+}
+
+export async function readMarkdown(file) {
+  if (!file || file.size > 32 * 1024 * 1024) throw new Error('Tệp Markdown vượt giới hạn 32 MB.')
+  let text
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()) }
+  catch { throw new Error('Không đọc được Markdown. Hãy lưu tệp ở dạng UTF-8.') }
+  if (!text.trim() || text.includes('\0')) throw new Error('Tệp Markdown trống hoặc không hợp lệ.')
+  const { ast } = await converter()('markdown-import', text)
+  return importMarkdownAst(ast)
+}
+
+export function markdownAst(doc, title, settings, template) {
+  const ast = toWordAst(doc, title, settings, template)
+  delete ast._bibliography
+  delete ast._citationStyle
+  ast.meta = {}
+  return ast
+}
+
+export async function writeMarkdown(doc, title, settings, template) {
+  const { bytes } = await converter()('markdown-export', markdownAst(doc, title, settings, template))
+  if (!bytes?.length) throw new Error('Không có nội dung để xuất Markdown.')
+  const name = String(title || 'tai-lieu').replace(/[<>:"/\\|?*\p{Cc}]/gu, '-')
+  downloadBlob(new Blob([bytes], { type: 'text/markdown;charset=utf-8' }), name + '.md')
+}
