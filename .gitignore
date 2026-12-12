@@ -12,6 +12,7 @@ references/*
 tools/pandoc/
 test-results/
 artifacts/
+design-preview/
 public/mathlive/
 public/spellcheck/
 build/.mac-preflight/

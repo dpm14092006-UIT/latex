@@ -3,6 +3,7 @@ import { MAX_LATEX_SOURCE_BYTES } from '../services/DocumentLimits.js'
 import { exportLatexProject, exportWorkspace, importWorkspace } from '../services/ArchiveService.js'
 import { writeWord } from '../services/WordDocument.js'
 import { checkWordExport, matchingConversion } from '../services/ConversionGuard.js'
+import { sanitizeSettings } from '../services/DocumentSettings.js'
 import { createTask } from '../services/WorkspaceData.js'
 
 export function createFileActions({
@@ -38,7 +39,7 @@ export function createFileActions({
       const snapshot = editor.getJSON()
       const { writeMarkdown } = await import('../services/MarkdownDocument.js')
       await writeMarkdown(snapshot, title, settings, activeDocumentTemplate?.source)
-      return 'Đã xuất Markdown. Bố cục trang và kiểu chữ được giản lược. Hãy lưu thêm gói sao lưu để giữ nguyên dự án.'
+      return 'Đã xuất Markdown. Tiêu đề, tác giả và ngày nằm ở đầu tệp; bố cục trang và kiểu chữ được giản lược. Hãy lưu thêm gói sao lưu để giữ nguyên dự án.'
     }
     await writeWord(editor.getJSON(), title, settings, activeDocumentTemplate?.source)
     return 'Đã xuất Word. Trích dẫn và danh mục tài liệu theo kiểu đã chọn; tham chiếu chéo được giữ dưới dạng tên nhãn — hãy rà soát bố cục trong Word.'
@@ -46,7 +47,9 @@ export function createFileActions({
   const importMarkdownFile = async file => {
     const { readMarkdown } = await import('../services/MarkdownDocument.js')
     const result = await readMarkdown(file)
-    addImportedDocument({ ...createTask(file.name.replace(/\.(md|markdown)$/i, '') || 'Markdown', result.document), sourceTrusted: false })
+    const { title: name, author, date } = result.metadata
+    const task = createTask(name || file.name.replace(/\.(md|markdown)$/i, '') || 'Markdown', result.document)
+    addImportedDocument({ ...task, settings: sanitizeSettings({ ...task.settings, ...(author ? { author } : {}), ...(date ? { date } : {}) }), sourceTrusted: false })
     return 'Đã mở Markdown thành tài liệu mới. ' + result.warnings.join(' ')
   }
   const importTexFile = async file => {

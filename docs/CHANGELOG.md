@@ -2,6 +2,16 @@
 
 Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua mọi phiên bản dưới đây; nâng cấp không cần chuyển đổi tệp hay ghép máy lại.
 
+## Chưa phát hành
+
+- Cửa sổ không còn bị “Not Responding” với tài liệu dài khi phần mềm khác đọc nội dung ứng dụng qua cơ chế trợ năng. Người dùng trình đọc màn hình bật lại trong menu Trợ giúp.
+- Công cụ dự án (Ctrl + K): kiểm tra trước khi xuất, tìm và thay thế toàn dự án, dàn ý nhiều chương, ghi chú cục bộ. Xem [hướng dẫn](PROJECT-TOOLS.md).
+- Nhập và xuất Markdown (kèm tiêu đề, tác giả, ngày), nhập CSL JSON từ Zotero, dán bảng từ Excel, so sánh hai phiên bản bất kỳ.
+- Nhận diện giới hạn, tổng và tích phân có cận.
+- Xuất Word chờ chuyển đổi LaTeX hoàn tất; khôi phục mã LaTeX mở thành bản sao riêng.
+- Biber trên Windows có 120 giây cho lần khởi động đầu của MiKTeX.
+- `app.asar` giảm từ 127 MB xuống 7 MB.
+
 ## 0.7.3 — soạn tài liệu dài mượt hơn
 
 - Chèn đoạn (Enter, dán) không còn tính lại style cả tài liệu: bỏ `:is()` trong quy tắc khoảng cách đoạn của ô bảng. Tài liệu 400 đoạn: ~150 ms xuống ~20 ms xử lý mỗi lần Enter.

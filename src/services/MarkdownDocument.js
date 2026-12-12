@@ -40,14 +40,45 @@ export async function importMarkdownAst(ast) {
   return { document: result.document, warnings: [...warnings, ...result.warnings.map(w => w.replace('Word', 'Markdown'))] }
 }
 
+// The Pandoc dialect keeps metadata blocks as visible text, so title, author
+// and date travel in a small front matter block handled here. Any block with
+// other keys or YAML syntax is left alone and stays readable in the document.
+const FRONT_MATTER_KEYS = ['title', 'author', 'date']
+
+export function frontMatter(title, settings = {}) {
+  const values = { title, author: settings.author, date: settings.date }
+  const lines = FRONT_MATTER_KEYS
+    .filter(key => typeof values[key] === 'string' && values[key].trim())
+    .map(key => `${key}: ${JSON.stringify(values[key].trim())}`)
+  return lines.length ? `---\n${lines.join('\n')}\n---\n\n` : ''
+}
+
+export function splitFrontMatter(input) {
+  const unchanged = { body: input, metadata: {} }
+  const match = /^\uFEFF?---[ \t]*\r?\n([\s\S]{0,20000}?)\r?\n---[ \t]*(?:\r?\n|$)/u.exec(input)
+  if (!match) return unchanged
+  const metadata = {}
+  for (const line of match[1].split(/\r?\n/u)) {
+    const [, key, raw] = /^([a-z]+):[ \t]+(.+?)[ \t]*$/u.exec(line) || []
+    if (!FRONT_MATTER_KEYS.includes(key) || Object.hasOwn(metadata, key)) return unchanged
+    if (raw.startsWith('"')) {
+      try { metadata[key] = JSON.parse(raw) } catch { return unchanged }
+    } else if (/^[\p{L}\p{N}]/u.test(raw) && !/: | #/u.test(raw)) metadata[key] = raw
+    else return unchanged
+  }
+  return { body: input.slice(match[0].length), metadata }
+}
+
 export async function readMarkdown(file) {
   if (!file || file.size > 32 * 1024 * 1024) throw new Error('Tệp Markdown vượt giới hạn 32 MB.')
   let text
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()) }
   catch { throw new Error('Không đọc được Markdown. Hãy lưu tệp ở dạng UTF-8.') }
   if (!text.trim() || text.includes('\0')) throw new Error('Tệp Markdown trống hoặc không hợp lệ.')
-  const { ast } = await converter()('markdown-import', text)
-  return importMarkdownAst(ast)
+  const { body, metadata } = splitFrontMatter(text)
+  if (!body.trim()) return { document: { type: 'doc', content: [{ type: 'paragraph' }] }, warnings: [], metadata }
+  const { ast } = await converter()('markdown-import', body)
+  return { ...await importMarkdownAst(ast), metadata }
 }
 
 export function markdownAst(doc, title, settings, template) {
@@ -62,5 +93,6 @@ export async function writeMarkdown(doc, title, settings, template) {
   const { bytes } = await converter()('markdown-export', markdownAst(doc, title, settings, template))
   if (!bytes?.length) throw new Error('Không có nội dung để xuất Markdown.')
   const name = String(title || 'tai-lieu').replace(/[<>:"/\\|?*\p{Cc}]/gu, '-')
-  downloadBlob(new Blob([bytes], { type: 'text/markdown;charset=utf-8' }), name + '.md')
+  const body = new TextDecoder().decode(bytes).replace(/\r\n/gu, '\n')
+  downloadBlob(new Blob([frontMatter(title, settings) + body], { type: 'text/markdown;charset=utf-8' }), name + '.md')
 }

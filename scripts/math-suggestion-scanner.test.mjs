@@ -114,6 +114,8 @@ test('natural calculus expressions and simple fractions remain single reviewable
     ['lim x->0 sin(x)/x', '\\lim_{x \\to 0} \\frac{\\sin\\left(x\\right)}{x}'],
     ['int_0^1 x^2 dx', '\\int_{0}^{1} x^{2}\\,dx'],
     ['sum i=1..n i', '\\sum_{i=1}^{n} i'],
+    ['int_0^1 (x+1)(x-1) dx', '\\int_{0}^{1} \\left(x + 1\\right) \\cdot \\left(x - 1\\right)\\,dx'],
+    ['lim x->0 f(x)', '\\lim_{x \\to 0} f\\left(x\\right)'],
     ['a/b', '\\frac{a}{b}'],
     ['lim x→0 x', '\\lim_{x \\to 0} x'],
   ]

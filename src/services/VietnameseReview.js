@@ -18,20 +18,30 @@ const phrases = new Map([
   ['đề suất','đề xuất'], ['chính tã','chính tả'],
 ])
 const phrasePattern = new RegExp('(?<![\\p{L}\\p{M}])(' + [...phrases.keys()].join('|') + ')(?![\\p{L}\\p{M}])','giu')
+// Vietnamese doubles many words on purpose (luôn luôn, từ từ, xanh xanh), so
+// only report words that are never doubled in correct writing.
+const neverDoubled = ['và','của','các','những','được','bị','cho','với','trong','là','thì','mà','để','khi','nếu','vì','nên','hoặc','tại','theo','bởi','rằng','này','về','đến','từng',
+  'lỗi','toán','liệu','pháp','thuyết','nghiên','cứu','trình','phương','thống','luận','giả','mô','thức','hàm','biến','số','bảng','hình','chương','mục','dữ','kết','phân','tích',
+  'the','of','and','is','are','was','for','with','that','this']
+const doubledPattern = new RegExp('(?<![\\p{L}\\p{M}])(' + neverDoubled.join('|') + ') +\\1(?![\\p{L}\\p{M}])', 'iu')
+const abbreviations = new Set(['al','etc','vs','fig','figs','eq','eqs','tab','sec','ch','vol','no','pp','ed','eds','cf','ca','approx','resp','ref','refs','dr','mr','mrs','ms','prof','st','inc','ltd','co','dept','univ',
+  'ts','ths','pgs','gs','cn','bs','ks','tp','tr','vd','nxb','ncs','sv','gv'])
+// A single letter (v.v., i.e., p.) or a known abbreviation does not end a sentence.
+const sentencePattern = /(?<![\p{L}\p{M}.])([\p{L}\p{M}]{2,})[.!?] +\p{Ll}/gu
 export function checkVietnamese(value, issue) {
   const text = value.normalize('NFC').replace(/(?:https?:\/\/|www\.)\S+|(?<!\S)\S+@\S+|\$[^$\n]*\$/giu,'◊')
   if (!text.trim()) return
   for (const match of text.matchAll(phrasePattern)) {
     issue('Kiểm tra chính tả · “' + match[0] + '” → “' + phrases.get(match[0].toLocaleLowerCase('vi')) + '”')
   }
-  function warn(regex, label) {
-    const match = text.match(regex)
+  function warn(regex, label, accept = () => true) {
+    const match = regex.global ? [...text.matchAll(regex)].find(accept) : text.match(regex)
     if (match) issue(label + ' · ' + text.slice(Math.max(0, match.index - 20), match.index + 42))
   }
   warn(/ {2,}/u, 'Khoảng trắng thừa')
   warn(/(?<! ) +[,.;:!?]/u, 'Khoảng trắng trước dấu câu')
-  warn(/(?<![\p{L}\p{M}])([\p{L}\p{M}]+) +\1(?![\p{L}\p{M}])/iu, 'Kiểm tra từ lặp')
+  warn(doubledPattern, 'Kiểm tra từ lặp')
   warn(/\b(?:TODO|FIXME)\b/iu, 'Việc chưa hoàn tất')
   warn(/(?<![\p{L}\p{N}_])\d+(?:[.,]\d+)?(?:kg|cm|km|mm|mL|µm|MHz|kHz|GHz|kW|mg|ms)(?![\p{L}\p{N}_])/u, 'Nên cách số và đơn vị đo')
-  warn(/[.!?] +\p{Ll}/u, 'Kiểm tra viết hoa đầu câu')
+  warn(sentencePattern, 'Kiểm tra viết hoa đầu câu', match => !abbreviations.has(match[1].toLowerCase()))
 }

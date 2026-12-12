@@ -65,6 +65,7 @@
     "test:go:race": "cd backend && go test -race -count=1 ./...",
     "test:bench": "npm run backend:build && node scripts/bench-compile.mjs",
     "test:citation-scan": "node --test scripts/citation-linker.test.mjs scripts/citation-review.test.mjs && node scripts/citation-linker-ui.mjs && node scripts/citation-screenshot-ui.mjs",
+    "test:project-tools": "node scripts/project-review-ui.mjs && node scripts/draft-notes-ui.mjs",
     "test:review-fixes": "node scripts/review-fixes-ui.mjs",
     "setup:tex": "node mac/setup-tex.mjs",
     "test:mac": "node --test electron/mac/environment.test.cjs",

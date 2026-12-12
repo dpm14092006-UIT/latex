@@ -148,7 +148,8 @@ test('controller opens once, updates in place, blocks navigation and reports use
   assert.equal(win.title, 'PDF — Bài 1 (sửa)')
   assert.equal(win.shown, 1, 'updates do not steal focus')
   assert.deepEqual(win.loads[1].options, { hash: 'page=3' })
-  await new Promise(resolve => setTimeout(resolve, 20))
+  // The previous file is deleted in the background; a busy machine needs longer.
+  for (let wait = 0; wait < 100 && (await readdir(tempStore.directory)).length > 1; wait++) await new Promise(resolve => setTimeout(resolve, 20))
   assert.deepEqual(await readdir(tempStore.directory), [win.loads[1].path.slice(tempStore.directory.length + 1)])
 
   // Ctrl+W closes on Windows (no menu bar there).
