@@ -39,21 +39,7 @@ function narrativeAuthor(prefix, years, authorIndex) {
   return found ? { author: found[1], start: found.index } : null
 }
 
-export function sanitizeSourceMaps(value) {
-  if (!Array.isArray(value)) return []
-  const seen = new Set()
-  return value.slice(-50).flatMap(item => {
-    if (!item || typeof item.id !== 'string' || !/^[A-Za-z0-9:_-]{1,100}$/.test(item.id) || seen.has(item.id)) return []
-    seen.add(item.id)
-    const numbers = {}
-    for (const [number, keys] of Object.entries(item.numbers || {}).slice(0, 5000)) {
-      if (!/^[1-9]\d{0,3}$/.test(number) || !Array.isArray(keys)) continue
-      const valid = [...new Set(keys.filter(key => typeof key === 'string' && isCitationKey(key)))].slice(0, 50)
-      if (valid.length) numbers[number] = valid
-    }
-    return Object.keys(numbers).length ? [{ id: item.id, label: String(item.label || 'Danh mục gốc').slice(0, 160), numbers }] : []
-  })
-}
+export { sanitizeSourceMaps } from './DocumentSettings.js'
 
 export function parseSourceMapping(text, entries) {
   const counts = new Map()

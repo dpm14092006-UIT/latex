@@ -23,6 +23,7 @@ const otherProject = createProject('Khác', createTask('Tài liệu khác'))
 const backups = {
   'snapshot-2000-aaaa.json': { version: 1, projects: [{ ...structuredClone(project), tasks: [olderTask] }], activeProjectId: project.id },
   'snapshot-1000-bbbb.json': { version: 1, projects: [otherProject], activeProjectId: otherProject.id },
+  'snapshot-0500-cccc.json': { version: 1, projects: [{ ...structuredClone(project), tasks: [{ ...olderTask, document: {type:'doc',content:[paragraph('Đối chiếu lịch sử')]}}] }], activeProjectId: project.id },
 }
 
 function installDesktopApi({ workspace, backups }) {
@@ -65,8 +66,8 @@ try {
   await dialog.waitFor()
   const versions = dialog.getByRole('navigation', { name: 'Các phiên bản' })
   await versions.getByRole('button', { name: /Bản hiện tại/ }).waitFor()
-  assert.equal(await versions.getByRole('button').count(), 3, 'current + two backups')
-  await versions.getByText('Có tài liệu này', { exact: true }).waitFor()
+  assert.equal(await versions.getByRole('button').count(), 4, 'current + three backups')
+  await versions.getByText('Có tài liệu này', { exact: true }).first().waitFor()
   await versions.getByText('Không có tài liệu này', { exact: true }).waitFor()
   assert.equal(await dialog.getByRole('heading', { name: 'Sao lưu toàn bộ' }).count(), 1)
   for (const label of ['Tải gói sao lưu .vls', 'Nhập gói sao lưu', 'Tạo bản lưu ngay']) assert.equal(await dialog.getByRole('button', { name: label }).count(), 1, label)
@@ -77,6 +78,10 @@ try {
   assert.deepEqual(await diff.locator('.version-line.is-add ins').allTextContents(), ['Dòng mới thêm $x^2$'])
   assert.deepEqual(await diff.locator('.version-line.is-del del').allTextContents(), ['Dòng đã xoá trong bản mới.'])
   assert.match(await dialog.locator('.version-stats').innerText(), /\+1\s+−1 dòng/)
+  const compare = dialog.getByLabel('Phiên bản đối chiếu')
+  await compare.selectOption('snapshot-0500-cccc.json')
+  await diff.getByText('Đối chiếu lịch sử', {exact:true}).waitFor()
+  await compare.selectOption('current')
   const addColor = await diff.locator('.version-line.is-add').first().evaluate(node => getComputedStyle(node).backgroundColor)
   const delStyle = await diff.locator('.version-line.is-del del').first().evaluate(node => getComputedStyle(node).textDecorationLine)
   assert.notEqual(addColor, 'rgba(0, 0, 0, 0)', 'additions are highlighted')
@@ -106,7 +111,7 @@ try {
   const phone = await newPage({ width: 390, height: 844 }, { task, theme: 'dark' })
   await phone.goto(fixtureUrl)
   const phoneDialog = phone.getByRole('dialog')
-  await phoneDialog.getByText('Có tài liệu này', { exact: true }).waitFor()
+  await phoneDialog.getByText('Có tài liệu này', { exact: true }).first().waitFor()
   await phoneDialog.getByRole('navigation', { name: 'Các phiên bản' }).getByRole('button').nth(1).click()
   await phoneDialog.locator('.version-line.is-del').first().waitFor()
   const overflow = await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)

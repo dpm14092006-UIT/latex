@@ -1,13 +1,32 @@
 import { useEffect, useRef } from 'react'
 import { EditorState } from '@codemirror/state'
 import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection } from '@codemirror/view'
-import { history, historyKeymap, defaultKeymap, indentWithTab } from '@codemirror/commands'
+import { history, historyKeymap, defaultKeymap, indentWithTab, isolateHistory } from '@codemirror/commands'
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search'
 import { HighlightStyle, StreamLanguage, syntaxHighlighting, bracketMatching } from '@codemirror/language'
 import { tags } from '@lezer/highlight'
 import { stex } from '@codemirror/legacy-modes/mode/stex'
 import { acceptsSourceEdit } from '../services/DocumentLimits.js'
-import { sourceSpellingField } from '../services/SourceSpellcheckExtension.js'
+import { sourceSpellingField, setSourceSpelling } from '../services/SourceSpellcheckExtension.js'
+
+// Keep CodeMirror confined to the lazy editor, including spelling actions.
+class SourceView extends EditorView {
+  showSpelling(errors) {
+    this.dispatch({ effects: setSourceSpelling.of(errors) })
+  }
+
+  replaceSpelling(from, original, insert) {
+    const to = from + original.length
+    if (this.state.doc.sliceString(from, to) !== original) return false
+    this.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, annotations: isolateHistory.of('full') })
+    this.focus()
+    return this.state.doc.sliceString(from, from + insert.length) === insert
+  }
+
+  selectSpelling(anchor, length) {
+    this.dispatch({ selection: { anchor, head: anchor + length }, effects: EditorView.scrollIntoView(anchor, { y: 'center' }) })
+  }
+}
 
 // Two-colour syntax: structure is carried by weight, slant and underline instead of hue.
 const monochromeHighlight = HighlightStyle.define([
@@ -26,7 +45,7 @@ export default function SourceEditor({ readOnly = false, value, onChange, onLimi
   rejected.current = onLimitError
   useEffect(() => {
     lastLocalValue.current = value
-    const instance = new EditorView({ parent: host.current, state: EditorState.create({ doc: value, extensions: [
+    const instance = new SourceView({ parent: host.current, state: EditorState.create({ doc: value, extensions: [
       EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly),
       lineNumbers(), highlightActiveLine(), drawSelection(), history(), bracketMatching(), highlightSelectionMatches(), sourceSpellingField,
       EditorState.transactionFilter.of(transaction => {

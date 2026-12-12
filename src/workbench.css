@@ -176,7 +176,7 @@
 .mono-root .split-divider::after { display:none; }
 
 /* Two-value settings: one button, both values visible, a click switches. */
-.toggle-choice, .mono-root .toggle-choice, .studio-dialog .toggle-choice { display:inline-flex; height:auto; min-height:0; box-shadow:none; align-items:center; gap:8px; padding:0; border:0; background:none; color:inherit; font:inherit; cursor:pointer;  border:0 !important; background:transparent !important; padding:0 !important; }
+.toggle-choice, .mono-root .toggle-choice, .studio-dialog .toggle-choice { display:inline-flex; height:auto; min-height:0; box-shadow:none; align-items:center; gap:8px; color:inherit; font:inherit; cursor:pointer; border:0 !important; background:transparent !important; padding:0 !important; }
 .toggle-choice:disabled { cursor:not-allowed; opacity:.55; }
 .toggle-choice-track { display:inline-flex; padding:2px; border:1px solid var(--line); border-radius:8px; background:var(--soft); }
 .toggle-choice-track>span { display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:6px; color:var(--muted); font-size:12px; line-height:1.3; white-space:nowrap; transition:background-color .15s ease, color .15s ease, box-shadow .15s ease; }

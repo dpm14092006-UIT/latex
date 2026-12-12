@@ -108,3 +108,23 @@ test('Unicode chemical formulas are complete high-confidence suggestions in Viet
   assert.ok(result.suggestions.every(item => item.level === 'high'))
   assert.equal(result.suggestions[0].latex, String.raw`\mathrm{NO}_{2}`)
 })
+
+test('natural calculus expressions and simple fractions remain single reviewable spans', () => {
+  const samples = [
+    ['lim x->0 sin(x)/x', '\\lim_{x \\to 0} \\frac{\\sin\\left(x\\right)}{x}'],
+    ['int_0^1 x^2 dx', '\\int_{0}^{1} x^{2}\\,dx'],
+    ['sum i=1..n i', '\\sum_{i=1}^{n} i'],
+    ['a/b', '\\frac{a}{b}'],
+    ['lim x→0 x', '\\lim_{x \\to 0} x'],
+  ]
+  for (const [source, latex] of samples) {
+    const result = scanMathDocument(documentOf([textBlock([textNode('Tính ' + source + ' trong bài.')])]))
+    assert.deepEqual(result.suggestions.map(item => [item.source, item.latex]), [[source, latex]])
+  }
+})
+
+test('raw URLs, DOI, Windows paths, email and spaced dates are excluded without shifting math offsets', () => {
+  const prefix = '📘 https://example.vn/x_y?a=2 www.site.vn/x^2 10.1234/abc_def C:\\file_name.txt abc_def@test.org 2026/12/01 01 / 12 / 2026 '
+  const result = scanMathText(prefix + 'x^2', 13)
+  assert.deepEqual(result.suggestions.map(item => [item.source, item.from]), [['x^2', 13 + prefix.length]])
+})

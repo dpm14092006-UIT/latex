@@ -175,12 +175,12 @@ export default function ReferencesDialog({ open, initialTab = 'cite', editing = 
   </label>
   const addPanel = <div className="cite-dialog">
     <input className="field" aria-label="Tên danh mục số gốc khi nhập" placeholder="Tên danh mục số gốc (tùy chọn, ví dụ: Bài báo A)" maxLength={160} disabled={busy} value={sourceImportLabel} onChange={event => setSourceImportLabel(event.target.value)} />
-    <label className="label" htmlFor="cite-import">Dán BibTeX, RIS, DOI (mỗi dòng một) hoặc danh sách tài liệu dạng [1] …, [2] …</label>
+    <label className="label" htmlFor="cite-import">Dán BibTeX, RIS, CSL JSON, DOI (mỗi dòng một) hoặc danh sách tài liệu dạng [1] …, [2] …</label>
     <textarea id="cite-import" className="field" rows={6} spellCheck={false} value={importText} onChange={event => setImportText(event.target.value)} placeholder={'10.1109/5.771073\n@article{key, author={…}, title={…}, year={2024}}\n[1] A. Nguyen and B. Tran, “Tiêu đề bài báo,” Tên tạp chí, vol. 3, pp. 1–9, 2024.'} />
     <div className="studio-manager-actions">
       <button type="button" className="btn btn--solid" disabled={busy || !importText.trim()} onClick={() => runImport(importText)}><Plus size={14} /> Thêm vào danh mục</button>
-      <button type="button" className="btn" disabled={busy} onClick={() => fileRef.current?.click()}><FileUp size={14} /> Nhập tệp .bib / .txt / .ris</button>
-      <input ref={fileRef} hidden type="file" accept=".bib,.txt,.ris" onChange={async event => { const file = event.target.files?.[0]; event.target.value = ''; if (!file) return; if (file.size > MAX_BIBTEX) { setMessage('Tệp vượt quá 500 KB.'); return } await runImport(await file.text()) }} />
+      <button type="button" className="btn" disabled={busy} onClick={() => fileRef.current?.click()}><FileUp size={14} /> Nhập tệp .bib / .txt / .ris / .json</button>
+      <input ref={fileRef} hidden type="file" accept=".bib,.txt,.ris,.json" onChange={async event => { const file = event.target.files?.[0]; event.target.value = ''; if (!file) return; if (file.size > MAX_BIBTEX) { setMessage('Tệp vượt quá 500 KB.'); return } await runImport(await file.text()) }} />
     </div>
   </div>
 

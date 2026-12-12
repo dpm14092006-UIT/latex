@@ -2,6 +2,7 @@
 // a document without an undo step, and the input rules that turn typed LaTeX
 // delimiters, Unicode sub/superscripts and numbered headings into structure.
 import { Extension } from '@tiptap/core'
+import { spreadsheetTransaction } from './SpreadsheetPaste.js'
 import { EditorState, Plugin, Selection } from '@tiptap/pm/state'
 import { isHistoryTransaction } from '@tiptap/pm/history'
 import Heading from '@tiptap/extension-heading'
@@ -108,10 +109,23 @@ export const FormulaDelimiters = Extension.create({
   addProseMirrorPlugins() {
     return [new Plugin({
       props: { handlePaste(view, event) {
-        const text = event.clipboardData?.getData('text/plain')
+        const text = event.clipboardData?.getData('text/plain') || event.clipboardData?.getData('text/tab-separated-values')
         const {$from} = view.state.selection
         if (!text || $from.parent.type.spec.code || $from.parent.type.name === 'codeBlock' || $from.marks().some(mark => mark.type.spec.code)) return false
         const parsed = standaloneLatexPaste(text, normalizeFormulaInput)
+        if (text.includes('\t') && /[\r\n]/.test(text)) {
+          // Prefer existing HTML/Word paste, including merged cells and formatting.
+          const html = event.clipboardData.getData('text/html')
+          if (/<table\b/i.test(html)) return false
+          if (!html && !(parsed && /[\\$]/.test(text))) {
+            const grid = spreadsheetTransaction(view.state, text)
+            if (grid?.docChanged) {
+              event.preventDefault()
+              view.dispatch(grid)
+              return true
+            }
+          }
+        }
         if (!parsed) return false
         const name = parsed.type === 'inline' ? 'inlineMath' : 'blockMath'
         const mathNode = view.state.schema.nodes[name]

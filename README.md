@@ -2,7 +2,7 @@
 
 Ứng dụng desktop soạn tài liệu tiếng Việt, nhập công thức trực quan, chỉnh LaTeX và xem PDF. Bản thảo, tài nguyên, sao lưu và chuyển đổi Word được xử lý trên máy. Tra DOI gửi DOI tới doi.org và các dịch vụ metadata liên quan; đồng bộ chỉ hoạt động khi người dùng bật và ghép máy.
 
-Thay đổi từng phiên bản: [nhật ký thay đổi](docs/CHANGELOG.md). Tài liệu khác: [trích dẫn](docs/CITATION-GUIDE.md), [thư viện bảng](docs/TABLE-LIBRARY.md), [nhận diện công thức](docs/MATH-SUGGESTION-RECOGNITION.md), [giao diện](docs/UI-MONOCHROME.md), [repo tham khảo thiết kế](docs/DESIGN-REFERENCES.md).
+Thay đổi từng phiên bản: [nhật ký thay đổi](docs/CHANGELOG.md). Xem [hướng dẫn công cụ dự án](docs/PROJECT-TOOLS.md) và [tối ưu dung lượng desktop](docs/DESKTOP-SIZE.md). Tài liệu khác: [trích dẫn](docs/CITATION-GUIDE.md), [thư viện bảng](docs/TABLE-LIBRARY.md), [nhận diện công thức](docs/MATH-SUGGESTION-RECOGNITION.md), [giao diện](docs/UI-MONOCHROME.md), [repo tham khảo thiết kế](docs/DESIGN-REFERENCES.md).
 
 ## Mã nguồn và cấu hình hệ thống
 
@@ -159,7 +159,7 @@ Sau khi sửa một suite lỗi, có thể chạy lại riêng và cập nhật 
 
 ## Giới hạn
 
-Biên dịch: tự chọn 1–8 worker theo CPU/RAM + 8 chờ; dưới 256 MiB RAM trống giảm về 1 worker sau hai lần đo liên tiếp, kể cả khi nhiều worker đang chạy; mỗi lượt chương trình 30 giây; cache 32 bản/32 MiB; PDF tối đa 75 MiB. Tra DOI có hàng đợi riêng 4 chạy + 8 chờ; chẩn đoán môi trường 1 chạy + 2 chờ, quá tải trả 503 kèm Retry-After. Shutdown chặn yêu cầu mới, đánh thức hàng đợi, hủy tác vụ và đợi biên dịch/Word cùng tiến trình khởi động sẵn dọn tài nguyên. Source 800 KiB; tài nguyên 100 tệp, 10 MiB/tệp, tổng 24 MiB; bản thảo tối đa 30 ảnh đã tối ưu (450 KiB/ảnh, tổng 12 MiB). Workspace 128 MiB; Word nhập 25 MiB. Tắt cưỡng bức/mất điện có thể mất phần chưa lưu; backup cùng ổ không thay thế sao lưu sang ổ khác.
+Biên dịch: tự chọn 1–8 worker theo CPU/RAM + 8 chờ; dưới 256 MiB RAM trống giảm về 1 worker sau hai lần đo liên tiếp, kể cả khi nhiều worker đang chạy; mỗi lượt chương trình tối đa 30 giây, riêng Biber chạy trực tiếp trên Windows tối đa 120 giây để MiKTeX khởi tạo lần đầu; cache 32 bản/32 MiB; PDF tối đa 75 MiB. Tra DOI có hàng đợi riêng 4 chạy + 8 chờ; chẩn đoán môi trường 1 chạy + 2 chờ, quá tải trả 503 kèm Retry-After. Shutdown chặn yêu cầu mới, đánh thức hàng đợi, hủy tác vụ và đợi biên dịch/Word cùng tiến trình khởi động sẵn dọn tài nguyên. Source 800 KiB; tài nguyên 100 tệp, 10 MiB/tệp, tổng 24 MiB; bản thảo tối đa 30 ảnh đã tối ưu (450 KiB/ảnh, tổng 12 MiB). Workspace 128 MiB; Word nhập 25 MiB. Tắt cưỡng bức/mất điện có thể mất phần chưa lưu; backup cùng ổ không thay thế sao lưu sang ổ khác.
 
 Có đồng bộ phiên bản qua LAN và đồng bộ từng project qua máy chủ chuyển tiếp Internet; chưa có lưu trữ project trên cloud để nhận khi máy giữ project đã tắt, cộng tác gõ đồng thời, tracked changes và tự cập nhật có chữ ký. Chạy trực tiếp trên Intel, Apple Developer ID/notarization và Docker runtime cần kiểm tra riêng. Xem [ARCHITECTURE.md](ARCHITECTURE.md).
 

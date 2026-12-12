@@ -15,6 +15,7 @@ function preview(renderer, latex, displayMode) {
 }
 
 function runScan(editor) {
+  if (editor.view.composing) return { doc: null, suggestions: [], truncated: false, scannedBlocks: 0 }
   const doc = editor.state.doc
   return { doc, ...scanMathDocument(doc) }
 }
@@ -43,7 +44,7 @@ export default function MathSuggestionDialog({ editor, katexRenderer, onClose })
   }
 
   const applySelected = () => {
-    if (stale) {
+    if (editor.view.composing || stale || editor.state.doc !== scan.doc) {
       setMessage('Bản thảo đã thay đổi sau lần quét. Hãy quét lại để cập nhật vị trí trước khi chuyển.')
       return
     }

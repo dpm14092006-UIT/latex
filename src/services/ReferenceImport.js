@@ -1,3 +1,4 @@
+import { cslRecords } from './CslRecords.js'
 import { appendBibtex, classifyReferenceInput, extractDoi, formatBibtexEntry, makeCitationKey, normalizeIncomingBibtex, parseBibtex, parseReferenceLine } from './Bibliography.js'
 
 const MAX_BIBTEX = 500_000
@@ -30,7 +31,8 @@ export async function importReferences(input, bibliography, onProgress, lookup =
   const keys = new Set(existing.map(entry => entry.key))
   const knownDois = new Map(existing.filter(entry => entry.fields.doi).map(entry => [normalizedDoi(entry.fields.doi), entry.key]))
   let currentBibliography = bibliography
-  const { bibtex, dois, lines, ris } = classifyReferenceInput(input)
+  const csl = cslRecords(input)
+  const { bibtex, dois, lines, ris } = csl ? { bibtex: '', dois: [], lines: [], ris: csl } : classifyReferenceInput(input)
   const chunks = []
   const addedKeys = []
   const errors = []
@@ -79,7 +81,7 @@ export async function importReferences(input, bibliography, onProgress, lookup =
     const converted = []
     for (const [index, record] of ris.entries()) {
       onProgress?.(`Đang xử lý ${index + 1}/${ris.length}…`)
-      if (!record.fields.title) { errors.push(`Bản ghi RIS ${index + 1} thiếu tiêu đề.`); continue }
+      if (!record.fields.title) { errors.push(`Bản ghi ${csl ? 'CSL JSON' : 'RIS'} ${index + 1} thiếu tiêu đề.`); continue }
       const key = makeCitationKey(record.fields, risKeys)
       risKeys.add(key)
       converted.push(formatBibtexEntry({ type: record.type, key, fields: record.fields }))

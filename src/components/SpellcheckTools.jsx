@@ -1,10 +1,7 @@
 import ToggleChoice from './ToggleChoice.jsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { EditorView } from '@codemirror/view'
-import { isolateHistory } from '@codemirror/commands'
 import { SpellcheckClient } from '../services/SpellcheckClient.js'
 import { createSpellcheckPlugin, spellcheckPluginKey, showRichSpellcheckErrors } from '../services/SpellcheckExtension.js'
-import { setSourceSpelling } from '../services/SourceSpellcheckExtension.js'
 import { richSpellcheckSegments, locateSpellcheckErrors, replaceRichSpelling, replaceSpellingField } from '../services/SpellcheckSegments.js'
 import { sanitizeSpellcheckSettings, parsePersonalWords, MAX_PERSONAL_FILE_BYTES } from '../services/SpellcheckSettings.js'
 import { loadPersonalDictionary, mutatePersonalDictionary, watchPersonalDictionary } from '../services/PersonalDictionary.js'
@@ -126,10 +123,10 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
 
   useEffect(() => {
     showRichSpellcheckErrors(editor, sourceMode ? [] : errors)
-    sourceView?.dispatch({ effects: setSourceSpelling.of(sourceMode ? errors : []) })
+    sourceView?.showSpelling(sourceMode ? errors : [])
     return () => {
       showRichSpellcheckErrors(editor, [])
-      sourceView?.dispatch({ effects: setSourceSpelling.of([]) })
+      sourceView?.showSpelling([])
     }
   }, [editor, sourceView, errors, sourceMode])
 
@@ -195,11 +192,7 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
     if (!error || !enabled || !current.current.errors.some(item => item.id === error.id)) return
     let done = false
     if (error.target.kind === 'source') {
-      const from = error.position, to = from + error.original.length
-      if (sourceView?.state.doc.sliceString(from, to) === error.original) {
-        sourceView.dispatch({ changes: { from, to, insert: replacement }, selection: { anchor: from + replacement.length }, annotations: isolateHistory.of('full') })
-        sourceView.focus(); done = sourceView.state.doc.sliceString(from, from + replacement.length) === replacement
-      }
+      done = sourceView?.replaceSpelling(error.position, error.original, replacement) ?? false
     } else if (['title', 'abstract'].includes(error.target.kind)) {
       const value = error.target.kind === 'title' ? current.current.title : current.current.settings.abstract
       if (value.slice(error.from, error.to) === error.original) {
@@ -215,7 +208,7 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
     if (!done) setNotice('Không áp dụng được sửa: nội dung đã thay đổi hoặc vượt giới hạn độ dài. Hãy kiểm tra lại.')
   }
   const jump = (error, anchor) => {
-    if (error.target.kind === 'source' && sourceView) sourceView.dispatch({ selection: { anchor: error.position, head: error.position + error.original.length }, effects: EditorView.scrollIntoView(error.position, { y: 'center' }) })
+    if (error.target.kind === 'source' && sourceView) sourceView.selectSpelling(error.position, error.original.length)
     else if (error.position != null) editor?.commands.setTextSelection({ from: error.position, to: error.position + error.original.length })
     else if (error.target.kind === 'attribute') editor?.commands.setNodeSelection(error.target.pos)
     if (error.target.kind === 'rich' || error.target.kind === 'attribute') editor?.commands.scrollIntoView()
