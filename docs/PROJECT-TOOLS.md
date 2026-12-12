@@ -37,5 +37,5 @@ Trong **Tệp → Lịch sử phiên bản** trên desktop, chọn một bản l
 
 - **Zotero** — Xuất thư viện dạng CSL JSON. Trong phần nhập tài liệu tham khảo, chọn tệp .json hoặc dán nội dung. Nhập cục bộ các trường phổ biến, tạo khóa BibTeX, kiểm tra DOI trùng. Một số trường đặc thù có thể bị giản lược.
 - **Excel** — Sao chép vùng ít nhất hai hàng và hai cột, dán vào đoạn văn. Dữ liệu phân cột bằng tab sẽ được chuyển thành bảng. Nếu ứng dụng bảng tính gửi bảng HTML, trình soạn thảo dùng luồng dán HTML hiện có. Không nhập trực tiếp tệp .xlsx.
-- **Markdown** — Dùng menu Tệp trên desktop để nhập hoặc tải xuống .md. Pandoc chạy cục bộ. Ảnh ngoài giữ phần mô tả và đường dẫn. Bố cục trang, kiểu chữ, cấp tiêu đề và ngắt trang có thể thay đổi. Giữ bản gốc hoặc sao lưu .vls.
+- **Markdown** — Dùng menu Tệp trên desktop để nhập hoặc tải xuống .md. Pandoc chạy cục bộ. Tiêu đề, tác giả và ngày được ghi ở khối `---` đầu tệp và đọc lại khi nhập; khối có mục khác được giữ nguyên thành văn bản. Ảnh ngoài giữ phần mô tả và đường dẫn. Bố cục trang, kiểu chữ, cấp tiêu đề và ngắt trang có thể thay đổi. Giữ bản gốc hoặc sao lưu .vls.
 - **Word** — Đợi chuyển đổi LaTeX hoàn tất trước khi xuất. Nếu xuất hiện cảnh báo giản lược, kiểm tra nội dung trong bản thảo. Khôi phục mã LaTeX dự phòng tạo một tài liệu riêng ngoài bản tổng hợp.

@@ -1,7 +1,9 @@
-﻿// Shared grammar for manual conversion and in-document discovery. Restrict
+// Shared grammar for manual conversion and in-document discovery. Restrict
 // ungrouped operands to avoid absorbing words from the surrounding sentence.
 const atom = String.raw`(?:[A-Za-z]|\d+(?:\.\d+)?|(?:sin|cos|tan|sqrt|ln|log)?\([^()\r\n]{1,50}\))(?:\^(?:[A-Za-z]|-?\d+))?`
-const expression = atom + String.raw`(?:\s*[+*/-]\s*` + atom + '){0,8}'
+// An opening bracket that touches the previous operand is a product: (x+1)(x-1).
+const product = String.raw`(?:\([^()\r\n]{1,50}\)(?:\^(?:[A-Za-z]|-?\d+))?)`
+const expression = atom + String.raw`(?:\s*[+*/-]\s*` + atom + '|' + product + '){0,8}'
 const bound = String.raw`(?:-?\d+|[A-Za-z]|[+-]?∞)`
 const limit = String.raw`lim\s+([A-Za-z])\s*(?:->|→)\s*(` + bound + ')\\s+(' + expression + ')'
 const sum = String.raw`sum\s+([A-Za-z])\s*=\s*(-?\d+)\s*\.\.\s*(` + bound + ')\\s+(' + expression + ')'
@@ -25,7 +27,9 @@ export function recognizeCalculus(input, parse) {
       '\\sum_{' + a + '=' + b + '}^{' + render(c) + '}',
       '\\int_{' + render(a) + '}^{' + render(b) + '}',
     ][index]
-    return { latex: prefix + ' ' + operand.latex + (index === 2 ? '\\,d' + d : ''), error: '' }
+    // The general parser reads f(x) as a product; here it is function notation.
+    const body = operand.latex.replace(/(?<![A-Za-z\\])([fghFGH]) \\cdot (?=\\left\()/gu, '$1')
+    return { latex: prefix + ' ' + body + (index === 2 ? '\\,d' + d : ''), error: '' }
   }
   return null
 }

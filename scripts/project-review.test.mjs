@@ -52,6 +52,15 @@ test('Vietnamese editorial checks respect accents, units and math', async () => 
   assert.equal(issues.length,3)
 })
 
+test('Vietnamese reduplication and abbreviations are not reported as mistakes', async () => {
+  const {checkVietnamese} = await import('../src/services/VietnameseReview.js')
+  const check = text => { const issues = []; checkVietnamese(text, m => issues.push(m)); return issues }
+  for (const text of ['Nhiệt độ luôn luôn tăng, từ từ rồi dần dần ổn định.', 'Ngày ngày, người người nhìn biển xanh xanh.', 'Con chuồn chuồn bay.',
+    'Theo Nguyễn et al. đã chứng minh, v.v. và nhiều tác giả.', 'Xem Fig. a, Eq. b và TS. nguyễn ở p. xii.', 'Chờ... rồi đo.', 'Kết thúc. Bắt đầu.']) assert.deepEqual(check(text), [], text)
+  assert.match(check('Kết quả của của mẫu')[0], /từ lặp/)
+  assert.match(check('Theo A et al. đã nêu. sau đó đo lại')[0], /viết hoa/)
+})
+
 test('search targets a chapter and counts formulas and custom source lines separately', async () => {
   const {findFormulas} = await import('../src/services/ProjectReview.js')
   const p = createProject('p',createTask('a',{type:'doc',content:[{type:'blockMath',attrs:{latex:'z^2'}}]}))

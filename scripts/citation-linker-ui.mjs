@@ -116,7 +116,7 @@ try {
   await page.keyboard.press(`${primaryKey}+Shift+c`)
   await dialog.getByRole('tab', { name: /Danh mục/ }).click()
   await dialog.getByLabel('Tên danh mục số gốc khi nhập').fill('Danh mục B')
-  await dialog.getByLabel('Dán BibTeX, RIS, DOI (mỗi dòng một) hoặc danh sách tài liệu dạng [1] …, [2] …').fill('[12] A. Brown, “A new reference,” Journal, 2020.\n[15] J. Lee, “Third,” Journal, 2022. doi:10.1000/lee')
+  await dialog.getByLabel('Dán BibTeX, RIS, CSL JSON, DOI (mỗi dòng một) hoặc danh sách tài liệu dạng [1] …, [2] …').fill('[12] A. Brown, “A new reference,” Journal, 2020.\n[15] J. Lee, “Third,” Journal, 2022. doi:10.1000/lee')
   await dialog.getByRole('button', { name: 'Thêm vào danh mục', exact: true }).click()
   await dialog.getByRole('tab', { name: 'Quét trích dẫn', exact: true }).click()
   assert.equal(await dialog.getByLabel('Danh mục số gốc dùng để đối chiếu [12]').locator('option').count(), 3)

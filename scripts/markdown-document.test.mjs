@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { importMarkdownAst, markdownAst, readMarkdown } from '../src/services/MarkdownDocument.js'
+import { frontMatter, importMarkdownAst, markdownAst, readMarkdown, splitFrontMatter } from '../src/services/MarkdownDocument.js'
 import { checkWordExport } from '../src/services/ConversionGuard.js'
 
 const attr = ['', [], []]
@@ -32,6 +32,19 @@ test('Markdown never resolves external images, file paths or unsupported links',
   assert.equal(warnings.length, 2)
   assert.match(JSON.stringify(document), /local\.jpg/)
   assert.equal(document.content[0].content.every(n => n.type === 'text' && !n.marks), true)
+})
+
+test('Markdown keeps the title, author and date in front matter', () => {
+  const header = frontMatter('Luận "A": phần 1', { author: 'Nguyễn A\nTrần B', date: '12/12/2026' })
+  assert.deepEqual(splitFrontMatter(header + '# Mở đầu'), { body: '\n# Mở đầu', metadata: { title: 'Luận "A": phần 1', author: 'Nguyễn A\nTrần B', date: '12/12/2026' } })
+  assert.equal(frontMatter('', {}), '')
+  assert.deepEqual(splitFrontMatter('---\r\ntitle: Bài viết\r\n---\r\nA'), { body: 'A', metadata: { title: 'Bài viết' } })
+})
+
+test('front matter that cannot be represented stays visible in the document', () => {
+  for (const input of ['---\ntitle: A\ntags: x\n---\nB', '---\ntitle: |\n  A\n---\nB', '---\ntitle: "A\n---\nB', '---\n\nĐoạn\n\n---\nB', 'A\n---\ntitle: A\n---']) {
+    assert.deepEqual(splitFrontMatter(input), { body: input, metadata: {} })
+  }
 })
 
 test('Markdown rejects empty, invalid UTF-8, oversized files and pending LaTeX conversion', async () => {
