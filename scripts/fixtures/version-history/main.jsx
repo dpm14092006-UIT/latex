@@ -2,6 +2,8 @@
 // Mounts the version history dialog on its own for scripts/version-history-ui.mjs.
 // The test injects window.desktopAPI and window.__versionFixture before load.
 import { createRoot } from 'react-dom/client'
+import { Editor } from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
 import StudioManager from '../../../src/components/StudioManager.jsx'
 import '../../../src/styles.css'
 import '../../../src/monochrome.css'
@@ -10,10 +12,17 @@ import '../../../src/obsidian.css'
 const fixture = window.__versionFixture || {}
 document.documentElement.dataset.theme = fixture.theme || 'light'
 document.body.classList.add('mono-root')
+const editor = fixture.editorDocument ? new Editor({
+  element: document.body.appendChild(document.createElement('div')),
+  extensions: [StarterKit.configure({ heading: { levels: [1, 2, 3] } })],
+  content: fixture.editorDocument,
+}) : null
+window.__versionEditor = editor
 window.__restoredDocuments = []
 window.__restoredWorkspaces = []
 createRoot(document.getElementById('root')).render(<StudioManager open initialTab="backup" onClose={() => {}}
   workspace={{ projects: [] }} currentTask={fixture.task || null} title={fixture.task?.title || ''}
+  editor={editor}
   onRestoreDocument={fixture.noRestoreDocument ? undefined : async task => { window.__restoredDocuments.push(task) }}
   onRestore={async id => { window.__restoredWorkspaces.push(id) }}
   onExport={async () => 'export'} onImport={async () => 'import'} onSnapshot={async () => window.desktopAPI?.backupWorkspace?.()} />)

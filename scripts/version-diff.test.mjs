@@ -110,3 +110,18 @@ test('findTaskInBackup reads legacy single-document snapshots by title', () => {
   assert.equal(findTaskInBackup(legacy, 't1', 'Bài cũ').task.document, legacy.document)
   assert.equal(findTaskInBackup(legacy, 't1', 'Bài khác'), null)
 })
+
+test('version names are local, normalized and pruned with expired snapshots', async () => {
+  const { saveVersionLabel, readVersionLabels, versionLabel } = await import('../src/services/VersionLabels.js')
+  const data = new Map()
+  const storage = { setItem: (id, s) => data.set(id, s), getItem: id => data.get(id), removeItem: id => data.delete(id) }
+  const backups = [{ id: 'one' }, { id: 'two' }]
+  saveVersionLabel(storage, backups, 'one', '  Trước   khi gửi   ')
+  assert.deepEqual(readVersionLabels(storage, backups), { one: 'Trước khi gửi' })
+  assert.equal(versionLabel('a'.repeat(90)).length, 80)
+  assert.throws(() => saveVersionLabel(storage, backups, 'gone', 'Đã hết hạn'))
+  saveVersionLabel(storage, backups.slice(1), 'two', 'Bản sau')
+  assert.deepEqual(readVersionLabels(storage, backups), { two: 'Bản sau' })
+  saveVersionLabel(storage, backups, 'two', '')
+  assert.equal(data.size, 0)
+})

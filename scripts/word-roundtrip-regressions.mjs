@@ -19,8 +19,8 @@ const schema = new Schema({ nodes: {
 const descendants = node => [node, ...(node.content || []).flatMap(descendants)]
 const textOf = document => descendants(document).map(node => node.text || '').join(' ').replace(/\s+/gu, ' ')
 const goBackend = await startGoBackendForTests()
-async function roundtrip(document, title) {
-  const exported = await goBackend.convertWord('export', toWordAst(document, title))
+async function roundtrip(document, title, settings = {}) {
+  const exported = await goBackend.convertWord('export', toWordAst(document, title, settings))
   const xml = strFromU8(unzipSync(exported.bytes)['word/document.xml'])
   const { ast } = await goBackend.convertWord('import', exported.bytes)
   const imported = await importWordAst(ast)
@@ -68,6 +68,41 @@ try {
   assert.ok(descendants(listResult.document).some(node => node.type === 'bulletList'), 'native Word conversion lost the list')
   console.log('PASS native DOCX list content survives with a valid editor structure')
 
+  const academicSource = { type: 'doc', content: [
+    { type: 'heading', attrs: { level: 1, label: 'chapter:method' }, content: [{ type: 'text', text: 'Phương pháp nghiên cứu' }] },
+    { type: 'paragraph', content: [
+      { type: 'text', text: 'Giả thuyết ' },
+      { type: 'citation', attrs: { key: 'smith2025', mode: 'narrative' } },
+      { type: 'text', text: ' và biểu thức ' },
+      { type: 'inlineMath', attrs: { latex: 'x^2' } },
+    ] },
+    { type: 'table', attrs: { caption: 'Kết quả mô phỏng', label: 'table:results', note: 'Số liệu minh họa.' }, content: [
+      { type: 'tableRow', content: [
+        { type: 'tableHeader', content: [paragraph('Biến')] },
+        { type: 'tableHeader', content: [paragraph('Giá trị')] },
+      ] },
+      { type: 'tableRow', content: [
+        { type: 'tableCell', content: [paragraph('x')] },
+        { type: 'tableCell', content: [paragraph('2')] },
+      ] },
+    ] },
+  ] }
+  const academicResult = await roundtrip(academicSource, 'Academic structure', {
+    bibliography: '@article{smith2025,author={Smith, Jane},title={Study},journal={Example Journal},year={2025}}',
+    citationStyle: 'apa',
+  })
+  const academicNodes = descendants(academicResult.document)
+  assert.ok(academicNodes.some(node => node.type === 'heading' && node.attrs.label === 'chapter:method' && textOf({ type: 'doc', content: [node] }).includes('Phương pháp nghiên cứu')))
+  assert.match(textOf(academicResult.document), /Smith.*2025/u, 'Word conversion should keep a human-readable academic citation')
+  assert.ok(academicNodes.some(node => node.type === 'inlineMath' && node.attrs.latex.replace(/[{}]/gu, '') === 'x^2'))
+  const academicTable = academicNodes.find(node => node.type === 'table')
+  assert.equal(academicTable.attrs.caption, 'Kết quả mô phỏng')
+  assert.equal(academicTable.attrs.label, 'table:results')
+  assert.equal(academicTable.content[0].content[0].type, 'tableHeader')
+  assert.match(textOf(academicResult.document), /Số liệu minh họa/)
+  assert.deepEqual(academicResult.warnings, [])
+  console.log('PASS native DOCX academic heading, citation, formula, labelled table, caption and note round trip')
+
   const pageResult = await roundtrip({ type: 'doc', content: [
     paragraph('BeforePageBreakToken'), { type: 'pageBreak' }, paragraph('AfterPageBreakToken'),
   ] }, 'Page break inspection')
@@ -75,6 +110,7 @@ try {
   assert.equal(xmlPageBreaks, 1, 'the exported DOCX must contain the requested page break')
   assert.match(textOf(pageResult.document), /BeforePageBreakToken/)
   assert.match(textOf(pageResult.document), /AfterPageBreakToken/)
+  assert.ok(pageResult.warnings.some(warning => warning.includes('ngắt trang Word chưa được giữ')))
   console.log('PAGE_BREAK_OBSERVATION', JSON.stringify({
     exportedDocxPageBreaks: xmlPageBreaks,
     importedPandocBlocks: pageResult.ast.blocks.map(block => block.t),

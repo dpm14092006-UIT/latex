@@ -62,13 +62,6 @@ function wordsOf(normalized) {
   return normalized ? normalized.split(' ') : []
 }
 
-function occurrences(padded, phrase) {
-  const needle = ` ${phrase} `
-  const found = []
-  for (let at = padded.indexOf(needle); at !== -1; at = padded.indexOf(needle, at + 1)) found.push(at)
-  return found
-}
-
 /**
  * Core window search over already-normalized texts. Returns the hit with
  * `{ pageIndex, index, length, score, unique }` or null.
@@ -86,39 +79,47 @@ function searchWindows(texts, snippet, { nearPage } = {}) {
       const phrase = words.slice(start, start + size).join(' ')
       // A short snippet must still be distinctive enough to mean anything.
       if (phrase.replace(/ /g, '').length < (size >= MIN_WINDOW ? 8 : 12)) continue
-      const hits = []
-      padded.forEach((text, pageIndex) => {
-        for (const at of occurrences(text, phrase)) hits.push(extendHit(texts[pageIndex], words, { pageIndex, index: at, length: phrase.length, start, size }))
-      })
-      if (!hits.length) continue
-      if (hits.length === 1) {
-        if (!best || hits[0].length > best.length) best = { ...hits[0], unique: true }
-      } else if (!uniqueOnly && !fallback) {
-        fallback = { hits, size }
+      // Keep just the nearest hit, extending it once. After the first fallback
+      // we only care about uniqueness, so stop scanning at the second hit.
+      const needle = ` ${phrase} `
+      let count = 0, candidate, distance = Infinity
+      pages: for (let pageIndex = 0; pageIndex < padded.length; pageIndex++) {
+        const text = padded[pageIndex]
+        for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + 1)) {
+          count++
+          if (count > 1 && (uniqueOnly || fallback)) break pages
+          const delta = nearPage ? Math.abs(pageIndex + 1 - nearPage) : 0
+          if (!candidate || delta < distance) {
+            candidate = { pageIndex, index: at, length: phrase.length, start, size }
+            distance = delta
+          }
+        }
+      }
+      if (count === 1) {
+        const hit = extendHit(texts[candidate.pageIndex], words, candidate)
+        if (!best || hit.length > best.length) best = { ...hit, unique: true }
+      } else if (count > 1 && !uniqueOnly && !fallback) {
+        fallback = { hit: extendHit(texts[candidate.pageIndex], words, candidate), count }
       }
     }
     return best
   }
-  const full = Math.min(MAX_WINDOW, words.length)
   for (let size = maxSize; size >= minSize; size -= 1) {
     const hit = tryWindows(size, false)
-    if (hit) return { ...hit, score: Math.min(1, hit.matched / full) }
+    if (hit) return { ...hit, score: Math.min(1, hit.matched / maxSize) }
   }
   // Three words may still be unique; shorter windows are never trusted.
   if (minSize > 3) {
     const hit = tryWindows(3, true)
-    if (hit) return { ...hit, score: Math.min(1, hit.matched / full) * .75 }
+    if (hit) return { ...hit, score: Math.min(1, hit.matched / maxSize) * .75 }
   }
   if (!fallback) return null
   // Several equally good places: take the one nearest the hint (or the first).
-  const ordered = [...fallback.hits].sort((a, b) => nearPage
-    ? Math.abs(a.pageIndex + 1 - nearPage) - Math.abs(b.pageIndex + 1 - nearPage)
-    : 0)
-  const hit = ordered[0]
+  const { hit, count } = fallback
   return {
     ...hit,
     unique: false,
-    score: Math.min(1, hit.matched / full) / fallback.hits.length,
+    score: Math.min(1, hit.matched / maxSize) / count,
   }
 }
 
@@ -154,6 +155,11 @@ function extendHit(text, words, hit) {
  */
 export function findBestMatch(haystackPages, snippet, options = {}) {
   const texts = (haystackPages || []).map(page => normalizeForMatch(page))
+  return findNormalizedMatch(texts, snippet, options)
+}
+
+// PDF pages from buildPageText already have normalized text and offset maps.
+export function findNormalizedMatch(texts, snippet, options = {}) {
   const hit = searchWindows(texts, snippet, options)
   if (!hit) return null
   return { page: hit.pageIndex + 1, pageIndex: hit.pageIndex, index: hit.index, length: hit.length, score: hit.score, unique: hit.unique }
@@ -165,6 +171,11 @@ export function findBestMatch(haystackPages, snippet, options = {}) {
  * normalized text, `map[i]` its raw offset, `itemStarts[k]` the raw offset of item k.
  */
 export function buildPageText(items) {
+  const { raw, itemStarts } = joinPageItems(items)
+  return { raw, itemStarts, ...normalizeWithMap(raw) }
+}
+
+function joinPageItems(items) {
   let raw = ''
   const itemStarts = []
   ;(items || []).forEach((item, index) => {
@@ -177,8 +188,7 @@ export function buildPageText(items) {
     raw += item.str || ''
     if (item.hasEOL && index === items.length - 1) raw += '\n'
   })
-  const { text, map } = normalizeWithMap(raw)
-  return { raw, text, map, itemStarts }
+  return { raw, itemStarts }
 }
 
 function isNewLine(previous, item) {
@@ -254,7 +264,7 @@ export function textAroundPoint(items, x, y, wordCount = 12) {
   const target = list[nearest]
   const tolerance = Math.max(target.height * 4, 40)
   if (nearestDistance > tolerance * 3) return ''
-  const { raw, itemStarts } = buildPageText(list)
+  const { raw, itemStarts } = joinPageItems(list)
   const ratio = target.width > 0 ? Math.max(0, Math.min(1, (x - target.x) / target.width)) : 0
   const offset = itemStarts[nearest] + Math.min(target.str.length, Math.round(ratio * target.str.length))
   // Undo end-of-line hyphenation so a broken word counts (and matches) as one.

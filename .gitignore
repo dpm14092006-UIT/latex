@@ -11,8 +11,10 @@ references/*
 !references/README.md
 tools/pandoc/
 test-results/
-artifacts/
 design-preview/
+artifacts/*
+!artifacts/perf06-image-preview-controlled-clean.json
+!artifacts/perf06-image-preview-large-controlled.json
 public/mathlive/
 public/spellcheck/
 build/.mac-preflight/

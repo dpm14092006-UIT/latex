@@ -1,14 +1,14 @@
 import ToggleChoice from './ToggleChoice.jsx'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SpellcheckClient } from '../services/SpellcheckClient.js'
 import { createSpellcheckPlugin, spellcheckPluginKey, showRichSpellcheckErrors } from '../services/SpellcheckExtension.js'
 import { richSpellcheckSegments, locateSpellcheckErrors, replaceRichSpelling, replaceSpellingField } from '../services/SpellcheckSegments.js'
-import { sanitizeSpellcheckSettings, parsePersonalWords, MAX_PERSONAL_FILE_BYTES } from '../services/SpellcheckSettings.js'
+import { sanitizeSpellcheckSettings, sanitizePersonalWords, combineSpellcheckWords, parsePersonalWords, MAX_PERSONAL_FILE_BYTES } from '../services/SpellcheckSettings.js'
 import { loadPersonalDictionary, mutatePersonalDictionary, watchPersonalDictionary } from '../services/PersonalDictionary.js'
 
 const occurrenceKey = error => `${error.target.kind}:${error.target.from ?? error.target.pos ?? ''}:${error.from}:${error.original}`
 
-export default function SpellcheckTools({ editor, sourceView, source, sourceMode, title, onTitle, settings, onSettings, readOnly = false, drawerOpen = false, onCloseDrawer }) {
+export default function SpellcheckTools({ editor, sourceView, source, sourceMode, title, onTitle, settings, onSettings, projectWords: rawProjectWords = [], onProjectWords, readOnly = false, drawerOpen = false, onCloseDrawer }) {
   const preference = sanitizeSpellcheckSettings(settings.spellcheck)
   const enabled = preference.enabled && !readOnly
   const [version, setVersion] = useState(0)
@@ -19,6 +19,7 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
   const [notice, setNotice] = useState('')
   const [truncated, setTruncated] = useState(false)
   const [dictionaryPanel, setDictionaryPanel] = useState(false)
+  const [dictionaryScope, setDictionaryScope] = useState('personal')
   const [wordInput, setWordInput] = useState('')
   const [wordFilter, setWordFilter] = useState('')
   const [fieldUndo, setFieldUndo] = useState(null)
@@ -33,7 +34,8 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
   const importInput = useRef(null)
   const focusReturn = useRef(null)
   const popupRef = useRef(null)
-  current.current = { source, editor, title, settings, errors, sourceMode, personal, locale: preference.locale }
+  const projectDictionary = useMemo(() => sanitizePersonalWords(rawProjectWords), [rawProjectWords])
+  current.current = { source, editor, title, settings, errors, sourceMode, personal, locale: preference.locale, projectDictionary }
 
   useEffect(() => {
     const worker = new SpellcheckClient()
@@ -96,7 +98,7 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
     // the current list until it is replaced instead of blinking empty. Real
     // changes - text, locale, dictionary or ignore lists - clear it at once.
     // Document edits clear it in the transaction handler.
-    const text = JSON.stringify([enabled, sourceMode, scannedSource, title, settings.abstract, settings.abstractEnabled, preference.locale, personal.words, [...ignoredWords], [...ignoredOnce]])
+    const text = JSON.stringify([enabled, sourceMode, scannedSource, title, settings.abstract, settings.abstractEnabled, preference.locale, personal.words, projectDictionary, [...ignoredWords], [...ignoredOnce]])
     if (scannedText.current !== text) { scannedText.current = text; setPopup(null); setErrors([]); setTruncated(false) }
     if (!enabled) { client.current?.destroy(); setStatus(readOnly ? 'Tổng hợp chỉ xem — kiểm tra ở tab gốc.' : 'Đã tắt'); return }
     if (!dictionaryReady || composing || !editor || (sourceMode && !sourceView)) return
@@ -106,7 +108,7 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
       const document = editor.state.doc
       const segments = sourceMode ? [] : richSpellcheckSegments(document, { title, abstract: settings.abstract, abstractEnabled: settings.abstractEnabled })
       try {
-        const result = await client.current.request('scan', { locale: preference.locale, words: personal.words, source: scannedSource ?? undefined, segments: segments.map(({ id, text }) => ({ id, text })) })
+        const result = await client.current.request('scan', { locale: preference.locale, words: combineSpellcheckWords(personal.words, projectDictionary), source: scannedSource ?? undefined, segments: segments.map(({ id, text }) => ({ id, text })) })
         if (requestRevision !== revision.current || editor.isDestroyed || editor.state.doc !== document || (sourceMode && current.current.source !== scannedSource)) return
         const caret = sourceMode ? sourceView?.hasFocus ? sourceView.state.selection.main.head : null : editor.view.hasFocus() ? editor.state.selection.from : null
         const located = (sourceMode ? result.errors : locateSpellcheckErrors(result.errors, segments)).filter(error => {
@@ -119,7 +121,7 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
       }
     }, 350)
     return () => { clearTimeout(timer); client.current?.cancel() }
-  }, [enabled, readOnly, dictionaryReady, composing, editor, sourceView, sourceMode, scannedSource, title, settings.abstract, settings.abstractEnabled, preference.locale, personal, version, ignoredWords, ignoredOnce])
+  }, [enabled, readOnly, dictionaryReady, composing, editor, sourceView, sourceMode, scannedSource, title, settings.abstract, settings.abstractEnabled, preference.locale, personal, projectDictionary, version, ignoredWords, ignoredOnce])
 
   useEffect(() => {
     showRichSpellcheckErrors(editor, sourceMode ? [] : errors)
@@ -139,7 +141,7 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
     setSuggestions(null)
     try {
       const state = current.current
-      const result = await client.current.request('suggest', { word: error.original, locale: state.locale, words: state.personal.words })
+      const result = await client.current.request('suggest', { word: error.original, locale: state.locale, words: combineSpellcheckWords(state.personal.words, state.projectDictionary) })
       if (revision.current === requestRevision) setSuggestions(result.suggestions)
     } catch (error) { if (error.name !== 'AbortError') { setNotice(error.message); setSuggestions([]) } }
   }, [])
@@ -183,8 +185,19 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
 
   const changeDictionary = async (action, input) => {
     try {
-      const value = await mutatePersonalDictionary(action, input)
-      setPersonal(value); setDictionaryReady(true); setWordInput(''); setNotice('Đã lưu từ điển cá nhân.'); setPopup(null)
+      if (dictionaryScope === 'personal') {
+        const value = await mutatePersonalDictionary(action, input)
+        setPersonal(value); setDictionaryReady(true); setNotice('Đã lưu từ điển cá nhân.')
+      } else {
+        const existing = projectDictionary
+        const incoming = action === 'merge' ? sanitizePersonalWords(input) : sanitizePersonalWords([input])
+        const words = action === 'remove'
+          ? existing.filter(word => word !== incoming[0])
+          : sanitizePersonalWords([...existing, ...incoming])
+        onProjectWords(words)
+        setNotice('Đã lưu thuật ngữ cho toàn dự án.')
+      }
+      setDictionaryReady(true); setWordInput(''); setPopup(null)
     } catch (error) { setNotice(`Không lưu được: ${error.message}`) }
   }
   const replace = replacement => {
@@ -214,9 +227,10 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
     if (error.target.kind === 'rich' || error.target.kind === 'attribute') editor?.commands.scrollIntoView()
     void openError(error, anchor)
   }
+  const selectedWords = dictionaryScope === 'personal' ? personal.words : projectDictionary
   const exportWords = () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ version: 1, words: personal.words }, null, 2)], { type: 'application/json' }))
-    const link = document.createElement('a'); link.href = url; link.download = 'english-personal-dictionary.json'; link.click()
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ version: 1, words: selectedWords }, null, 2)], { type: 'application/json' }))
+    const link = document.createElement('a'); link.href = url; link.download = dictionaryScope === 'personal' ? 'personal-dictionary.json' : 'project-terms.json'; link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   const importWords = async event => {
@@ -228,7 +242,7 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
       await changeDictionary('merge', parsePersonalWords(await file.text()))
     } catch (error) { setNotice(error.message) }
   }
-  const filteredWords = personal.words.filter(word => word.toLowerCase().includes(wordFilter.toLowerCase()))
+  const filteredWords = selectedWords.filter(word => word.toLocaleLowerCase('vi').includes(wordFilter.toLocaleLowerCase('vi')))
   const undoField = () => {
     if (!fieldUndo || readOnly) return
     const value = fieldUndo.kind === 'title' ? title : settings.abstract
@@ -238,29 +252,33 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
     setFieldUndo(null)
   }
 
+  const vietnamese = preference.locale === 'vi-VN'
+  const language = vietnamese ? 'tiếng Việt' : 'tiếng Anh'
   return <>
     {drawerOpen && <aside className="tool-drawer spellcheck-tools" aria-label="Chính tả">
       <div className="tool-drawer-head"><strong>Chính tả</strong><button type="button" className="btn btn--icon btn--ghost" aria-label="Đóng ngăn chính tả" title="Đóng" onClick={onCloseDrawer}>×</button></div>
       <div className="spellcheck-toolbar">
-        <label><input type="checkbox" aria-label="Bật kiểm tra chính tả tiếng Anh" checked={preference.enabled} disabled={readOnly} onChange={event => onSettings(previous => ({ ...previous, spellcheck: { ...preference, enabled: event.target.checked } }))} /> Kiểm tra tiếng Anh</label>
-        <ToggleChoice label="Biến thể tiếng Anh" value={preference.locale} disabled={readOnly} options={[['en-US', 'Anh Mỹ'], ['en-GB', 'Anh Anh']]} onChange={locale => onSettings(previous => ({ ...previous, spellcheck: { ...preference, locale } }))} />
+        <label><input type="checkbox" aria-label={"Bật kiểm tra chính tả " + language} checked={preference.enabled} disabled={readOnly} onChange={event => onSettings(previous => ({ ...previous, spellcheck: { ...preference, enabled: event.target.checked } }))} /> Kiểm tra {language}</label>
+        <ToggleChoice label="Ngôn ngữ chính tả" value={vietnamese ? 'vi-VN' : 'en-US'} disabled={readOnly} options={[['en-US','English'],['vi-VN','Tiếng Việt']]} onChange={locale => onSettings(previous => ({ ...previous, spellcheck: { ...preference, locale } }))} />
+        {!vietnamese && <ToggleChoice label="Biến thể tiếng Anh" value={preference.locale} disabled={readOnly} options={[['en-US', 'Anh Mỹ'], ['en-GB', 'Anh Anh']]} onChange={locale => onSettings(previous => ({ ...previous, spellcheck: { ...preference, locale } }))} />}
         <div className="tool-drawer-tabs" role="group" aria-label="Nội dung chính tả">
           <button type="button" aria-pressed={!dictionaryPanel} onClick={() => { setDictionaryPanel(false); setVersion(value => value + 1) }}>Lỗi{enabled && errors.length ? ` (${errors.length})` : ''}</button>
-          <button type="button" aria-pressed={dictionaryPanel} onClick={() => setDictionaryPanel(true)}>Từ điển cá nhân ({personal.words.length})</button>
+          <button type="button" aria-pressed={dictionaryPanel} onClick={() => setDictionaryPanel(true)}>Từ điển cá nhân ({personal.words.length + projectDictionary.length})</button>
         </div>
         {fieldUndo && <button type="button" disabled={readOnly} onClick={undoField}>Hoàn tác sửa {fieldUndo.kind === 'title' ? 'tiêu đề' : 'Abstract'}</button>}
         <span role="status" className="spellcheck-status">{readOnly ? 'Bản tổng hợp chỉ xem — kiểm tra ở tài liệu gốc.' : preference.enabled ? `${sourceMode ? 'Mã LaTeX' : 'Bản thảo'} · ${status}` : 'Đã tắt'}</span>
       </div>
-      <section className="spellcheck-panel" aria-label={dictionaryPanel ? 'Từ điển cá nhân tiếng Anh' : 'Danh sách lỗi chính tả'}>
+      <section className="spellcheck-panel" aria-label={dictionaryPanel ? 'Từ điển cá nhân ' + language : 'Danh sách lỗi chính tả'}>
       {notice && <p role="status">{notice} <button type="button" aria-label="Đóng thông báo chính tả" onClick={() => setNotice('')}>×</button></p>}
       {dictionaryPanel ? <>
-        <form onSubmit={event => { event.preventDefault(); void changeDictionary('add', wordInput) }}><input aria-label="Từ cá nhân mới" maxLength={64} value={wordInput} onChange={event => setWordInput(event.target.value)} placeholder="Thuật ngữ hoặc tên riêng" /><button type="submit" disabled={!wordInput.trim()}>Thêm từ</button><button type="button" onClick={() => importInput.current.click()}>Nhập từ điển</button><button type="button" onClick={exportWords}>Xuất từ điển</button><input ref={importInput} type="file" accept=".json,.txt" hidden onChange={importWords} /></form>
-        <p>Từ cá nhân được lưu trên máy. Dùng Nhập/Xuất để chuyển máy; danh sách này không nằm trong sao lưu .vls hoặc đồng bộ LAN.</p>
+        <ToggleChoice label="Phạm vi thuật ngữ" value={dictionaryScope} disabled={readOnly} options={[["personal", "Cá nhân"], ["project", "Dự án"]]} onChange={setDictionaryScope} />
+        <form onSubmit={event => { event.preventDefault(); void changeDictionary('add', wordInput) }}><input aria-label="Thuật ngữ mới" maxLength={64} value={wordInput} onChange={event => setWordInput(event.target.value)} placeholder="Thuật ngữ hoặc tên riêng" /><button type="submit" disabled={readOnly || !wordInput.trim()}>Thêm từ</button><button type="button" disabled={readOnly} onClick={() => importInput.current.click()}>Nhập từ điển</button><button type="button" onClick={exportWords}>Xuất từ điển</button><input ref={importInput} type="file" accept=".json,.txt" hidden onChange={importWords} /></form>
+        <p>{dictionaryScope === 'personal' ? 'Từ cá nhân được lưu trên máy và dùng trong mọi tài liệu. Dùng Nhập/Xuất để chuyển máy; danh sách này không nằm trong sao lưu .vls hoặc đồng bộ LAN.' : 'Thuật ngữ được lưu trong dự án, dùng chung giữa các chương và đi theo workspace, sao lưu, đồng bộ dự án.'}</p>
         <input aria-label="Tìm từ cá nhân" value={wordFilter} onChange={event => setWordFilter(event.target.value)} placeholder="Tìm trong từ điển…" />
-        <ul className="spellcheck-word-list">{filteredWords.slice(0, 200).map(word => <li key={word}><span>{word}</span><button type="button" aria-label={`Xóa từ ${word}`} onClick={() => { void changeDictionary('remove', word) }}>Xóa</button></li>)}</ul>
+        <ul className="spellcheck-word-list">{filteredWords.slice(0, 200).map(word => <li key={word}><span>{word}</span><button type="button" disabled={readOnly} aria-label={`Xóa từ ${word}`} onClick={() => { void changeDictionary('remove', word) }}>Xóa</button></li>)}</ul>
         {filteredWords.length > 200 && <p>Hiển thị 200 từ đầu. Dùng tìm kiếm để thu hẹp danh sách.</p>}
       </> : <>
-        <p>Chỉ kiểm tra chính tả tiếng Anh. Chọn từng lỗi để xem gợi ý; từ đúng nhưng dùng sai ngữ cảnh và ngữ pháp chưa được kiểm tra.</p>
+        <p>Kiểm tra chính tả {language}. Chọn từng lỗi để xem gợi ý; từ đúng nhưng dùng sai ngữ cảnh và ngữ pháp chưa được kiểm tra.</p>
         {sourceMode && <p>Macro chưa biết và vùng toán/mã được bỏ qua. Văn bản trong công thức cũng được bỏ qua.</p>}
         {truncated && <p role="status">Đã đạt giới hạn 2.000 lỗi. Sửa các lỗi hiện tại rồi kiểm tra lại.</p>}
         <ul className="spellcheck-error-list">{errors.slice(0, 200).map(error => <li key={error.id}><button type="button" onClick={event => jump(error, event.currentTarget)}><strong>{error.original}</strong><small>{error.label}</small><span>{error.context}</span></button></li>)}</ul>

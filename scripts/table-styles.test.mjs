@@ -139,6 +139,15 @@ test('merged cells stay inside their columns and grid rules skip continuing rows
   assert.match(shaded, /\\rowcolor\[HTML\]\{E6E6E6\}\\multirow\{-2\}\{[*=]\}\{\\textbf\{Nhóm\}\}/)
 })
 
+test('grid rules split on both sides of a continuing multi-column cell', () => {
+  const latex = tableLatexPreview(table({ tableStyle: 'grid' }, [
+    [cell('tableCell', 'L'), cell('tableCell', 'M', { rowspan: 3, colspan: 2 }), cell('tableCell', 'R')],
+    [cell('tableCell', 'L2'), cell('tableCell', 'R2')],
+    [cell('tableCell', 'L3'), cell('tableCell', 'R3')],
+  ]))
+  assert.deepEqual(latex.split('\n').filter(line => line.includes('\\cline')), Array(2).fill('\\cline{1-1}\\cline{4-4}'))
+})
+
 test('a rowspan past the last row still closes a grid table', () => {
   const latex = tableLatexPreview(table({ tableStyle: 'grid' }, [
     [cell('tableCell', 'A', { rowspan: 9 }), cell('tableCell', '1')],

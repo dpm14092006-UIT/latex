@@ -108,3 +108,22 @@ test('preferred model skips previews and lite variants', () => {
   assert.equal(preferredModel([{ id: 'models/gemini-2.5-pro' }]), 'models/gemini-2.5-pro')
   assert.equal(preferredModel([{ id: 'models/gemini-exp-1206' }]), 'models/gemini-exp-1206')
 })
+
+test('image OCR is opt-in, sends just the PNG to the configured model and refuses partial output', async t => {
+  const data = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+  let finishReason = 'STOP'
+  const { gemini, calls } = await setup(t, url => url.endsWith(':generateContent')
+    ? json(200, { candidates: [{ finishReason, content: { parts: [{ text: 'hidden', thought: true }, {text: '\\[x^2\\]'}] } }] })
+    : json(200, models))
+  await gemini.setKey(KEY)
+  await assert.rejects(gemini.formulaImage({ data }), /xác nhận/)
+  await assert.rejects(gemini.formulaImage({ consent: true, data: 'not a png' }), /PNG/)
+  assert.equal(calls.length, 1)
+  assert.equal(await gemini.formulaImage({ consent: true, data, text: 'private document' }), 'x^2')
+  const request = JSON.parse(calls[1].init.body)
+  assert.deepEqual(request.contents[0].parts, [{ inlineData: { mimeType: 'image/png', data } }])
+  assert.ok(!calls[1].init.body.includes('private document'))
+  assert.equal(calls[1].init.redirect, 'error')
+  finishReason = 'MAX_TOKENS'
+  await assert.rejects(gemini.formulaImage({ consent: true, data }), /không hoàn tất/)
+})

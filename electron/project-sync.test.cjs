@@ -60,9 +60,13 @@ test('Internet pairing requires approval, scopes data to one project and keeps l
   assert.equal(task(b, 'task-b').sourceTrusted, true)
   assert.equal(client.status().projectSync[0].via, 'relay')
   task(b).document = doc('Edited from Windows through Internet')
+  task(b).notes = [{ id:'todo', text:'Shared review', todo:true, done:false, anchor:null }]
+  task(b, 'task-b').notes = [{id:'local', text:'Private comment', todo:false, done:false, anchor:null}]
   await sync(client, b)
   const merged = await sync(host, a)
   assert.match(JSON.stringify(task(merged).document), /Edited from Windows/)
+  assert.deepEqual(task(merged).notes, task(b).notes)
+  assert.doesNotMatch(JSON.stringify(merged), /Private comment/)
   assert.equal(host.status().projectSync[0].peers[0].online, true)
 })
 
@@ -258,4 +262,56 @@ test('shutdown aborts services created during a pending enable operation', async
     delay(3000).then(() => { throw new Error('Shutdown waited for an orphan service') }),
   ])
   assert.ok(spare.status().projectSync.every(group => !group.connected))
+})
+
+test('whole-workspace configure and project enable are serialized', async t => {
+  const { create, url } = await setup(t)
+  const service = await create('configure-enable-race')
+  const configuring = service.configure('host', workspace('configure-enable-race'))
+  const enabling = service.enable('project-configure-enable-race', workspace('configure-enable-race'), url)
+  const [configured, enabled] = await Promise.allSettled([configuring, enabling])
+
+  assert.equal(configured.status, 'fulfilled')
+  assert.equal(enabled.status, 'rejected')
+  assert.match(enabled.reason.message, /đồng bộ LAN toàn workspace/u)
+  assert.equal(service.status().mode, 'host')
+  assert.deepEqual(service.status().projectSync, [])
+})
+
+test('whole-workspace configure and project join are serialized', async t => {
+  const { create, code } = await setup(t)
+
+  const configuredFirst = await create('configure-join-race')
+  const configuring = configuredFirst.configure('host', workspace('configure-join-race'))
+  const joining = configuredFirst.join(code, workspace('configure-join-race'))
+  const [configured, joined] = await Promise.allSettled([configuring, joining])
+  assert.equal(configured.status, 'fulfilled')
+  assert.equal(joined.status, 'rejected')
+  assert.match(joined.reason.message, /đồng bộ LAN toàn workspace/u)
+  assert.equal(configuredFirst.status().mode, 'host')
+  assert.equal(configuredFirst.status().pendingJoin, null)
+
+  const joinedFirst = await create('join-configure-race')
+  const joiningFirst = joinedFirst.join(code, workspace('join-configure-race'))
+  const configuringSecond = joinedFirst.configure('host', workspace('join-configure-race'))
+  const [joinedResult, configuredResult] = await Promise.allSettled([joiningFirst, configuringSecond])
+  assert.equal(joinedResult.status, 'fulfilled')
+  assert.equal(configuredResult.status, 'rejected')
+  assert.match(configuredResult.reason.message, /Tắt đồng bộ project/u)
+  assert.ok(joinedFirst.status().pendingJoin)
+  assert.equal(joinedFirst.status().mode, 'off')
+})
+
+test('shutdown prevents a queued workspace configure from starting', async t => {
+  const { create } = await setup(t)
+  const service = await create('configure-shutdown-race')
+  const configuring = service.configure('host', workspace('configure-shutdown-race'))
+  const stopping = service.stop()
+  const [configured, stopped] = await Promise.allSettled([configuring, stopping])
+
+  assert.equal(configured.status, 'rejected')
+  assert.match(configured.reason.message, /đang dừng/u)
+  assert.equal(stopped.status, 'fulfilled')
+  assert.equal(service.status().mode, 'off')
+  assert.deepEqual(service.status().projectSync, [])
 })

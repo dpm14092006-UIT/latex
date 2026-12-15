@@ -8,6 +8,7 @@ const unicodeScriptPattern = new RegExp(`[${unicodeScriptCharacters}]`, 'u')
 // Keep an entire chemical token together: H₂O and SO₄²⁻ must not be split.
 export function unicodeScriptFormulas(input) {
   const text = String(input ?? '')
+  if (!unicodeScriptPattern.test(text)) return []
   return [...text.matchAll(unicodeFormulaPattern)].filter(match => unicodeScriptPattern.test(match[0])).map(match => {
     const source = match[0]
     const chemical = /^[A-Z]/.test(source) && source.replace(/[^A-Za-z]/g, '').length > 1

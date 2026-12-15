@@ -2,8 +2,21 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { clampHeadingLevels, isValidDocument, sanitizeDocumentTemplates, sanitizeFormulaTemplates } from '../src/services/DocumentData.js'
 import { imageStats } from '../src/services/DocumentSerializer.js'
+import { documentMetrics } from '../src/editor/DocumentMetrics.js'
 import { assetBudgetError, matchesImageSignature, validateAssetFileBatch } from '../src/services/ProjectAssets.js'
 import { createProject, createTask, sanitizeWorkspace } from '../src/services/WorkspaceData.js'
+
+test('document metrics separate blocks and formulas but keep formatting runs in one word', () => {
+  const text = text => ({ type: 'text', text })
+  const doc = { type: 'doc', content: [
+    { type: 'heading', attrs: { level: 1 }, content: [text('Mở đầu')] },
+    { type: 'paragraph', content: [text('Nghiên '), text('c'), { ...text('ứu'), marks: [{ type: 'bold' }] }] },
+    { type: 'paragraph', content: [text('trước'), { type: 'inlineMath' }, text('sau'), { type: 'hardBreak' }, text('tiếp')] },
+    { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'blockMath' }] }] }] },
+    { type: 'imageBlock', attrs: { get src() { throw Error('Counting images should not read payloads') } } },
+  ] }
+  assert.deepEqual(documentMetrics(doc), { wordCount: 7, formulaCount: 2, imageCount: 1, outline: [{ label: 'Mở đầu', level: 1 }] })
+})
 
 test('image captions are optional and limited to 500 characters', () => {
   const image = { type: 'imageBlock', attrs: { src: 'data:image/png;base64,iVBORw0KGgo=' } }

@@ -1,80 +1,67 @@
-import { cloneElement, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { formatShortcut, matchesShortcut } from './services/KeyboardShortcuts.js'
-import { createPortal } from 'react-dom'
+import { useEditorNavigation } from './hooks/useEditorNavigation.js'
+import { useSourceConversion } from './hooks/useSourceConversion.js'
+import { useWorkspaceLayout } from './hooks/useWorkspaceLayout.js'
+import { editorSnapshot, useWorkspacePersistence } from './hooks/useWorkspacePersistence.js'
+import { useWorkspaceSync } from './hooks/useWorkspaceSync.js'
+import { useApplicationDialogFocus } from './hooks/useApplicationDialogFocus.js'
+import { useDocumentViewActions } from './hooks/useDocumentViewActions.js'
+import { useWorkspaceSnapshotActions } from './hooks/useWorkspaceSnapshotActions.js'
+import { useToolDrawerActions } from './hooks/useToolDrawerActions.js'
+import { usePdfOutput } from './hooks/usePdfOutput.js'
+import { createPdfNavigation } from './editor/PdfNavigation.js'
+import { cloneElement, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { formatShortcut } from './services/KeyboardShortcuts.js'
 import { createRoot } from 'react-dom/client'
 import { useEditor } from '@tiptap/react'
-import { Extension } from '@tiptap/core'
-import { ImageBlock } from './services/ImageBlock.js'
-import { Plugin, Selection } from '@tiptap/pm/state'
-import StarterKit from '@tiptap/starter-kit'
-import Placeholder from '@tiptap/extension-placeholder'
-import { CachedBlockMath as BlockMath, CachedInlineMath as InlineMath } from './services/CachedMath.js'
-import { TableRow, TableCell, TableHeader } from '@tiptap/extension-table'
-import TextAlign from '@tiptap/extension-text-align'
-import { AcademicAttributes, AcademicTable, Citation, CrossReference, Footnote } from './services/AcademicNodes.js'
 import { HIGHLIGHT_COLORS, TEXT_COLORS, normalizeDocumentContent } from './services/RichTextFormats.js'
 import { lanSyncLabel, syncAttentionMessage } from './services/LanSyncStatus.js'
-import { richTextExtensions } from './services/RichTextExtensions.js'
 import { sanitizeSettings } from './services/DocumentSettings.js'
-import { assetBudgetError, base64ByteLength, validateAssetFileBatch, validateAssets, bytesToBase64 } from './services/ProjectAssets.js'
-import { acceptsSourceEdit, MAX_DOCUMENT_IMAGES, MAX_TOTAL_DOCUMENT_IMAGE_BYTES } from './services/DocumentLimits.js'
-import { exportWorkspace, importLatexProject } from './services/ArchiveService.js'
-import { readLatexSource, readWord } from './services/WordDocument.js'
 import { createFileActions } from './editor/FileActions.js'
-import { matchingConversion } from './services/ConversionGuard.js'
-import { updateMathNode } from './services/MathNodeTransforms.js'
-import { bibtexForCompile, parseBibtex, resolveCitationStyle } from './services/Bibliography.js'
-import { CITATION_REFRESH } from './services/AcademicNodes.js'
-import ReferencesDialog from './components/ReferencesDialog.jsx'
-import StudioManager from './components/StudioManager.jsx'
+import { useCompileInput } from './hooks/useCompileInput.js'
+import { documentMetrics } from './editor/DocumentMetrics.js'
 import useAppUpdates from './hooks/useAppUpdates.js'
 import { updateSummary } from './components/UpdatePanel.jsx'
-import { ArrowLeft, ArrowRight, BookOpen, Copy, Download, Eye, FileCode2, FileDown, FilePenLine, FilePlus2, FileUp, Folder, FolderInput, FolderPlus, History, ListTree, PanelTopOpen, Pencil, Save, Settings2, Sigma, Sparkles, SpellCheck, Trash2 } from 'lucide-react'
-import { Group, Panel, Separator, useDefaultLayout } from 'react-resizable-panels'
+import { BookOpen, Copy, Download, Eye, FileCode2, FileDown, FilePenLine, FilePlus2, FileUp, Folder, FolderInput, FolderPlus, History, ListTree, PanelTopOpen, Pencil, Save, Settings2, Sigma, Sparkles, SpellCheck, Trash2 } from 'lucide-react'
 import { normalizeFormulaInput } from './math-input.js'
-import { containsUntrustedLatex, UNTRUSTED_LATEX_INSERT_META, UNTRUSTED_LATEX_TEMPLATE_META } from './services/UntrustedLatex.js'
+import { containsUntrustedLatex } from './services/UntrustedLatex.js'
 import {
   builtInDocumentTemplates,
   builtInTemplates,
   defaultDocumentTemplate,
-  imageStats,
   normalizeDocumentDelimiters,
   normalizeDocumentHeadings,
-  reconcileEditorImagesIntoLatexSource,
   starter,
-  textIn,
-  toLatex,
 } from './services/DocumentSerializer.js'
-import { isValidDocument, sanitizeDocumentTemplates, sanitizeFormulaTemplates } from './services/DocumentData.js'
+import { isValidDocument } from './services/DocumentData.js'
 import { LocalDocumentStore } from './services/LocalDocumentStore.js'
-import { workspaceRecords, sameRecord, rebaseSyncWorkspace } from './services/LanSyncData.js'
-import { createProject, createTask, loadWorkspace, updateWorkspaceTask, writeWorkspaceData, editWorkspace, mergeWorkspace, sanitizeWorkspace, uniqueProjectName } from './services/WorkspaceData.js'
+import { createTask, loadWorkspace, updateWorkspaceTask, updateWorkspaceProject, editWorkspace, sanitizeWorkspace } from './services/WorkspaceData.js'
 import { LatexCompiler } from './services/LatexCompiler.js'
-import { estimateSourcePages, sameCompileInput } from './services/PdfCompileScheduler.js'
-import { ImageEncoder } from './services/ImageEncoder.js'
+import { useDocumentAssets } from './hooks/useDocumentAssets.js'
+import { useSourceEditing } from './hooks/useSourceEditing.js'
+import { useFormulaActions } from './hooks/useFormulaActions.js'
+import { useWorkspaceImports } from './hooks/useWorkspaceImports.js'
+import { useAppKeyboardActions } from './hooks/useAppKeyboardActions.js'
+import { useWorkspaceNavigation } from './hooks/useWorkspaceNavigation.js'
 import DocumentHeader from './components/DocumentHeader.jsx'
 import StudioNavigation from './components/StudioNavigation.jsx'
 import { ThemeToggle } from './components/ToggleChoice.jsx'
-import { convertDelimitedMath, FormulaDelimiters, HeadingRecognition, loadEditorDocument, StableNodeViews, ThreeLevelHeading, UnicodeScriptRecognition } from './editor/EditorExtensions.js'
+import { convertDelimitedMath, loadEditorDocument } from './editor/EditorExtensions.js'
+import { manuscriptExtensions } from './editor/ManuscriptExtensions.js'
 import HomeScreen from './components/HomeScreen.jsx'
 import DocumentFrame from './components/DocumentFrame.jsx'
+import ApplicationDialogs from './components/ApplicationDialogs.jsx'
+import { useTemplateActions } from './hooks/useTemplateActions.js'
 import ProjectTabs from './components/ProjectTabs.jsx'
 import { compileProject } from './services/ProjectCompilation.js'
-import { locateInDocument } from './services/PdfTextSync.js'
 import { academicOutlines, addAcademicProject } from './services/AcademicOutlines.js'
-import CommandPalette from './components/CommandPalette.jsx'
-import KeyboardShortcutsDialog from './components/KeyboardShortcutsDialog.jsx'
+import { useSearchJump } from './hooks/useSearchJump.js'
 import EditorPane from './components/EditorPane.jsx'
 import PdfPreviewPane from './components/PdfPreviewPane.jsx'
 import LatexSourcePane from './components/LatexSourcePane.jsx'
-import { DocumentTemplatesDialog, FormulaDialog, FormulaLibraryDialog, WorkspaceDialog } from './components/DocumentDialogs.jsx'
-import MathSuggestionDialog from './components/MathSuggestionDialog.jsx'
-import { PortalSlot, usePortalHost } from './components/PortalSlot.jsx'
-import TableLibrary from './components/TableLibrary.jsx'
-import { activeTableNote } from './services/TableNoteEditor.js'
+import WorkspacePanes from './components/WorkspacePanes.jsx'
 import SpellcheckTools from './components/SpellcheckTools.jsx'
 import AiTools from './components/AiAssistant.jsx'
-import { useMathKeyboard } from './hooks/useMathKeyboard.js'
+import { useFormulaInput } from './hooks/useFormulaInput.js'
 import { usePdfPipeline } from './hooks/usePdfPipeline.js'
 import { useTheme } from './hooks/useTheme.js'
 import '@fontsource-variable/dm-sans'
@@ -97,32 +84,6 @@ function createTemplateId(prefix) {
   return `${prefix}${crypto.randomUUID()}`
 }
 
-function createLayoutStorage(storage) {
-  return {
-    getItem(key) {
-      try {
-        const value = storage.getItem(key)
-        if (!value) return null
-        const parsed = JSON.parse(value)
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
-        const entries = Object.values(parsed)
-        const flatLayout = entries.length > 0 && entries.every(Number.isFinite)
-        const groupedLayouts = entries.length > 0 && entries.every(entry =>
-          entry && typeof entry === 'object' && Array.isArray(entry.layout) && entry.layout.every(Number.isFinite),
-        )
-        return flatLayout || groupedLayouts ? value : null
-      } catch {
-        return null
-      }
-    },
-    setItem(key, value) {
-      try { storage.setItem(key, value) } catch {
-        // Browser persistence is best-effort; the desktop store remains the durable copy.
-      }
-    },
-  }
-}
-
 function App({ initialWorkspace }) {
   const storeRef = useRef(null)
   if (!storeRef.current) storeRef.current = new LocalDocumentStore(window.localStorage)
@@ -136,13 +97,9 @@ function App({ initialWorkspace }) {
   summaryModeRef.current = summaryMode
   const compilation = useMemo(() => summaryMode ? compileProject(activeProject) : null, [activeProject, summaryMode])
   const activeTask = summaryMode ? compilation : activeProject.tasks.find(task => task.id === activeProject.activeTaskId) || activeProject.tasks[0]
-  const layoutStorageRef = useRef(null)
-  if (!layoutStorageRef.current) layoutStorageRef.current = createLayoutStorage(store.storage)
   const compilerRef = useRef(null)
   if (!compilerRef.current) compilerRef.current = new LatexCompiler()
   const compiler = compilerRef.current
-  const imageEncoderRef = useRef(null)
-  if (!imageEncoderRef.current) imageEncoderRef.current = new ImageEncoder()
   const [title, setTitle] = useState(() => activeTask.title)
   const [saved, setSaved] = useState(true)
   // Typing calls this on every keystroke. Setting a state that is already
@@ -159,73 +116,30 @@ function App({ initialWorkspace }) {
   const [layoutMemory, setLayoutMemoryState] = useState(() => store.readText('latex-layout-per-doc', '0') === '1')
   const setLayoutMemory = on => { setLayoutMemoryState(on); store.writeText('latex-layout-per-doc', on ? '1' : '0') }
   const readLayoutMap = () => { try { return JSON.parse(store.readText('latex-layout-map', '{}')) || {} } catch { return {} } }
-  const [toolDrawer, setToolDrawer] = useState(null)
   // A pending Gemini request keeps its drawer: closing it would detach the answer from its selection.
   const [aiBusy, setAiBusy] = useState(false)
-  const [pdfWindowOpen, setPdfWindowOpen] = useState(false)
+  const { toolDrawer, setToolDrawer, frameOpen, setFrameOpen, openTool, toggleFrame } = useToolDrawerActions({ aiBusy })
   const [statusSlot, setStatusSlot] = useState(null)
   const [toolbarSlot, setToolbarSlot] = useState(null)
-  const editorHost = usePortalHost()
-  const pdfHost = usePortalHost()
   const editorApiRef = useRef(null)
   const pdfApiRef = useRef(null)
-  const [isCompact, setIsCompact] = useState(() => window.matchMedia('(max-width: 900px)').matches)
-  const [navCollapsed, setNavCollapsed] = useState(false)
-  const [mobileNavOpen, setMobileNavOpen] = useState(false)
-  const navOpen = isCompact ? mobileNavOpen : !navCollapsed
-  const closeNavigation = useCallback(() => setMobileNavOpen(false), [])
-  const toggleNavigation = () => isCompact ? setMobileNavOpen(value => !value) : setNavCollapsed(value => !value)
+  const { isCompact, navOpen, closeNavigation, toggleNavigation, defaultLayout, onLayoutChanged } = useWorkspaceLayout(store.storage)
   const [commandOpen, setCommandOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
-  const [frameOpen, setFrameOpen] = useState(false)
-  const [pendingBlock, setPendingBlock] = useState(null)
   const [managerContext, setManagerContext] = useState(null)
-  const [pendingHeading, setPendingHeading] = useState(null)
-  const { defaultLayout, onLayoutChanged } = useDefaultLayout({ id: 'editor-preview-layout', storage: layoutStorageRef.current })
   const [formulaOpen, setFormulaOpen] = useState(false)
   const [formulaInsertError, setFormulaInsertError] = useState('')
   const [mathScanOpen, setMathScanOpen] = useState(false)
-  const [formulaInputMode, setFormulaInputMode] = useState('visual')
-  const [mathliveReady, setMathliveReady] = useState(false)
-  const mathFieldRef = useRef(null)
-  const mathKeyboard = useMathKeyboard(mathliveReady, formulaOpen && formulaInputMode === 'visual')
-  const blurMathField = () => {
-    const field = mathFieldRef.current
-    // MathLive can retain a stale global focus reference if its host is hidden or removed while focused.
-    field?.shadowRoot?.activeElement?.blur?.()
-    field?.blur()
-    if (field && document.activeElement === field) HTMLElement.prototype.blur.call(field)
-    window.mathVirtualKeyboard?.hide()
-  }
-  const formulaPastedUntrustedRef = useRef(false)
   const noteFormulaTargetRef = useRef(null)
   const pendingInsertionSelectionRef = useRef(null)
   const openReferencesDialogRef = useRef(null)
   const [libraryOpen, setLibraryOpen] = useState(false)
+  const { formula, setFormula, formulaInputMode, setFormulaInputMode, mathliveReady, mathFieldRef, mathKeyboard, blurMathField, formulaPastedUntrustedRef, katexRenderer } = useFormulaInput(formulaOpen, libraryOpen)
   const [tableLibraryOpen, setTableLibraryOpen] = useState(false)
-  const [newTemplateOpen, setNewTemplateOpen] = useState(false)
-  const [templateName, setTemplateName] = useState('')
-  const [templateLatex, setTemplateLatex] = useState('')
-  const [templateType, setTemplateType] = useState('block')
-  const [formula, setFormula] = useState('')
-  const [katexRenderer, setKatexRenderer] = useState(null)
   const [formulaType, setFormulaType] = useState('inline')
-  const [sourceDraft, setSourceDraft] = useState(() => activeTask.sourceDraft)
-  const [sourceEdited, setSourceEdited] = useState(() => activeTask.sourceEdited)
-  const [sourceDraftBackup, setSourceDraftBackup] = useState(() => activeTask.sourceDraftBackup)
-  const [sourceSyncStatus, setSourceSyncStatus] = useState({ kind: 'idle', text: '' })
-  const sourceEditedRef = useRef(sourceEdited)
-  sourceEditedRef.current = sourceEdited
-  const sourceDraftRef = useRef(sourceDraft)
-  sourceDraftRef.current = sourceDraft
-  const sourceSyncRequestRef = useRef(0)
-  const lastSourceSyncRef = useRef(null)
   const [sourceTrusted, setSourceTrusted] = useState(() => activeTask.sourceTrusted !== false)
   const [settings, setSettings] = useState(() => sanitizeSettings(activeTask.settings))
   const [spellingSourceView, setSpellingSourceView] = useState(null)
-  const [assets, setAssets] = useState(() => activeTask.assets || [])
-  const assetsRef = useRef(assets)
-  assetsRef.current = assets
   const [managerOpen, setManagerOpen] = useState(false)
   const [referencesDialog, setReferencesDialog] = useState(null)
   const [workspaceNotice, setWorkspaceNotice] = useState(initialWorkspace?.recoveryMessage || '')
@@ -236,32 +150,21 @@ function App({ initialWorkspace }) {
   }
   const [syncStatus, setSyncStatus] = useState(null)
   const updates = useAppUpdates()
-  const syncBusyRef = useRef(null)
-  const syncCanApplyRef = useRef(true)
-  const syncActionRef = useRef(null)
   const [editingFormulaPosition, setEditingFormulaPosition] = useState(null)
-  const [documentTemplates, setDocumentTemplates] = useState(() => sanitizeDocumentTemplates(restoredWorkspace?.documentTemplates ?? store.readJson('latex-document-templates', [])))
-  const [activeDocumentTemplateId, setActiveDocumentTemplateId] = useState(() => activeTask.activeDocumentTemplateId)
-  const activeDocumentTemplateIdRef = useRef(activeDocumentTemplateId)
-  activeDocumentTemplateIdRef.current = activeDocumentTemplateId
-  const [documentTemplatesOpen, setDocumentTemplatesOpen] = useState(false)
-  const [addingDocumentTemplate, setAddingDocumentTemplate] = useState(false)
-  const [documentTemplateName, setDocumentTemplateName] = useState('')
-  const [documentTemplateSource, setDocumentTemplateSource] = useState('')
   const [imageError, setImageError] = useState('')
   const [imageFocusVersion, setImageFocusVersion] = useState(0)
-  const [imageSourceWarning, setImageSourceWarning] = useState('')
-  const [workspaceDialogType, setWorkspaceDialogType] = useState(null)
-  const focusEditorAfterDialogRef = useRef(false)
-  const [workspaceFrame, setWorkspaceFrame] = useState(() => ({ templateId: '', documentTitle: '', settings: sanitizeSettings({ abstractEnabled: true }) }))
-  const [workspaceItemName, setWorkspaceItemName] = useState('')
-  const uploadInputRef = useRef(null)
-  const imageInsertPositionRef = useRef(null)
-  const [exporting, setExporting] = useState(false)
+  const sourceActions = useSourceEditing({ initialTask: activeTask, store, summaryModeRef, setImageError })
+  const {
+    sourceDraft, setSourceDraft, sourceEdited, setSourceEdited, sourceDraftBackup, setSourceDraftBackup,
+    sourceSyncStatus, setSourceSyncStatus, sourceEditedRef, sourceDraftRef, sourceSyncRequestRef,
+    lastSourceSyncRef,
+  } = sourceActions
+  const imageCountRef = useRef(0)
+  const compileAssetsRef = useRef([])
+  const editorTaskIdRef = useRef(activeTask.id)
   const publishPdfRef = useRef(null), sharedPdfCaptureRef = useRef(null)
   const [sharedPdfRevision, setSharedPdfRevision] = useState(0)
   const [editorPageCount, setEditorPageCount] = useState(1)
-  const [customTemplates, setCustomTemplates] = useState(() => sanitizeFormulaTemplates(restoredWorkspace?.customTemplates ?? store.readJson('latex-custom-templates', [])))
   const [docData, setDocData] = useState(() => {
     const storedDocument = activeTask.document
     return normalizeDocumentHeadings(normalizeDocumentDelimiters(isValidDocument(storedDocument) ? normalizeDocumentContent(storedDocument) : starter))
@@ -279,38 +182,17 @@ function App({ initialWorkspace }) {
   const docSnapshotTimerRef = useRef(0)
   const docSnapshotVersionRef = useRef(0)
   const editor = useEditor({
-    extensions: [
-      StableNodeViews,
-      Extension.create({
-        name: 'compilationReadOnly',
-        addProseMirrorPlugins() {
-          return [new Plugin({ filterTransaction: transaction => !summaryModeRef.current || !transaction.docChanged || transaction.getMeta('compilationLoad') === true })]
-        },
-      }),
-      StarterKit.configure({ heading: false, orderedList: false }),
-      ThreeLevelHeading,
-      Placeholder.configure({ placeholder: 'Bắt đầu viết nội dung của bạn…' }),
-      BlockMath.configure({
-        // Editing starts from the node's LaTeX; a leftover "Gõ thường" mode would show the previous plain text instead.
-        katexOptions: { throwOnError: false, displayMode: true },
-        onClick: (node, pos) => { if (summaryModeRef.current) return; noteFormulaTargetRef.current = null; pendingInsertionSelectionRef.current = null; formulaPastedUntrustedRef.current = false; setFormula(node.attrs.latex); setFormulaType('block'); setFormulaInputMode(current => current === 'recognize' ? 'visual' : current); setEditingFormulaPosition(pos); setFormulaOpen(true) },
-      }),
-      InlineMath.configure({
-        katexOptions: { throwOnError: false, displayMode: false },
-        onClick: (node, pos) => { if (summaryModeRef.current) return; noteFormulaTargetRef.current = null; pendingInsertionSelectionRef.current = null; formulaPastedUntrustedRef.current = false; setFormula(node.attrs.latex); setFormulaType('inline'); setFormulaInputMode(current => current === 'recognize' ? 'visual' : current); setEditingFormulaPosition(pos); setFormulaOpen(true) },
-      }),
-      TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
-      ...richTextExtensions,
-      AcademicAttributes, Citation, CrossReference, Footnote,
-      AcademicTable.configure({ resizable: true }),
-      TableRow,
-      TableHeader,
-      TableCell,
-      ImageBlock,
-      FormulaDelimiters,
-      UnicodeScriptRecognition,
-      HeadingRecognition,
-    ],
+    extensions: manuscriptExtensions(summaryModeRef, (latex, pos, type) => {
+      if (summaryModeRef.current) return
+      noteFormulaTargetRef.current = null
+      pendingInsertionSelectionRef.current = null
+      formulaPastedUntrustedRef.current = false
+      setFormula(latex)
+      setFormulaType(type)
+      setFormulaInputMode(current => current === 'recognize' ? 'visual' : current)
+      setEditingFormulaPosition(pos)
+      setFormulaOpen(true)
+    }),
     content: docData,
     editorProps: {
       attributes: { spellcheck: 'false' },
@@ -331,7 +213,7 @@ function App({ initialWorkspace }) {
       docSnapshotTimerRef.current = window.setTimeout(() => {
         if (version !== docSnapshotVersionRef.current) return
         docSnapshotTimerRef.current = 0
-        setDocData(updatedEditor.getJSON())
+        setDocData(editorSnapshot(updatedEditor))
       }, 120)
       const wasSourceEdited = sourceEditedRef.current
       if (wasSourceEdited) {
@@ -348,6 +230,22 @@ function App({ initialWorkspace }) {
       if (savedRef.current) { savedRef.current = false; setSaved(false) }
     },
   })
+  const { assets, setAssets, uploadInputRef, requestImage, insertImageFile, updateAssets } = useDocumentAssets({
+    initialAssets: activeTask.assets, editor, summaryModeRef, editorTaskIdRef, imageCountRef,
+    compileAssetsRef, settings, setSourceTrusted, setImageError, setImageFocusVersion,
+  })
+  const templateActions = useTemplateActions({
+    store, restoredWorkspace, activeTask, editor, docData, setDocData,
+    sourceEdited, sourceDraft, sourceEditedRef, setSourceEdited, setSourceDraftBackup,
+    setSourceTrusted, assets, setImageError, docSnapshotVersionRef, docSnapshotTimerRef, createTemplateId,
+  })
+  const {
+    newTemplateOpen, setNewTemplateOpen, templateName, setTemplateName, templateLatex, setTemplateLatex, templateType, setTemplateType,
+    documentTemplates, setDocumentTemplates, activeDocumentTemplateId, setActiveDocumentTemplateId, activeDocumentTemplate,
+    documentTemplatesOpen, setDocumentTemplatesOpen, addingDocumentTemplate, setAddingDocumentTemplate,
+    documentTemplateName, setDocumentTemplateName, documentTemplateSource, setDocumentTemplateSource,
+    customTemplates, setCustomTemplates, saveTemplate, removeTemplate, applyDocumentTemplate, saveDocumentTemplate, removeDocumentTemplate,
+  } = templateActions
   useEffect(() => { editor?.setEditable(!summaryMode) }, [editor, summaryMode])
   useEffect(() => {
     if (!editor) return
@@ -365,8 +263,7 @@ function App({ initialWorkspace }) {
     }
     editor.view.dom.addEventListener('table-note-formula', openNoteFormula)
     return () => editor.view.dom.removeEventListener('table-note-formula', openNoteFormula)
-  }, [editor])
-  const editorTaskIdRef = useRef(activeTask.id)
+  }, [editor, formulaPastedUntrustedRef, setFormula, setFormulaInputMode])
   const rememberEditorSelection = () => {
     const state = editor?.state
     if (!state) return null
@@ -374,6 +271,12 @@ function App({ initialWorkspace }) {
     pendingInsertionSelectionRef.current = selection
     return selection
   }
+  const { insertMath, insertFormula, openFormula, closeFormula, openFormulaLibrary, closeFormulaLibrary } = useFormulaActions({
+    editor, activeTaskId: activeTask.id, summaryModeRef, formula, formulaType, setFormula, setFormulaType, setFormulaInputMode,
+    formulaPastedUntrustedRef, katexRenderer, noteFormulaTargetRef, pendingInsertionSelectionRef,
+    editingFormulaPosition, setEditingFormulaPosition, setFormulaInsertError, setFormulaOpen, blurMathField,
+    rememberEditorSelection, setLibraryOpen,
+  })
   const openReferencesDialog = (tab = 'cite', editing = null) => {
     if (summaryModeRef.current) return
     const insertionSelection = editing ? null : rememberEditorSelection()
@@ -400,124 +303,34 @@ function App({ initialWorkspace }) {
     docSnapshotVersionRef.current += 1
     window.clearTimeout(docSnapshotTimerRef.current)
   }, [])
-  const activeDocumentTemplate = builtInDocumentTemplates.find(item => item.id === activeDocumentTemplateId)
-    || documentTemplates.find(item => item.id === activeDocumentTemplateId)
-  const deferredDocData = useDeferredValue(docData)
-  const deferredTitle = useDeferredValue(title)
-  const serialization = useMemo(() => toLatex(deferredDocData, deferredTitle, activeDocumentTemplate?.source, settings), [deferredDocData, deferredTitle, activeDocumentTemplate?.source, settings])
-  const citationStyle = resolveCitationStyle(settings.citationStyle, activeDocumentTemplate?.source)
-  const compileAssets = useMemo(() => settings.bibliography.trim()
-    ? [...assets.filter(asset => asset.filename.toLowerCase() !== 'references.bib'), { filename: 'references.bib', data: bytesToBase64(new TextEncoder().encode(bibtexForCompile(settings.bibliography, citationStyle))) }]
-    : assets, [assets, settings.bibliography, citationStyle])
-  // Citation labels in the editor follow the reference list and style; refresh them when either changes.
-  const citationEntries = useMemo(() => parseBibtex(settings.bibliography), [settings.bibliography])
-  useEffect(() => {
-    const storage = editor?.storage.citation
-    if (!storage || editor.isDestroyed) return
-    storage.entries = citationEntries
-    storage.style = citationStyle
-    storage.onOpen = target => openReferencesDialogRef.current?.('cite', target?.keys ? target : null)
-    editor.view.dispatch(editor.state.tr.setMeta(CITATION_REFRESH, true).setMeta('addToHistory', false))
-  }, [editor, citationEntries, citationStyle])
-  const compileAssetError = useMemo(() => summaryMode && compilation.errors.length ? compilation.errors.join(' ') : assetBudgetError(compileAssets), [compileAssets, summaryMode, compilation])
+  const { deferredDocData, serialization, compileAssets, compileAssetError, captureCompileInput } = useCompileInput({
+    editor, docData, title, templateSource: activeDocumentTemplate?.source, settings, assets, compilation, taskId: activeTask.id, editorPageCount,
+    sourceTrusted, sourceEdited, sourceEditedRef, sourceDraftRef, openReferencesDialogRef,
+  })
+  compileAssetsRef.current = compileAssets
+  const { outline, wordCount, formulaCount, imageCount } = useMemo(() => documentMetrics(deferredDocData), [deferredDocData])
+  imageCountRef.current = imageCount
   const latex = serialization.latex
   const effectiveLatex = sourceEdited ? sourceDraft : latex
+  const updateSource = value => sourceActions.updateSource(value, effectiveLatex)
+  const resetSource = () => sourceActions.resetSource(latex)
   const sourceDraftBackupAvailable = !sourceEdited && sourceDraftBackup
-  useEffect(() => {
-    const requestId = ++sourceSyncRequestRef.current
-    const taskId = activeTask.id
-    if (!sourceEdited || !sourceDraft.trim() || !editor || editor.isDestroyed) {
-      setSourceSyncStatus({ kind: 'idle', text: '' })
-      return undefined
-    }
-    const previous = matchingConversion(lastSourceSyncRef.current, taskId, sourceDraft, editor.state.doc, assets)
-    if (previous) {
-      setSourceSyncStatus(previous)
-      return undefined
-    }
-
-    setSourceSyncStatus({ kind: 'pending', text: 'Đang cập nhật bản thảo…' })
-    const timer = window.setTimeout(async () => {
-      try {
-        const result = await readLatexSource(sourceDraft, serialization.images, assets)
-        if (requestId !== sourceSyncRequestRef.current || !sourceEditedRef.current || editor.isDestroyed) return
-        if (!isValidDocument(result.document)) throw new Error('Nội dung LaTeX chưa thể chuyển thành bản thảo.')
-        docSnapshotVersionRef.current += 1
-        window.clearTimeout(docSnapshotTimerRef.current)
-        docSnapshotTimerRef.current = 0
-        const document = normalizeDocumentContent(result.document)
-        const applied = editor.chain().setMeta('addToHistory', false).setContent(document, { emitUpdate: false, errorOnInvalidContent: true }).run()
-        if (!applied) throw new Error('Không thể áp dụng nội dung đã chuyển đổi.')
-        setDocData(document)
-        if (result.title) setTitle(result.title)
-        setSettings(current => {
-          const metadata = result.metadata
-          const next = {
-            ...current,
-            author: metadata.author,
-            date: metadata.date,
-            abstractEnabled: metadata.abstractEnabled,
-            abstract: metadata.abstract,
-            ...(metadata.abstractTitle ? { abstractTitle: metadata.abstractTitle } : {}),
-          }
-          return Object.keys(next).every(key => next[key] === current[key]) ? current : next
-        })
-        const details = result.warnings.slice(0, 3).join('; ')
-        const syncStatus = {
-          kind: result.warnings.length ? 'warning' : 'ready',
-          text: result.warnings.length ? `Đã cập nhật bản thảo; một số phần được giản lược: ${details}` : 'Bản thảo đã được cập nhật từ LaTeX.',
-        }
-        lastSourceSyncRef.current = { taskId, sourceDraft, status: syncStatus, doc: editor.state.doc, assets }
-        setSourceSyncStatus(syncStatus)
-      } catch (error) {
-        if (requestId !== sourceSyncRequestRef.current || !sourceEditedRef.current || editor.isDestroyed) return
-        const detail = String(error?.message || 'Không thể đọc source LaTeX.').replace(/\s+/gu, ' ').slice(0, 180)
-        setSourceSyncStatus({ kind: 'error', text: `Chưa cập nhật bản thảo: ${detail}` })
-      }
-    }, 700)
-    return () => window.clearTimeout(timer)
-  }, [activeTask.id, editor, sourceEdited, sourceDraft, serialization.images, assets])
-  useEffect(() => {
-    if (!sourceEdited) {
-      setImageSourceWarning('')
-      return
-    }
-    const result = reconcileEditorImagesIntoLatexSource(sourceDraft, serialization.images, serialization.imageAnchors)
-    setImageSourceWarning(result.unplacedImages.length
-      ? `Không thể xác định vị trí của ${result.unplacedImages.join(', ')} trong Source riêng vì không tìm thấy đoạn văn bản quanh ảnh. Ảnh vẫn ở bản thảo nhưng chưa được đưa vào PDF. Hãy khôi phục source tự sinh hoặc thêm \\includegraphics tại vị trí mong muốn.`
-      : '')
-    if (result.source !== sourceDraft) setSourceDraft(result.source)
-  }, [sourceEdited, sourceDraft, serialization.images, serialization.imageAnchors])
+  const imageSourceWarning = useSourceConversion({
+    taskId: activeTask.id, editor, sourceEdited, sourceDraft, assets, images: serialization.images, imageAnchors: serialization.imageAnchors,
+    sourceSyncRequestRef, sourceEditedRef, lastSourceSyncRef, docSnapshotVersionRef, docSnapshotTimerRef,
+    setSourceSyncStatus, setSourceDraft, setDocData, setTitle, setSettings,
+  })
   const normalizedFormula = normalizeFormulaInput
-  const outline = useMemo(
-    () => (normalizeDocumentHeadings(deferredDocData).content || [])
-      .filter(node => node.type === 'heading')
-      .map((node, index) => ({
-        label: textIn(node) || `Tiêu đề ${index + 1}`,
-        level: node.attrs?.level || 1,
-      })),
-    [deferredDocData],
-  )
-  const wordCount = useMemo(() => {
-    const text = textIn(deferredDocData).trim()
-    return text ? text.split(/\s+/).length : 0
-  }, [deferredDocData])
-  const formulaCount = useMemo(() => {
-    let count = 0
-    const visit = node => {
-      if (node?.type === 'inlineMath' || node?.type === 'blockMath') count += 1
-      for (const child of node?.content || []) visit(child)
-    }
-    visit(deferredDocData)
-    return count
-  }, [deferredDocData])
-  const imageSummary = useMemo(() => imageStats(deferredDocData), [deferredDocData])
   const writeWorkspace = useCallback(next => {
     workspaceRef.current = next
     setWorkspace(next)
     setSaved(false)
     return true
   }, [])
+  const setProjectSpellcheckWords = useCallback(words => {
+    if (summaryModeRef.current) return
+    writeWorkspace(updateWorkspaceProject(workspaceRef.current, activeProject.id, { spellcheckWords: words }))
+  }, [activeProject.id, writeWorkspace])
   const saveCurrentTaskSnapshot = useCallback(() => {
     if (summaryModeRef.current) return true
     const current = workspaceRef.current
@@ -526,7 +339,7 @@ function App({ initialWorkspace }) {
     if (!project || !task) return false
     const next = updateWorkspaceTask(current, project.id, task.id, {
       title,
-      document: editor && editorTaskIdRef.current === task.id ? editor.getJSON() : docData,
+      document: editor && editorTaskIdRef.current === task.id ? editorSnapshot(editor) : docData,
       sourceDraft,
       sourceEdited,
       sourceDraftBackup,
@@ -566,567 +379,60 @@ function App({ initialWorkspace }) {
     // The scheduler owns PDF lifecycle. A LAN merge of another document may
     // reload this unchanged task; clearing its URL would hide a valid PDF.
   }
-  const switchToTask = (projectId, taskId) => {
-    saveCurrentTaskSnapshot()
-    if (layoutMemory && !isCompact) {
-      const remembered = readLayoutMap()[taskId]
-      if (['write', 'split', 'source', 'source-split', 'preview'].includes(remembered)) setMode(remembered)
-    }
-    summaryModeRef.current = false
-    setSummaryMode(false)
-    const current = workspaceRef.current
-    const project = current.projects.find(item => item.id === projectId)
-    const task = project?.tasks.find(item => item.id === taskId)
-    if (!project || !task) return
-    const next = {
-      ...current,
-      activeProjectId: project.id,
-      projects: current.projects.map(item => item.id === project.id ? { ...item, activeTaskId: task.id } : item),
-    }
-    writeWorkspace(next)
-    loadTaskIntoEditor(task)
-  }
-  const createWorkspaceItem = () => {
-    const name = workspaceItemName.trim()
-    if (!name || !workspaceDialogType) return
-    saveCurrentTaskSnapshot()
-    const current = workspaceRef.current
-    let next
-    const selectedTemplate = [...builtInDocumentTemplates, ...documentTemplates].find(item => item.id === workspaceFrame.templateId)
-    const task = createTask(workspaceDialogType === 'project' ? workspaceFrame.documentTitle.trim() || name : name, structuredClone(selectedTemplate?.starterDocument || (workspaceDialogType === 'task' ? { type: 'doc', content: [{ type: 'paragraph' }] } : starter)))
-    task.settings = sanitizeSettings(workspaceFrame.settings)
-    task.activeDocumentTemplateId = selectedTemplate?.id || ''
-    task.sourceTrusted = !selectedTemplate?.untrusted
-    if (workspaceDialogType === 'project') {
-      const project = createProject(uniqueProjectName(current.projects, name), task)
-      next = { ...current, projects: [...current.projects, project], activeProjectId: project.id }
-    } else {
-      const project = current.projects.find(item => item.id === current.activeProjectId)
-      if (!project) return
-      next = {
-        ...current,
-        projects: current.projects.map(item => item.id === project.id ? {
-          ...item,
-          tasks: [...item.tasks, task],
-          activeTaskId: task.id,
-        } : item),
-      }
-    }
-    summaryModeRef.current = false
-    setSummaryMode(false)
-    writeWorkspace(next)
-    loadTaskIntoEditor(task)
-    focusEditorAfterDialogRef.current = true
-    setWorkspaceDialogType(null)
-    setActiveTab('write')
-    if (mode === 'source' || mode === 'preview') setMode('write')
-    else if (mode === 'source-split') setMode('split')
-    setWorkspaceItemName('')
-  }
+  const {
+    workspaceDialogType, setWorkspaceDialogType, workspaceFrame, setWorkspaceFrame,
+    workspaceItemName, setWorkspaceItemName, focusEditorAfterDialogRef,
+    switchToTask, createItem, createTaskIn, createWorkspaceItem, openSummary,
+  } = useWorkspaceNavigation({
+    workspaceRef, writeWorkspace, saveCurrentTaskSnapshot, loadTaskIntoEditor,
+    summaryModeRef, setSummaryMode, layoutMemory, isCompact, readLayoutMap,
+    mode, setMode, setActiveTab, documentTemplates, activeProjectId: activeProject.id,
+  })
+  const jumpToResult = useSearchJump(editor, activeTask.id, editorTaskIdRef, setWorkspaceNotice, spellingSourceView)
   useEffect(() => {
     const timer = window.setTimeout(() => saveCurrentTaskSnapshot(), 220)
     return () => window.clearTimeout(timer)
   }, [saveCurrentTaskSnapshot])
-  const latestWorkspaceRef = useRef(null)
-  latestWorkspaceRef.current = {
-    version: 1,
-    projects: workspace.projects,
-    activeProjectId: workspace.activeProjectId,
-    activeTaskId: activeTask.id,
-    title,
-    document: docData,
-    sourceDraft,
-    sourceEdited,
-    sourceDraftBackup,
-    theme,
-    customTemplates,
-    documentTemplates,
-    activeDocumentTemplateId,
-    mode,
-    activeTab,
-    settings, assets, sourceTrusted,
-  }
-  const workspaceRevisionRef = useRef(0)
-  const workspaceDirtyRef = useRef(false)
-  const workspaceWriteQueueRef = useRef(Promise.resolve())
-  const persistWorkspaceRef = useRef(null)
-  persistWorkspaceRef.current = force => {
-    const save = async () => {
-      if (!force && !workspaceDirtyRef.current) return true
-      const revision = workspaceRevisionRef.current
-      const latest = latestWorkspaceRef.current
-      const current = workspaceRef.current
-      const project = current.projects.find(item => item.id === latest.activeProjectId)
-      const task = project?.tasks.find(item => item.id === latest.activeTaskId)
-      const snapshot = project && task ? updateWorkspaceTask(current, project.id, task.id, {
-        title: latest.title,
-        document: editor && editorTaskIdRef.current === task.id ? editor.getJSON() : latest.document,
-        sourceDraft: latest.sourceDraft,
-        sourceEdited: latest.sourceEdited,
-        sourceDraftBackup: latest.sourceDraftBackup,
-        activeDocumentTemplateId: latest.activeDocumentTemplateId,
-        settings: latest.settings, assets: latest.assets, sourceTrusted: latest.sourceTrusted,
-        ...contentStamp(),
-      }) : current
-      workspaceRef.current = snapshot
-      const workspace = {
-        ...latestWorkspaceRef.current,
-        projects: snapshot.projects,
-        activeProjectId: snapshot.activeProjectId,
-        savedAt: new Date().toISOString(),
-      }
-      let nativeSaved = false
-      if (window.desktopAPI?.saveWorkspace) {
-        try { nativeSaved = (await window.desktopAPI.saveWorkspace(workspace))?.saved === true }
-        catch (error) { console.error('Không thể ghi bản sao tiến trình cục bộ:', error) }
-      }
-      const localSaved = [
-        nativeSaved || writeWorkspaceData(store, { projects: workspace.projects, activeProjectId: workspace.activeProjectId, savedAt: workspace.savedAt }),
-        store.writeText('latex-theme', workspace.theme),
-        store.writeJson('latex-custom-templates', workspace.customTemplates),
-        store.writeJson('latex-document-templates', workspace.documentTemplates),
-      ].every(Boolean)
-      const persisted = window.desktopAPI?.saveWorkspace ? nativeSaved : localSaved
-      if (revision === workspaceRevisionRef.current) {
-        workspaceDirtyRef.current = !persisted
-        setSaved(persisted)
-        if (persisted) setLastSavedAt(new Date())
-        if (!persisted) setImageError('Không thể lưu tiến trình trên máy. Hãy kiểm tra dung lượng ổ đĩa rồi thử lại.')
-      }
-      return persisted
-    }
-    const pending = workspaceWriteQueueRef.current.catch(() => false).then(save)
-    workspaceWriteQueueRef.current = pending
-    return pending
-  }
-  useEffect(() => {
-    workspaceRevisionRef.current += 1
-    workspaceDirtyRef.current = true
-    setSaved(false)
-    const timer = window.setTimeout(() => { void persistWorkspaceRef.current?.(false) }, 300)
-    return () => window.clearTimeout(timer)
-  }, [title, docData, sourceDraft, sourceEdited, sourceDraftBackup, theme, customTemplates, documentTemplates, activeDocumentTemplateId, mode, activeTab, workspace, settings, assets, sourceTrusted])
-  useEffect(() => {
-    const interval = window.setInterval(() => {
-      if (workspaceDirtyRef.current) void persistWorkspaceRef.current?.(false)
-    }, 1500)
-    const flush = () => { void persistWorkspaceRef.current?.(true) }
-    const visibility = () => { if (document.visibilityState === 'hidden') flush() }
-    window.addEventListener('pagehide', flush)
-    document.addEventListener('visibilitychange', visibility)
-    const unregisterClose = window.desktopAPI?.onFlushBeforeClose(async () => {
-      try {
-        const saved = await persistWorkspaceRef.current?.(true)
-        window.desktopAPI.completeClose(saved === true)
-      } catch (error) {
-        console.error('Không thể hoàn tất lần lưu trước khi đóng:', error)
-        window.desktopAPI.completeClose(false)
-      }
-    })
-    return () => {
-      window.clearInterval(interval)
-      window.removeEventListener('pagehide', flush)
-      document.removeEventListener('visibilitychange', visibility)
-      unregisterClose?.()
-    }
-  }, [])
-  useEffect(() => { const media = window.matchMedia('(max-width: 900px)'); const onChange = event => setIsCompact(event.matches); media.addEventListener('change', onChange); return () => media.removeEventListener('change', onChange) }, [])
-  useEffect(() => {
-    const keyboard = event => {
-      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return
-      const dialog = document.querySelector('.modal-backdrop [role="dialog"], dialog[open]')
-      let action
-      if (matchesShortcut(event, 'help') && (!dialog || dialog.classList.contains('studio-shortcuts'))) action = () => setShortcutsOpen(value => !value)
-      else if (matchesShortcut(event, 'commands') && (!dialog || dialog.classList.contains('mono-command') && !dialog.classList.contains('studio-shortcuts'))) action = () => { setMobileNavOpen(false); setCommandOpen(value => !value) }
-      else if (matchesShortcut(event, 'save') && !dialog) action = () => { void persistWorkspaceRef.current?.(true) }
-      if (!action) return
-      event.preventDefault()
-      event.stopPropagation()
-      if (!event.repeat) action()
-    }
-    window.addEventListener('keydown', keyboard, true)
-    return () => window.removeEventListener('keydown', keyboard, true)
-  }, [])
-  useEffect(() => {
-    if (!formulaOpen && !mathScanOpen && !libraryOpen && !tableLibraryOpen && !documentTemplatesOpen && !workspaceDialogType && !managerOpen && !referencesDialog) return
-    const dialog = document.querySelector('.modal-backdrop [role="dialog"]')
-    if (!dialog) return
-    const previouslyFocused = document.activeElement
-    const focusable = () => [...dialog.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), math-field, [tabindex]:not([tabindex="-1"])')].filter(node => node.getClientRects().length && !node.closest('[hidden], [inert]'))
-    // MathLive can be present before its custom-element internals are ready;
-    // the dedicated effect below focuses it after the field mounts.
-    const initialTarget = focusable().find(node => node.matches('input, select, textarea')) || focusable()[0]
-    initialTarget?.focus()
-    const onKeyDown = event => {
-      if (event.key === 'Escape') {
-        // Escape cancels an IME (Telex/VNI) composition first; a busy dialog keeps its pending result, as its close button does.
-        if (event.isComposing || dialog.matches('[aria-busy="true"]') || dialog.querySelector('[aria-busy="true"]')) return
-        if (window.mathVirtualKeyboard?.visible) {
-          event.preventDefault()
-          event.stopImmediatePropagation()
-          window.mathVirtualKeyboard.hide()
-          return
-        }
-        // Captured and consumed so the editor's document-level Escape does not also collapse its toolbar.
-        event.preventDefault()
-        if (formulaOpen) blurMathField()
-        pendingInsertionSelectionRef.current = null; setFormulaOpen(false); setMathScanOpen(false); setLibraryOpen(false); setTableLibraryOpen(false); setDocumentTemplatesOpen(false); setWorkspaceDialogType(null); setManagerOpen(false); setManagerContext(null); setReferencesDialog(null); return
-      }
-      if (event.key !== 'Tab') return
-      const items = focusable()
-      if (!items.length) return
-      const first = items[0], last = items[items.length - 1]
-      if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) { event.preventDefault(); last.focus() }
-      else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) { event.preventDefault(); first.focus() }
-    }
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown, true)
-      // A new document is typed into right away; when the opener is gone
-      // (it lived in a closed menu), the editor takes focus instead of <body>.
-      const editorElement = document.querySelector('.studio-paper .ProseMirror')
-      if (focusEditorAfterDialogRef.current || !previouslyFocused?.isConnected || previouslyFocused === document.body) editorElement?.focus()
-      else previouslyFocused.focus?.()
-      focusEditorAfterDialogRef.current = false
-    }
-  }, [formulaOpen, mathScanOpen, libraryOpen, tableLibraryOpen, documentTemplatesOpen, workspaceDialogType, managerOpen, referencesDialog])
-  useEffect(() => {
-    if (!formulaOpen || mathliveReady) return
-    import('mathlive')
-      .then(({ MathfieldElement }) => {
-        MathfieldElement.fontsDirectory = new URL('./mathlive/fonts/', document.baseURI).href
-        MathfieldElement.soundsDirectory = null
-        setMathliveReady(true)
-      })
-      .catch(error => {
-        console.error('Không thể tải MathLive:', error)
-        setFormulaInputMode('latex')
-      })
-  }, [formulaOpen, mathliveReady])
-  useEffect(() => {
-    if (!formulaOpen || !mathliveReady || formulaInputMode !== 'visual' || !mathFieldRef.current) return
-    const field = mathFieldRef.current
-    const normalized = normalizeFormulaInput(formula)
-    if (field.value !== normalized) field.value = normalized
-    field.smartMode = true
-    field.mathModeSpace = '\\;'
-    const onInput = () => setFormula(field.value)
-    const onPaste = event => {
-      formulaPastedUntrustedRef.current = true
-      const clipboard = event.clipboardData
-      const text = clipboard?.getData('text/plain')
-      if (!text?.trim()) return
-      const html = clipboard.getData('text/html') || ''
-      const formats = Array.from(clipboard.types || []).join(' ')
-      if (/mathml|latex|asciimath/i.test(formats) || /<(?:math\b|span\b[^>]*(?:mathjax|katex))/i.test(html)) return
-      event.preventDefault()
-      event.stopPropagation()
-      const value = normalizeFormulaInput(text)
-      if (!field.insert(value, { format: 'latex', selectionMode: 'after' })) setFormula(value)
-    }
-    field.addEventListener('input', onInput)
-    field.addEventListener('paste', onPaste, true)
-    return () => { field.removeEventListener('input', onInput); field.removeEventListener('paste', onPaste, true) }
-  }, [formulaOpen, formulaInputMode, mathliveReady, formula])
-  // Let the custom element finish mounting before focusing it. A quick mode switch cancels this,
-  // so MathLive cannot finish a delayed focus after its field has been hidden or removed.
-  useEffect(() => {
-    if (!formulaOpen || !mathliveReady || formulaInputMode !== 'visual' || !mathFieldRef.current) return
-    const field = mathFieldRef.current
-    const timer = window.setTimeout(() => {
-      if (field.isConnected && formulaOpen && formulaInputMode === 'visual') field.focus()
-    }, 80)
-    return () => window.clearTimeout(timer)
-  }, [formulaOpen, mathliveReady, formulaInputMode])
-  useEffect(() => {
-    if (!(formulaOpen || libraryOpen) || katexRenderer) return
-    import('katex')
-      .then(module => setKatexRenderer(() => module.default))
-      .catch(error => console.error('Không thể tải KaTeX:', error))
-  }, [formulaOpen, libraryOpen, katexRenderer])
-  const liveLatexCacheRef = useRef(null)
-  const captureCompileInput = useCallback(({ trusted = sourceTrusted } = {}) => {
-    // Manual update/export reads the editor itself, not its deferred 120 ms snapshot.
-    // ProseMirror documents are immutable: while the editor state is unchanged the
-    // previous serialization is reused (this runs on every snapshot, deferred
-    // render and sync tick, and a long manuscript takes a while to serialize).
-    const doc = editor && !editor.isDestroyed ? editor.state.doc : null
-    const templateSource = activeDocumentTemplate?.source
-    const cached = liveLatexCacheRef.current
-    const live = doc && cached?.doc === doc && cached.title === title && cached.templateSource === templateSource && cached.settings === settings
-      ? cached.live
-      : toLatex(doc ? editor.getJSON() : docData, title, templateSource, settings)
-    if (doc) liveLatexCacheRef.current = { doc, title, templateSource, settings, live }
-    const source = sourceEditedRef.current
-      ? reconcileEditorImagesIntoLatexSource(sourceDraftRef.current, live.images, live.imageAnchors).source
-      : live.latex
-    return {
-      id: activeTask.id, source, images: live.images, assets: compileAssets,
-      pageCount: sourceEdited ? estimateSourcePages(source) : editorPageCount,
-      blocked: !trusted ? 'Source nhập từ ngoài đang chờ bạn xác nhận tin cậy.'
-        : compileAssetError ? `Không thể biên dịch với cấu hình tài nguyên hiện tại. ${compileAssetError}` : '',
-    }
-  }, [editor, docData, title, activeDocumentTemplate?.source, settings, activeTask.id, compileAssets, sourceTrusted, sourceEdited, compileAssetError, editorPageCount])
+  const { latestWorkspaceRef, persistWorkspaceRef } = useWorkspacePersistence({
+    store, workspace, workspaceRef, editor, editorTaskIdRef, activeTaskId: activeTask.id, contentStamp,
+    title, docData, sourceDraft, sourceEdited, sourceDraftBackup, theme, customTemplates, documentTemplates,
+    activeDocumentTemplateId, mode, activeTab, settings, assets, sourceTrusted, setSaved, setLastSavedAt, setImageError,
+  })
+  const { saveTaskNotes, captureWorkspace, snapshotWorkspace } = useWorkspaceSnapshotActions({
+    workspaceRef, latestWorkspaceRef, persistWorkspaceRef, saveCurrentTaskSnapshot, writeWorkspace, activeTaskId: activeTask.id,
+  })
+  useAppKeyboardActions({ closeNavigation, persistWorkspaceRef, setCommandOpen, setShortcutsOpen })
+  const dismissDialogsFromKeyboard = useCallback(() => {
+    if (formulaOpen) blurMathField()
+    pendingInsertionSelectionRef.current = null
+    setFormulaOpen(false)
+    setMathScanOpen(false)
+    setLibraryOpen(false)
+    setTableLibraryOpen(false)
+    setDocumentTemplatesOpen(false)
+    setWorkspaceDialogType(null)
+    setManagerOpen(false)
+    setManagerContext(null)
+    setReferencesDialog(null)
+  }, [formulaOpen, blurMathField, setDocumentTemplatesOpen, setWorkspaceDialogType])
+  useApplicationDialogFocus({
+    dialogs: { formulaOpen, mathScanOpen, libraryOpen, tableLibraryOpen, documentTemplatesOpen, workspaceDialogType, managerOpen, referencesDialog },
+    onEscape: dismissDialogsFromKeyboard,
+    focusEditorAfterDialogRef,
+  })
   const syncActive = Boolean(syncStatus && ((syncStatus.mode && syncStatus.mode !== 'off') || syncStatus.projectSync?.length))
   const { pdfUrl, pdfShared, pdfCached, pdfStale, pdfMode, setPdfMode, compileState, compileError, compileLog, compileErrorLine, pdfSchedulerRef, latestCompileCaptureRef } = usePdfPipeline({
     compiler, store, captureCompileInput, effectiveLatex, sourceEdited, syncActive, sharedPdfRevision, publishPdfRef, sharedPdfCaptureRef, activeTaskId: activeTask.id, summaryMode,
   })
-  useEffect(() => {
-    if (activeDocumentTemplateId && ![...builtInDocumentTemplates, ...documentTemplates].some(item => item.id === activeDocumentTemplateId)) setActiveDocumentTemplateId('')
-  }, [activeDocumentTemplateId, documentTemplates])
-  const insertMath = (value, type, untrusted = false, untrustedMeta = UNTRUSTED_LATEX_TEMPLATE_META) => {
-    if (!editor || !value.trim()) return
-    const latexValue = normalizeFormulaInput(value)
-    const noteTarget = noteFormulaTargetRef.current
-    if (noteTarget) return noteTarget.note.insertFormula(noteTarget, latexValue, untrusted)
-    const saved = pendingInsertionSelectionRef.current
-    const useSaved = saved?.taskId === activeTask.id && saved.doc === editor.state.doc
-    const selection = useSaved ? saved : editor.state.selection
-    const { from, to } = selection
-    const chain = editor.chain()
-    if (type === 'block') {
-      const mathNode = editor.schema.nodes.blockMath.create({ latex: latexValue })
-      chain.command(({ tr }) => {
-        tr.replaceRangeWith(from, to, mathNode)
-        return true
-      })
-    } else {
-      chain.insertContentAt({ from, to }, { type: 'inlineMath', attrs: { latex: latexValue } })
-    }
-    if (untrusted) chain.setMeta(untrustedMeta, true)
-    chain.run()
-    pendingInsertionSelectionRef.current = null
-    editor.commands.focus()
-  }
-  const insertFormula = () => {
-    if (!editor || !formula.trim()) return
-    // Broken syntax (unbalanced braces, a dangling ^) breaks XeLaTeX for the
-    // whole document. Commands KaTeX does not know may still exist in LaTeX.
-    if (katexRenderer) {
-      try {
-        katexRenderer.renderToString(normalizeFormulaInput(formula), { throwOnError: true, displayMode: formulaType === 'block' })
-      } catch (error) {
-        if (!/Undefined control sequence|No such environment|Unknown (?:column|environment)/i.test(String(error?.message))) {
-          setFormulaInsertError(`Công thức chưa đúng cú pháp: ${String(error?.message || error).replace(/^KaTeX parse error:\s*/, '')}`)
-          return
-        }
-      }
-    }
-    const noteTarget = noteFormulaTargetRef.current
-    if (noteTarget) {
-      if (!noteTarget.note.insertFormula(noteTarget, normalizeFormulaInput(formula), formulaPastedUntrustedRef.current)) {
-        setFormulaInsertError('Không thể chèn công thức: ghi chú tối đa 2.000 ký tự hoặc vị trí đang sửa đã thay đổi.')
-        return
-      }
-      formulaPastedUntrustedRef.current = false
-      closeFormula()
-      return
-    }
-    if (editingFormulaPosition !== null) {
-      const transaction = updateMathNode(editor.state, editingFormulaPosition, normalizeFormulaInput(formula), formulaType)
-      if (transaction) {
-        if (formulaPastedUntrustedRef.current) transaction.setMeta(UNTRUSTED_LATEX_INSERT_META, true)
-        editor.view.dispatch(transaction.scrollIntoView())
-      }
-      formulaPastedUntrustedRef.current = false
-      setEditingFormulaPosition(null); closeFormula(); return
-    }
-    insertMath(formula, formulaType, formulaPastedUntrustedRef.current, UNTRUSTED_LATEX_INSERT_META)
-    formulaPastedUntrustedRef.current = false
-    closeFormula()
-  }
-  const saveTemplate = () => {
-    if (!templateName.trim() || !templateLatex.trim()) return
-    if (templateName.trim().length > 120 || templateLatex.length > 12_000) { setImageError('Tên mẫu tối đa 120 ký tự; công thức tối đa 12.000 ký tự.'); return }
-    const item = { id: createTemplateId('custom-'), name: templateName.trim(), latex: normalizeFormulaInput(templateLatex), type: templateType }
-    const next = [...customTemplates, item]
-    if (!store.writeJson('latex-custom-templates', next)) {
-      setImageError('Không đủ dung lượng lưu mẫu công thức. Hãy xóa bớt mẫu hoặc ảnh rồi thử lại.')
-      return
-    }
-    setCustomTemplates(next)
-    setTemplateName(''); setTemplateLatex(''); setNewTemplateOpen(false)
-  }
-  const removeTemplate = (id) => {
-    const next = customTemplates.filter(item => item.id !== id)
-    if (!store.writeJson('latex-custom-templates', next)) {
-      setImageError('Không thể cập nhật mẫu công thức trên máy.')
-      return
-    }
-    setCustomTemplates(next)
-  }
-  const applyDocumentTemplate = id => {
-    const selectedBuiltIn = builtInDocumentTemplates.find(item => item.id === id)
-    if (selectedBuiltIn?.starterDocument) {
-      const currentDocument = editor?.getJSON() || docData
-      const previousTemplate = builtInDocumentTemplates.find(item => item.id === activeDocumentTemplateIdRef.current)
-      const currentNodes = Array.isArray(currentDocument?.content) ? currentDocument.content : []
-      const blankParagraph = node => node?.type === 'paragraph'
-        && !(node.content || []).some(child => child.type !== 'text' || String(child.text || '').trim())
-      const sameOutlineNode = (actual, expected) => {
-        if (actual?.type !== expected?.type) return false
-        if (expected.type === 'heading') return Number(actual.attrs?.level) === Number(expected.attrs?.level) && textIn(actual).trim() === textIn(expected).trim()
-        return expected.type === 'paragraph' && blankParagraph(actual)
-      }
-      let contentToKeep = currentNodes
-      const previousOutline = previousTemplate?.starterDocument?.content || []
-      if (previousOutline.length && currentNodes.length >= previousOutline.length
-        && previousOutline.every((node, index) => sameOutlineNode(currentNodes[index], node))) {
-        let firstKeptNode = previousOutline.length
-        const stagingHeading = currentNodes[firstKeptNode]
-        if (stagingHeading?.type === 'heading' && Number(stagingHeading.attrs?.level) === 1
-          && textIn(stagingHeading).trim() === 'Nội dung hiện có (chưa sắp xếp)') firstKeptNode++
-        contentToKeep = currentNodes.slice(firstKeptNode)
-      }
-      const hasExistingContent = contentToKeep.some(node => node.type !== 'paragraph' || !blankParagraph(node))
-      const nextDocument = {
-        type: 'doc',
-        content: [
-          ...selectedBuiltIn.starterDocument.content,
-          ...(hasExistingContent ? [
-            { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Nội dung hiện có (chưa sắp xếp)' }] },
-            ...contentToKeep,
-          ] : []),
-        ],
-      }
-      docSnapshotVersionRef.current += 1
-      window.clearTimeout(docSnapshotTimerRef.current)
-      docSnapshotTimerRef.current = 0
-      editor?.commands.setContent(nextDocument, { emitUpdate: false })
-      setDocData(nextDocument)
-    }
-    setActiveDocumentTemplateId(id)
-    if (sourceEdited && sourceDraft.trim()) setSourceDraftBackup(true)
-    sourceEditedRef.current = false
-    setSourceEdited(false)
-    const builtIn = !id || builtInDocumentTemplates.some(item => item.id === id)
-    const custom = documentTemplates.find(item => item.id === id)
-    setSourceTrusted(current => {
-      if (custom?.untrusted) return false
-      if (assets.length || (!builtIn && !custom)) return current
-      return true
-    })
-    store.remove('latex-source-mode')
-    setDocumentTemplatesOpen(false)
-  }
-  const saveDocumentTemplate = () => {
-    const source = documentTemplateSource.trim()
-    if (!documentTemplateName.trim() || !source.includes('{{content}}')) return
-    if (documentTemplateName.trim().length > 120 || new TextEncoder().encode(source).length > 800 * 1024) { setImageError('Tên mẫu tối đa 120 ký tự; source tối đa 800 KB.'); return }
-    const item = { id: createTemplateId('layout-'), name: documentTemplateName.trim(), source }
-    const next = [...documentTemplates, item]
-    try {
-      if (!store.writeJson('latex-document-templates', next)) throw new Error('Không thể lưu mẫu LaTeX.')
-      setDocumentTemplates(next)
-      applyDocumentTemplate(item.id)
-      setDocumentTemplateName(''); setDocumentTemplateSource(''); setAddingDocumentTemplate(false)
-    } catch {
-      setImageError('Không đủ dung lượng lưu mẫu LaTeX. Hãy xóa bớt mẫu hoặc ảnh rồi thử lại.')
-    }
-  }
-  const removeDocumentTemplate = id => {
-    const next = documentTemplates.filter(item => item.id !== id)
-    setDocumentTemplates(next)
-    if (activeDocumentTemplateId === id) setActiveDocumentTemplateId('')
-  }
-  const insertImageFile = async event => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file || !editor) return
-    setImageError('')
-    if (!file.type.startsWith('image/')) { setImageError('Hãy chọn một tệp hình ảnh.'); return }
-    if (file.size > 15 * 1024 * 1024) { setImageError('Ảnh gốc vượt quá 15 MB. Hãy chọn ảnh nhỏ hơn.'); return }
-    if (imageSummary.count >= MAX_DOCUMENT_IMAGES) { setImageError(`Mỗi tài liệu có thể lưu tối đa ${MAX_DOCUMENT_IMAGES} ảnh.`); return }
-    const taskId = editorTaskIdRef.current
-    try {
-      const src = await imageEncoderRef.current.encode(file)
-      // Encoding is async: the saved position belongs to the document that was open when the image was chosen.
-      if (editor.isDestroyed || summaryModeRef.current || editorTaskIdRef.current !== taskId) {
-        imageInsertPositionRef.current = null
-        setImageError('Ảnh chưa được chèn vì tài liệu đã thay đổi trong lúc xử lý ảnh. Hãy chọn lại ảnh.')
-        return
-      }
-      const latest = imageStats(editor.getJSON())
-      if (latest.count >= MAX_DOCUMENT_IMAGES) { setImageError(`Mỗi tài liệu có thể lưu tối đa ${MAX_DOCUMENT_IMAGES} ảnh.`); return }
-      const encodedImage = src.slice(src.indexOf(',') + 1)
-      if (latest.storedBytes + base64ByteLength(encodedImage) > MAX_TOTAL_DOCUMENT_IMAGE_BYTES) { setImageError('Ảnh vượt quá dung lượng lưu trên máy. Hãy xóa bớt ảnh trong tài liệu.'); return }
-      const position = Math.min(imageInsertPositionRef.current ?? editor.state.selection.to, editor.state.doc.content.size)
-      const mime = src.match(/^data:image\/(png|jpeg)/)?.[1]
-      if (!mime || !['png', 'jpeg'].includes(mime)) throw new Error('Định dạng ảnh sau khi chuyển đổi không được hỗ trợ.')
-      const inserted = editor.chain().focus().insertContentAt(position, { type: 'imageBlock', attrs: { src, alt: file.name, filename: file.name } }).run()
-      if (!inserted) throw new Error('Không thể chèn ảnh vào vị trí hiện tại.')
-      setImageFocusVersion(version => version + 1)
-      imageInsertPositionRef.current = null
-    } catch (error) { setImageError(error.message || 'Không thể chèn ảnh.') }
-  }
-  const exportPdf = async () => {
-    if (exporting || ((!sourceTrusted || compileAssetError) && !(pdfCached && !pdfStale))) return
-    const scheduler = pdfSchedulerRef.current
-    const documentId = activeTask.id
-    setExporting(true)
-    try {
-      const filename = `${title.replace(/[\\/:*?"<>|]/g, '').trim() || 'tai-lieu'}.pdf`
-      let blob
-      // If editing continued during compilation, export only after the latest revision is ready.
-      let current = false
-      do {
-        const input = latestCompileCaptureRef.current()
-        if (input.id !== documentId) throw new DOMException('Đã chuyển tài liệu.', 'AbortError')
-        blob = await scheduler.request(input)
-        const latest = latestCompileCaptureRef.current()
-        if (latest.id !== documentId) throw new DOMException('Đã chuyển tài liệu.', 'AbortError')
-        if (latest.blocked && !scheduler.result?.cached) throw new Error(latest.blocked)
-        current = sameCompileInput(scheduler.result?.input, latest)
-      } while (!current)
-      if (window.desktopAPI?.savePdf) {
-        const bytes = new Uint8Array(await blob.arrayBuffer())
-        const result = await window.desktopAPI.savePdf(bytes, filename)
-        if (result?.saved) showTransientNotice(`Đã lưu ${result.name || filename}.`)
-      } else {
-        const url = URL.createObjectURL(blob)
-        const anchor = window.document.createElement('a'); anchor.href = url; anchor.download = filename; anchor.click()
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-      }
-    } catch (error) {
-      if (error.name !== 'AbortError') {
-        console.error(error)
-        // A banner instead of alert(): it does not freeze the window and stays readable.
-        const detail = String(error.message || 'Hãy thử lại.').replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '')
-        setWorkspaceNotice(`Chưa thể lưu PDF. ${detail}`)
-      }
-    } finally {
-      setExporting(false)
-    }
-  }
-  const updateSource = value => {
-    if (summaryModeRef.current) return
-    if (!acceptsSourceEdit(effectiveLatex, value)) {
-      setImageError('Source LaTeX vượt giới hạn 800 KB. Hãy giảm nội dung trước khi biên dịch.')
-      return
-    }
-    sourceSyncRequestRef.current += 1
-    sourceEditedRef.current = true
-    sourceDraftRef.current = value
-    setSourceSyncStatus({ kind: 'pending', text: 'Đang cập nhật bản thảo…' })
-    setSourceDraftBackup(false)
-    setSourceDraft(value)
-    setSourceEdited(true)
-  }
-  const resetSource = () => {
-    if (sourceEdited && !window.confirm('Dùng lại bản thảo? Mã LaTeX riêng sẽ được giữ để khôi phục đến khi bạn sửa mã lần tiếp theo.')) return
-    sourceSyncRequestRef.current += 1
-    sourceEditedRef.current = false
-    setSourceSyncStatus({ kind: 'idle', text: '' })
-    setSourceDraftBackup(Boolean(sourceDraftRef.current.trim()))
-    setSourceEdited(false)
-    store.writeText('latex-source', latex)
-    store.remove('latex-source-mode')
-  }
+  const { exporting, exportPdf, pdfWindowOpen, togglePdfWindow } = usePdfOutput({
+    sourceTrusted, compileAssetError, pdfCached, pdfStale, pdfSchedulerRef, taskId: activeTask.id,
+    title, latestCompileCaptureRef, pdfUrl, showTransientNotice, setWorkspaceNotice,
+  })
   const restoreSourceDraft = () => {
     if (!sourceDraftBackup || !sourceDraft.trim()) return
     // Importing the old source replaces editor content. Preserve subsequent
     // draft edits in the original and keep the copy out of project exports.
-    const copy = createTask(`${title.slice(0, 136)} (khôi phục LaTeX)`, editor?.getJSON() || docData)
+    const copy = createTask(`${title.slice(0, 136)} (khôi phục LaTeX)`, editor ? editorSnapshot(editor) : docData)
     addImportedDocument({
       ...copy, sourceDraft, sourceEdited: true, sourceTrusted: false,
       assets, settings, activeDocumentTemplateId, includeInCompilation: false,
@@ -1134,80 +440,13 @@ function App({ initialWorkspace }) {
     setWorkspaceNotice('Đã mở mã LaTeX trong bản sao riêng. Bản thảo gốc được giữ nguyên. Bản sao chưa được đưa vào bản tổng hợp.')
   }
   const format = (action, options) => { if (summaryModeRef.current) return; const chain = editor?.chain().focus(); if (!chain) return; (options ? chain[action](options) : chain[action]()).run() }
-  const openFormula = () => {
-    if (summaryModeRef.current) return
-    const note = editor && activeTableNote(editor.view)
-    if (note && !note.editor.isDestroyed) { note.requestFormula(); return }
-    noteFormulaTargetRef.current = null
-    setFormulaInsertError('')
-    rememberEditorSelection()
-    formulaPastedUntrustedRef.current = false
-    setEditingFormulaPosition(null)
-    setFormulaType('inline')
-    setFormulaInputMode('visual')
-    setFormula('')
-    setFormulaOpen(true)
-  }
-  const closeFormula = () => { noteFormulaTargetRef.current = null; pendingInsertionSelectionRef.current = null; blurMathField(); setFormulaOpen(false) }
-  const openFormulaLibrary = () => { if (summaryModeRef.current) return; noteFormulaTargetRef.current = activeTableNote(editor.view)?.insertionTarget() || null; rememberEditorSelection(); setLibraryOpen(true) }
-  const closeFormulaLibrary = () => { noteFormulaTargetRef.current = null; pendingInsertionSelectionRef.current = null; setLibraryOpen(false) }
-  const jumpToHeading = index => {
-    if (isCompact) setActiveTab('write')
-    else if (mode === 'preview' || mode === 'source') setMode('write')
-    else if (mode === 'source-split') setMode('split')
-    setPendingHeading(index)
-  }
-  const currentView = isCompact ? activeTab : mode
+  const { currentView, sourceShown, layout, changeView, changeLayout, changeKind, withEditorPane } = useDocumentViewActions({
+    isCompact, activeTab, mode, setActiveTab, setMode, layoutMemory, summaryMode, taskId: activeTask.id,
+    readLayoutMap, store, editorApiRef,
+  })
   const syncNotice = syncAttentionMessage(syncStatus)
   const toggleFocusMode = () => setFocusMode(value => !value)
-  useEffect(() => {
-    if (pendingHeading === null || currentView === 'preview' || currentView === 'source' || currentView === 'source-split') return
-    const frame = requestAnimationFrame(() => {
-      let headingIndex = 0
-      editor?.state.doc.forEach((node, position) => {
-        if (node.type.name !== 'heading') return
-        if (headingIndex === pendingHeading) editor.commands.setTextSelection(position + 1)
-        headingIndex += 1
-      })
-      editor?.commands.focus(undefined, { scrollIntoView: false })
-      editor?.view.dom.querySelectorAll('h1, h2, h3')[pendingHeading]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      setPendingHeading(null)
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [pendingHeading, currentView, editor])
-  useEffect(() => {
-    if (pendingBlock === null || currentView === 'preview' || currentView === 'source' || currentView === 'source-split' || !editor) return
-    const frame = requestAnimationFrame(() => {
-      let index = 0
-      editor.state.doc.forEach((node, position) => {
-        if (index++ !== pendingBlock) return
-        if (node.isAtom) editor.commands.setNodeSelection(position)
-        else {
-          const selection = Selection.near(editor.state.doc.resolve(position + 1))
-          editor.commands.setTextSelection({ from: selection.from, to: selection.to })
-        }
-        editor.commands.focus(undefined, { scrollIntoView: false })
-        const dom = editor.view.nodeDOM(position)
-        const element = dom?.nodeType === 1 ? dom : dom?.parentElement
-        element?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      })
-      setPendingBlock(null)
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [pendingBlock, currentView, editor])
-  const requestImage = () => {
-    imageInsertPositionRef.current = editor?.state.selection.to ?? null
-    uploadInputRef.current?.click()
-  }
-  const captureWorkspace = () => {
-    saveCurrentTaskSnapshot()
-    return { ...latestWorkspaceRef.current, projects: workspaceRef.current.projects, activeProjectId: workspaceRef.current.activeProjectId, version: 1, savedAt: new Date().toISOString() }
-  }
-  const snapshotWorkspace = async () => {
-    if (!await persistWorkspaceRef.current?.(true)) throw new Error('Không lưu được workspace; thao tác đã dừng để bảo vệ dữ liệu.')
-    if (window.desktopAPI?.backupWorkspace) await window.desktopAPI.backupWorkspace()
-    else await exportWorkspace(captureWorkspace())
-  }
+  const { jumpToHeading, setPendingBlock } = useEditorNavigation({ editor, currentView, isCompact, mode, setMode, setActiveTab })
   const activateWorkspace = (next, keepSummary = false) => {
     const showSummary = keepSummary && summaryModeRef.current
     summaryModeRef.current = showSummary
@@ -1220,7 +459,7 @@ function App({ initialWorkspace }) {
     // Also refresh when the active id stays the same (rename or restored settings),
     // but leave the live editor alone when its document is unchanged.
     if (editor && !editor.isDestroyed) {
-      const current = editor.getJSON()
+      const current = editorSnapshot(editor)
       if (!sameTask) {
         loadEditorDocument(editor, task.document)
         editorTaskIdRef.current = task.id
@@ -1232,153 +471,19 @@ function App({ initialWorkspace }) {
       }
     }
   }
-  const captureForSync = () => {
-    const latest = latestWorkspaceRef.current, current = workspaceRef.current
-    const next = !summaryModeRef.current ? updateWorkspaceTask(current, latest.activeProjectId, latest.activeTaskId, {
-      title: latest.title, document: editor && editorTaskIdRef.current === latest.activeTaskId ? editor.getJSON() : latest.document,
-      sourceDraft: latest.sourceDraft, sourceEdited: latest.sourceEdited, sourceDraftBackup: latest.sourceDraftBackup,
-      activeDocumentTemplateId: latest.activeDocumentTemplateId, settings: latest.settings, assets: latest.assets, sourceTrusted: latest.sourceTrusted,
-    }) : current
-    return { ...latest, projects: next.projects, activeProjectId: next.activeProjectId, version: 1 }
-  }
-  sharedPdfCaptureRef.current = captureForSync
-  publishPdfRef.current = async (blob, input) => {
-    if (!window.desktopAPI?.publishSyncPdf || !sameCompileInput(input, latestCompileCaptureRef.current())) return
-    try {
-      const bytes = new Uint8Array(await blob.arrayBuffer())
-      if (!sameCompileInput(input, latestCompileCaptureRef.current())) return
-      const published = await window.desktopAPI.publishSyncPdf(captureForSync(), input, bytes)
-      const result = pdfSchedulerRef.current?.result
-      if (result?.blob === blob) result.sha256 = published.sha256
-      void syncActionRef.current?.('auto')
-    } catch (error) { setWorkspaceNotice(`Bản PDF đã biên dịch; chưa đưa vào đồng bộ: ${error.message}`) }
-  }
-  syncCanApplyRef.current = !formulaOpen && !mathScanOpen && !libraryOpen && !tableLibraryOpen && !documentTemplatesOpen && !workspaceDialogType && !referencesDialog
-  syncActionRef.current = async (action, value) => {
-    if (action === 'auto' && !syncCanApplyRef.current) return
-    if (syncBusyRef.current) {
-      if (action === 'auto') return
-      await syncBusyRef.current
-      return syncActionRef.current?.(action, value)
-    }
-    if (!window.desktopAPI?.exchangeSync) return
-    let finishSync
-    syncBusyRef.current = new Promise(resolve => { finishSync = resolve })
-    try {
-      let status = await window.desktopAPI.syncStatus()
-      setSyncStatus(status)
-      if (action === 'auto' && status.mode === 'off' && !status.projectSync?.length && !status.pendingJoin) return
-      if (action === 'keep-awake') { setSyncStatus(await window.desktopAPI.setSyncKeepAwake(value)); return }
-      if (!await persistWorkspaceRef.current?.(action !== 'auto')) throw new Error('Chưa lưu được dữ liệu; lượt đồng bộ đã dừng để bảo vệ bản thảo.')
-      const submitted = captureForSync()
-      if (action === 'project-invite') return await window.desktopAPI.projectSyncInvitation(value)
-      if (action === 'project-enable') { setSyncStatus(await window.desktopAPI.enableProjectSync(value.id, submitted, value.url)); return }
-      if (action === 'project-join') { setSyncStatus(await window.desktopAPI.joinProjectSync(value, submitted)); return }
-      if (action === 'project-disconnect') { setSyncStatus(await window.desktopAPI.disconnectProjectSync(value, submitted)); return }
-      if (action === 'project-cancel-join') { setSyncStatus(await window.desktopAPI.cancelProjectJoin()); return }
-      if (action === 'project-approve') { setSyncStatus(await window.desktopAPI.approveProjectPeer(value.id, value.device, value.allowed)); return }
-      if (action === 'project-revoke') { setSyncStatus(await window.desktopAPI.revokeProjectPeer(value.id, value.device)); return }
-      if (action === 'project-keep-awake') { setSyncStatus(await window.desktopAPI.keepProjectAwake(value.id, value.enabled)); return }
-      if (action === 'project-resolve') await window.desktopAPI.resolveProjectSync(value.projectId, value.id, value.choice, value.currentRev)
-      if (action === 'invite') return await window.desktopAPI.syncInvitation(value)
-      if (action === 'host' || action === 'join' || action === 'off') {
-        status = await window.desktopAPI.configureSync(action === 'host' ? 'host' : action === 'join' ? 'client' : 'off', submitted, value)
-        setSyncStatus(status)
-        if (action === 'off') return
-      }
-      if (action === 'revoke') { setSyncStatus(await window.desktopAPI.revokeSyncPeer(value)); return }
-      if (action === 'resolve') await window.desktopAPI.resolveSync(value.id, value.choice, value.currentRev)
-      const result = await window.desktopAPI.exchangeSync(submitted)
-      if (!result.workspace) { setSyncStatus(result.status); return result.status }
-      // Citation/formula dialogs may have captured positions in the current document.
-      // Keep the received revision pending until those dialogs close.
-      if (!syncCanApplyRef.current) { setSyncStatus(result.status); return }
-      const live = captureForSync()
-      const rebased = rebaseSyncWorkspace(submitted, live, result.workspace)
-      const changed = !sameRecord(workspaceRecords(live), workspaceRecords(rebased.workspace))
-      // Save the remote merge before acknowledging. A crash cannot acknowledge unseen data.
-      // Native persistence is queued with autosave; the live editor is captured again on the next tick.
-      if (changed) await window.desktopAPI.backupWorkspace()
-      const latest = captureForSync()
-      const final = rebaseSyncWorkspace(live, latest, rebased.workspace)
-      const accepted = { ...final.workspace, savedAt: new Date().toISOString() }
-      const apply = !sameRecord(workspaceRecords(latest), workspaceRecords(accepted))
-      if (apply) {
-        // Applying state is synchronous here; autosave will capture typing during the native write.
-        setDocumentTemplates(accepted.documentTemplates || [])
-        setCustomTemplates(accepted.customTemplates || [])
-        activateWorkspace(accepted, true)
-      }
-      if (apply && !(await window.desktopAPI.saveWorkspace(accepted))?.saved) throw new Error('Không lưu được dữ liệu vừa đồng bộ.')
-      const completedStatus = await window.desktopAPI.acknowledgeSync(result.receipt)
-      setSyncStatus(completedStatus)
-      setSharedPdfRevision(value => value + 1)
-      if (rebased.recovered + final.recovered) setWorkspaceNotice('Đã giữ bản sửa trong lúc đồng bộ thành bản sao. Kiểm tra các tab có tên “bản sửa trong lúc đồng bộ”.')
-      else setWorkspaceNotice(current => /^Có \d+ xung đột\./.test(current) ? '' : current)
-      return completedStatus
-    } catch (error) {
-      setSyncStatus(current => ({ ...current, error: error.message }))
-      if (action !== 'auto') throw error
-    } finally { syncBusyRef.current = null; finishSync() }
-  }
-  useEffect(() => {
-    if (!window.desktopAPI?.syncStatus) return
-    void window.desktopAPI.syncStatus().then(setSyncStatus).catch(error => setSyncStatus({ mode: 'off', error: error.message }))
-    const tick = () => { void syncActionRef.current?.('auto') }
-    const unsubscribeTick = window.desktopAPI.onSyncTick?.(tick)
-    const timer = unsubscribeTick ? null : window.setInterval(tick, 5000)
-    window.addEventListener('online', tick)
-    return () => { unsubscribeTick?.(); window.clearInterval(timer); window.removeEventListener('online', tick) }
-  }, [])
+  const { captureForSync, syncActionRef } = useWorkspaceSync({
+    latestWorkspaceRef, workspaceRef, summaryModeRef, editor, editorTaskIdRef, sharedPdfCaptureRef,
+    publishPdfRef, latestCompileCaptureRef, pdfSchedulerRef, persistWorkspaceRef, activateWorkspace,
+    setWorkspaceNotice, setSyncStatus, setDocumentTemplates, setCustomTemplates, setSharedPdfRevision,
+    canApply: !formulaOpen && !mathScanOpen && !libraryOpen && !tableLibraryOpen && !documentTemplatesOpen && !workspaceDialogType && !referencesDialog,
+  })
+  const { appendIncoming, addImportedDocument, importLatex, importWord } = useWorkspaceImports({
+    workspaceRef, saveCurrentTaskSnapshot, activateWorkspace, setDocumentTemplates, setCustomTemplates, createTemplateId,
+  })
   const workspaceAction = async (action, projectId, taskId, name) => {
     if (action.startsWith('delete-')) await snapshotWorkspace()
     saveCurrentTaskSnapshot()
     activateWorkspace(editWorkspace(workspaceRef.current, action, projectId, taskId, name), true)
-  }
-  const appendIncoming = async incoming => {
-    saveCurrentTaskSnapshot()
-    const templateIdMap = new Map()
-    const additions = (incoming.documentTemplates || []).map(template => { const id = createTemplateId('layout-'); templateIdMap.set(template.id, id); return { ...template, id, untrusted: true } })
-    const imported = { ...incoming, projects: incoming.projects.map(project => ({ ...project, tasks: project.tasks.map(task => ({ ...task, activeDocumentTemplateId: templateIdMap.get(task.activeDocumentTemplateId) || (builtInDocumentTemplates.some(item => item.id === task.activeDocumentTemplateId) ? task.activeDocumentTemplateId : '') })) })) }
-    setDocumentTemplates(current => [...current, ...additions])
-    setCustomTemplates(current => [...current, ...(incoming.customTemplates || []).map(template => ({ ...template, id: createTemplateId('custom-'), untrusted: true }))])
-    activateWorkspace(mergeWorkspace(workspaceRef.current, imported))
-  }
-  // Like opening a file in Word or Google Docs: an imported file lands next to
-  // the open document instead of creating yet another folder per import.
-  const addImportedDocument = task => {
-    saveCurrentTaskSnapshot()
-    const current = workspaceRef.current
-    const projectId = current.projects.some(item => item.id === current.activeProjectId) ? current.activeProjectId : current.projects[0].id
-    activateWorkspace({
-      ...current,
-      activeProjectId: projectId,
-      projects: current.projects.map(item => item.id === projectId ? { ...item, tasks: [...item.tasks, task], activeTaskId: task.id } : item),
-    })
-  }
-  const importLatex = async file => {
-    const value = await importLatexProject(file)
-    const task = { ...createTask(value.title), sourceDraft: value.latex, sourceEdited: true, sourceTrusted: false, assets: value.assets }
-    addImportedDocument(task)
-    return `Đã nhập ${value.title} và ${value.assets.length} tài nguyên. Xác nhận tin cậy để biên dịch.`
-  }
-  const importWord = async file => {
-    const value = await readWord(file)
-    addImportedDocument({ ...createTask(file.name.replace(/\.docx$/i, ''), value.document), sourceTrusted: false })
-    return `Đã nhập bản thảo Word. ${value.warnings.join(' ')}`
-  }
-  const updateAssets = async (action, value) => {
-    if (action === 'remove') { setAssets(current => current.filter(asset => asset.filename !== value)); return }
-    if (!value.length) return
-    const budgetIncoming = settings.bibliography.trim()
-      ? value.filter(file => file.name.toLowerCase() !== 'references.bib')
-      : value
-    validateAssetFileBatch(budgetIncoming, compileAssets)
-    const incoming = []
-    for (const file of value) incoming.push({ filename: file.name, data: bytesToBase64(new Uint8Array(await file.arrayBuffer())) })
-    setAssets(validateAssets([...assetsRef.current, ...incoming]))
-    setSourceTrusted(false)
-    return `Đã thêm ${incoming.length} tệp. Xác nhận tin cậy trước khi biên dịch tài nguyên mới.`
   }
   const editorPane = <EditorPane
     readOnly={summaryMode}
@@ -1406,28 +511,6 @@ function App({ initialWorkspace }) {
     sourceDraftBackupAvailable={sourceDraftBackupAvailable}
     onRestoreSourceDraft={restoreSourceDraft}
   />
-  // Second-screen PDF window (desktop): follow every new PDF while it is open.
-  useEffect(() => {
-    const pdfWindow = window.desktopAPI?.pdfWindow
-    if (!pdfWindow) return undefined
-    return pdfWindow.onClosed(() => setPdfWindowOpen(false))
-  }, [])
-  useEffect(() => {
-    const pdfWindow = window.desktopAPI?.pdfWindow
-    if (!pdfWindowOpen || !pdfWindow || !pdfUrl) return undefined
-    let cancelled = false
-    void fetch(pdfUrl).then(response => response.arrayBuffer()).then(bytes => { if (!cancelled) return pdfWindow.show(bytes, title) }).catch(error => { if (!cancelled) { setPdfWindowOpen(false); setWorkspaceNotice(error.message || 'Không mở được cửa sổ PDF.') } })
-    return () => { cancelled = true }
-  // The title follows the next PDF; re-sending on every keystroke of the title would reload the window.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pdfWindowOpen, pdfUrl])
-  const togglePdfWindow = () => {
-    const pdfWindow = window.desktopAPI?.pdfWindow
-    if (!pdfWindow) { if (pdfUrl) window.open(pdfUrl, '_blank', 'noopener'); else setWorkspaceNotice('Chưa có PDF. Bấm Cập nhật PDF trước.'); return }
-    if (pdfWindowOpen) { setPdfWindowOpen(false); void pdfWindow.close().catch(error => console.error('Không đóng được cửa sổ PDF:', error)); return }
-    if (!pdfUrl) { setWorkspaceNotice('Chưa có PDF. Bấm Cập nhật PDF trước.'); return }
-    setPdfWindowOpen(true)
-  }
   // Compile failures reach the PDF pane through the scheduler state; the promise only matters to export.
   const requestPdf = input => { void pdfSchedulerRef.current?.request(input, { fresh: true }).catch(() => {}) }
   const updatePdf = () => requestPdf(captureCompileInput())
@@ -1443,7 +526,7 @@ function App({ initialWorkspace }) {
     compileError={compileError}
     pdfUrl={pdfUrl}
     images={serialization.images}
-    imageFocusKey={`${activeTask.id}:${imageFocusVersion}:${imageSummary.count}`}
+    imageFocusKey={`${activeTask.id}:${imageFocusVersion}:${imageCount}`}
     imageSyncWarning={imageSourceWarning}
     compileLog={compileLog}
   />
@@ -1458,25 +541,8 @@ function App({ initialWorkspace }) {
     errorLine={compileErrorLine}
     sourceSyncStatus={sourceSyncStatus}
   />
-  const changeView = view => {
-    if (isCompact) { setActiveTab(view === 'split' ? 'write' : view === 'source-split' ? 'source' : view); return }
-    setMode(view)
-    if (layoutMemory && !summaryMode) {
-      const map = readLayoutMap()
-      map[activeTask.id] = view
-      const keys = Object.keys(map)
-      for (const key of keys.slice(0, Math.max(0, keys.length - 500))) delete map[key]
-      store.writeText('latex-layout-map', JSON.stringify(map))
-    }
-  }
   const modalOpen = Boolean(formulaOpen || mathScanOpen || libraryOpen || tableLibraryOpen || documentTemplatesOpen || workspaceDialogType || managerOpen || referencesDialog)
-  const createItem = (type, templateId = '') => { setWorkspaceItemName(''); setWorkspaceFrame({ templateId, documentTitle: '', settings: sanitizeSettings({ abstractEnabled: true }) }); setWorkspaceDialogType(type) }
   const openManager = (context = null) => { setManagerContext(context); setManagerOpen(true) }
-  const createTaskIn = projectId => {
-    const project = workspaceRef.current.projects.find(item => item.id === projectId)
-    if (project && (projectId !== workspaceRef.current.activeProjectId || summaryModeRef.current)) switchToTask(project.id, project.activeTaskId)
-    createItem('task')
-  }
   const { importMenuItems, runFileAction, importBackupFile, exportBackupFile, exportWordFile, exportLatexFile } = createFileActions({
     editor, editorTaskIdRef, activeTask, sourceEditedRef, sourceDraftRef, lastSourceSyncRef,
     summaryMode, compilation, sourceSyncStatus, assets, title, settings, activeDocumentTemplate,
@@ -1549,61 +615,11 @@ function App({ initialWorkspace }) {
     { id: 'shortcuts', label: 'Phím tắt bàn phím (F1)', Icon: BookOpen, run: () => setShortcutsOpen(true) },
     { id: 'save', label: formatShortcut('Lưu ngay trên máy (Ctrl+S)'), Icon: FileDown, run: () => { void persistWorkspaceRef.current?.(true) } },
   ]
-  const sourceShown = currentView === 'source' || currentView === 'source-split'
-  const layout = currentView === 'preview' ? 'preview' : currentView === 'split' || currentView === 'source-split' ? 'split' : 'write'
-  const changeLayout = next => changeView(next === 'preview' ? 'preview' : next === 'split' ? (sourceShown ? 'source-split' : 'split') : (sourceShown ? 'source' : 'write'))
-  const changeKind = latex => changeView(layout === 'split' ? (latex ? 'source-split' : 'split') : (latex ? 'source' : 'write'))
-  // Menu commands that act on the draft first bring the draft pane into view.
-  const withEditorPane = action => {
-    if (sourceShown || layout === 'preview') changeView(layout === 'split' ? 'split' : 'write')
-    requestAnimationFrame(() => requestAnimationFrame(() => { if (editorApiRef.current) action(editorApiRef.current) }))
-  }
-  const openTool = tool => {
-    if (aiBusy) return
-    setFrameOpen(false)
-    setToolDrawer(current => current === tool ? null : tool)
-  }
-  const toggleFrame = () => { if (aiBusy) return; setToolDrawer(null); setFrameOpen(value => !value) }
-  const openSummary = () => { saveCurrentTaskSnapshot(); const project = workspaceRef.current.projects.find(item => item.id === activeProject.id); summaryModeRef.current = true; setSummaryMode(true); loadTaskIntoEditor(compileProject(project)) }
   // Text near the caret, used to find the same passage in the PDF (no SyncTeX needed).
-  const caretSnippet = () => {
-    if (sourceShown && spellingSourceView) {
-      const state = spellingSourceView.state
-      const line = state.doc.lineAt(state.selection.main.head)
-      return line.text.replace(/\\[A-Za-z@]+\*?(\[[^\]]*\])?/g, ' ').replace(/[{}$%&~^_\\]/g, ' ')
-    }
-    if (!editor) return ''
-    const { $from } = editor.state.selection
-    const block = $from.parent.textContent
-    if (block.trim().split(/\s+/).length >= 4) return block.slice(Math.max(0, $from.parentOffset - 160), $from.parentOffset + 160)
-    const after = editor.state.doc.textBetween($from.pos, Math.min(editor.state.doc.content.size, $from.pos + 400), ' ', ' ')
-    return `${block} ${after}`
-  }
-  const jumpToPdf = () => {
-    const snippet = caretSnippet()
-    const page = editorApiRef.current?.page ?? 0
-    if (layout !== 'split') changeLayout('split')
-    requestAnimationFrame(() => {
-      const api = pdfApiRef.current
-      if (!api) return
-      void Promise.resolve(snippet.trim() && api.findText ? api.findText(snippet) : false).then(found => { if (!found && !sourceShown) api.goToPage(page + 1) })
-    })
-  }
-  const jumpFromPdf = snippet => {
-    if (!editor || !snippet) return
-    if (sourceShown) changeKind(false)
-    else if (layout === 'preview') changeLayout('split')
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const range = locateInDocument(editor.state.doc, snippet)
-      if (range) editor.chain().focus().setTextSelection({ from: range.from, to: range.to }).scrollIntoView().run()
-      else setWorkspaceNotice('Không tìm thấy đoạn này trong bản thảo (có thể nằm trong mẫu hoặc mã LaTeX riêng).')
-    }))
-  }
-  const jumpToDraft = () => {
-    const page = (pdfApiRef.current?.page ?? 1) - 1
-    if (sourceShown) changeKind(false)
-    requestAnimationFrame(() => requestAnimationFrame(() => editorApiRef.current?.goToPage(page)))
-  }
+  const { jumpToPdf, jumpFromPdf, jumpToDraft, jumpToSourceLine } = createPdfNavigation({
+    editor, editorApiRef, pdfApiRef, sourceShown, spellingSourceView, layout, changeLayout, changeKind, setWorkspaceNotice,
+    taskId: activeTask.id, effectiveLatex, jumpToResult,
+  })
   const draftOnly = summaryMode
   const mark = on => on ? '✓' : ''
   const editMenu = [
@@ -1714,7 +730,7 @@ function App({ initialWorkspace }) {
     updatePdf()
   }
   const homeNewMenu = newMenu.map(item => item === 'separator' || !item.run ? item : { ...item, run: () => { setHomeOpen(false); item.run() } })
-  const pdfPane = cloneElement(previewPane, { onPdfPick: jumpFromPdf })
+  const pdfPane = cloneElement(previewPane, { onPdfPick: jumpFromPdf, onLayoutWarning: jumpToSourceLine })
   // The draft editor stays mounted (hidden) while the LaTeX source is shown:
   // unmounting it rebuilt the whole manuscript on every switch.
   const leftPane = <>
@@ -1777,32 +793,11 @@ function App({ initialWorkspace }) {
             {summaryMode && <ProjectTabs key={activeProject.id} project={activeProject} activeId={activeTask.id} currentTitle={title} summary={summaryMode}
               onSelect={switchToTask} onCreate={() => createItem('task')} onAction={workspaceAction} onSummary={openSummary} />}
             {summaryMode && compilation.errors.length > 0 && <div className="studio-trust-banner" role="alert">{compilation.errors.join(' ')}</div>}
-            <div className="mono-workspace-content min-h-0 flex-1 overflow-hidden">
-              {!isCompact && layout === 'split'
-                ? <Group
-                    className="flex h-full min-h-0 w-full"
-                    orientation="horizontal"
-                    defaultLayout={defaultLayout}
-                    onLayoutChanged={(next, meta) => {
-                      onLayoutChanged(next, meta)
-                    }}
-                  >
-                    <Panel id="editor" defaultSize="50%" minSize="28%" className="flex min-h-0 min-w-0 flex-col">
-                      <PortalSlot host={editorHost} />
-                    </Panel>
-                    <Separator className="studio-separator split-divider" aria-label="Kéo để thay đổi độ rộng hai khung">
-                      <span className="split-jumps" onPointerDown={event => event.stopPropagation()}>
-                        <button type="button" onClick={jumpToPdf} title="Xem đoạn đang soạn trong PDF" aria-label="Xem đoạn đang soạn trong PDF"><ArrowRight size={13} /></button>
-                        <button type="button" onClick={jumpToDraft} title="Đưa bản thảo tới trang đang xem trong PDF" aria-label="Đưa bản thảo tới trang đang xem trong PDF"><ArrowLeft size={13} /></button>
-                      </span>
-                    </Separator>
-                    <Panel id="preview" defaultSize="50%" minSize="28%" className="flex min-h-0 min-w-0"><PortalSlot host={pdfHost} /></Panel>
-                  </Group>
-                : layout === 'preview' ? <PortalSlot host={pdfHost} /> : <div className="flex h-full min-h-0 w-full flex-col"><PortalSlot host={editorHost} /></div>}
-              {createPortal(<>{kindSwitch}{leftPane}</>, editorHost)}
-              {createPortal(pdfPane, pdfHost)}
-            </div>
-            <SpellcheckTools key={activeTask.id} editor={editor} sourceView={spellingSourceView} source={effectiveLatex} sourceMode={sourceShown} title={title} onTitle={setTitle} settings={settings} onSettings={setSettings} readOnly={summaryMode} drawerOpen={toolDrawer === 'spell'} onCloseDrawer={() => setToolDrawer(null)} />
+            <WorkspacePanes
+              isCompact={isCompact} layout={layout} defaultLayout={defaultLayout} onLayoutChanged={onLayoutChanged}
+              jumpToPdf={jumpToPdf} jumpToDraft={jumpToDraft} draftPane={<>{kindSwitch}{leftPane}</>} pdfPane={pdfPane}
+            />
+            <SpellcheckTools key={activeTask.id} editor={editor} sourceView={spellingSourceView} source={effectiveLatex} sourceMode={sourceShown} title={title} onTitle={setTitle} settings={settings} onSettings={setSettings} projectWords={activeProject.spellcheckWords} onProjectWords={setProjectSpellcheckWords} readOnly={summaryMode} drawerOpen={toolDrawer === 'spell'} onCloseDrawer={() => setToolDrawer(null)} />
             <AiTools editor={editor} sourceView={spellingSourceView} sourceMode={sourceShown} compileError={compileError} source={effectiveLatex} onSettings={setSettings} readOnly={summaryMode} onOpenSettings={() => openManager({ tab: 'ai' })} open={toolDrawer === 'ai'} onOpenChange={value => setToolDrawer(value ? 'ai' : null)} onBusyChange={setAiBusy} />
         </main>
         {!focusMode && frameOpen && <DocumentFrame
@@ -1821,105 +816,162 @@ function App({ initialWorkspace }) {
 
       {!focusMode && <footer className="studio-statusbar" role="status">
         <span className="status-editor" ref={setStatusSlot} />
-        <span><b>{wordCount.toLocaleString('vi-VN')}</b> từ · <b>{formulaCount}</b> công thức · <b>{imageSummary.count}</b> ảnh</span>
+        <span><b>{wordCount.toLocaleString('vi-VN')}</b> từ · <b>{formulaCount}</b> công thức · <b>{imageCount}</b> ảnh</span>
         <button type="button" className="status-pdf" data-tone={pdfStatusTone} onClick={onPdfStatus} title={compileState === 'error' ? 'Mở mã LaTeX tại dòng lỗi' : layout === 'write' ? 'Mở PDF bên cạnh' : 'Cập nhật PDF ngay'}><span className="status-dot" aria-hidden="true" />{pdfStatusLabel}</button>
         <span className="status-right">{window.desktopAPI?.exchangeSync && <button type="button" className="studio-lan-status" aria-label="Mở trạng thái đồng bộ" onClick={() => openManager({ tab: 'sync' })}>{lanSyncLabel(syncStatus)}</button>}</span>
       </footer>}
       </div>
-      {commandOpen && <CommandPalette commands={commandItems} onClose={() => setCommandOpen(false)}
-        notesContext={!summaryMode && !sourceShown && editor ? { editor, taskId: activeTask.id } : null}
-        projectTools={{ read: captureForSync, open: switchToTask, locked: aiBusy || syncActive || summaryMode || sourceEdited,
-          apply: project => activateWorkspace({ ...workspaceRef.current, projects: workspaceRef.current.projects.map(item => item.id === project.id ? project : item) }) }} />}
-      {shortcutsOpen && <KeyboardShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
-
-      <FormulaDialog
-        editing={editingFormulaPosition !== null || Boolean(noteFormulaTargetRef.current?.editing)}
-        inlineOnly={Boolean(noteFormulaTargetRef.current)}
-        open={formulaOpen}
-        onClose={closeFormula}
-        formula={formula}
-        onFormulaChange={value => { setFormula(value); setFormulaInsertError('') }}
-        insertError={formulaInsertError}
-        formulaType={formulaType}
-        onFormulaTypeChange={setFormulaType}
-        inputMode={formulaInputMode}
-        onInputModeChange={mode => {
-          if (mode !== 'visual') blurMathField()
-          if (mode === 'recognize') formulaPastedUntrustedRef.current = false
-          setFormulaInputMode(mode)
+      <ApplicationDialogs
+        command={{
+          open: commandOpen,
+          items: commandItems,
+          onClose: () => setCommandOpen(false),
+          notesContext: !summaryMode && !sourceShown && editor ? { editor, taskId: activeTask.id, notes: activeTask.notes, onSave: saveTaskNotes } : null,
+          projectTools: {
+            read: captureForSync,
+            open: (projectId, row) => {
+              switchToTask(projectId, row.id)
+              if (row.block != null) { setActiveTab('write'); setMode(mode === 'split' ? 'split' : 'write'); setPendingBlock(row.block) }
+              else if (row.path || row.mathPath) { setActiveTab('write'); setMode(mode === 'split' ? 'split' : 'write'); jumpToResult(row) }
+              else if (row.sourceLine) { setActiveTab('source'); setMode('source'); jumpToResult(row) }
+            },
+            locked: aiBusy || syncActive || summaryMode || sourceEdited,
+            apply: project => activateWorkspace({ ...workspaceRef.current, projects: workspaceRef.current.projects.map(item => item.id === project.id ? project : item) }),
+          },
         }}
-        mathFieldRef={mathFieldRef}
-        onUntrustedPaste={() => { formulaPastedUntrustedRef.current = true }}
-        mathliveReady={mathliveReady}
-        mathKeyboard={mathKeyboard}
-        onHideKeyboard={() => window.mathVirtualKeyboard?.hide()}
-        katexRenderer={katexRenderer}
-        onInsert={insertFormula}
-        normalizeFormula={normalizedFormula}
-      />
-      {tableLibraryOpen && editor && <TableLibrary editor={editor} onClose={() => setTableLibraryOpen(false)} />}
-      {mathScanOpen && editor && <MathSuggestionDialog editor={editor} katexRenderer={katexRenderer} onClose={() => setMathScanOpen(false)} />}
-      <FormulaLibraryDialog
-        open={libraryOpen}
-        onClose={closeFormulaLibrary}
-        builtInTemplates={builtInTemplates}
-        customTemplates={customTemplates}
-        katexRenderer={katexRenderer}
-        onInsert={(value, type, untrusted) => { insertMath(value, type, untrusted); closeFormulaLibrary() }}
-        onRemove={removeTemplate}
-        adding={newTemplateOpen}
-        onAdd={setNewTemplateOpen}
-        name={templateName}
-        onNameChange={setTemplateName}
-        latex={templateLatex}
-        onLatexChange={setTemplateLatex}
-        type={templateType}
-        onTypeChange={setTemplateType}
-        onSave={saveTemplate}
-      />
-      <DocumentTemplatesDialog
-        open={documentTemplatesOpen}
-        onClose={() => setDocumentTemplatesOpen(false)}
-        templates={[...builtInDocumentTemplates, ...documentTemplates]}
-        activeId={activeDocumentTemplateId}
-        onApply={applyDocumentTemplate}
-        onRemove={removeDocumentTemplate}
-        adding={addingDocumentTemplate}
-        onAdd={setAddingDocumentTemplate}
-        name={documentTemplateName}
-        onNameChange={setDocumentTemplateName}
-        source={documentTemplateSource}
-        onSourceChange={setDocumentTemplateSource}
-        onSave={saveDocumentTemplate}
-        defaultTemplate={defaultDocumentTemplate}
-      />
-      {managerOpen && <StudioManager readOnly={summaryMode} open initialTab={managerContext?.tab || 'appearance'} onClose={() => { setManagerOpen(false); setManagerContext(null) }} workspace={workspace} title={title} editor={summaryMode ? null : editor}
-        theme={theme} onTheme={setTheme} pdfMode={pdfMode} onPdfMode={setPdfMode} layoutMemory={layoutMemory} onLayoutMemory={setLayoutMemory}
-        currentTask={summaryMode ? null : { ...activeTask, title, document: editor?.getJSON() || docData, sourceDraft, sourceEdited }}
-        onRestoreDocument={async task => {
-          const fresh = createTask(`${task.title || 'Chưa đặt tên'} (khôi phục)`, task.document)
-          addImportedDocument({ ...structuredClone(task), id: fresh.id, title: fresh.title, document: fresh.document, updatedAt: Date.now(), sourceTrusted: false })
-          setManagerOpen(false); setManagerContext(null)
-          setWorkspaceNotice(`Đã khôi phục “${fresh.title}” thành tài liệu mới trong thư mục đang mở.`)
+        shortcuts={{ open: shortcutsOpen, onClose: () => setShortcutsOpen(false) }}
+        formula={{
+          editing: editingFormulaPosition !== null || Boolean(noteFormulaTargetRef.current?.editing),
+          inlineOnly: Boolean(noteFormulaTargetRef.current),
+          open: formulaOpen,
+          onClose: closeFormula,
+          value: formula,
+          onChange: value => { setFormula(value); setFormulaInsertError('') },
+          insertError: formulaInsertError,
+          type: formulaType,
+          onTypeChange: setFormulaType,
+          inputMode: formulaInputMode,
+          onInputModeChange: mode => {
+            if (mode !== 'visual') blurMathField()
+            if (mode === 'recognize') formulaPastedUntrustedRef.current = false
+            setFormulaInputMode(mode)
+          },
+          mathFieldRef,
+          onUntrustedPaste: () => { formulaPastedUntrustedRef.current = true },
+          mathliveReady,
+          mathKeyboard,
+          onHideKeyboard: () => window.mathVirtualKeyboard?.hide(),
+          katexRenderer,
+          onInsert: insertFormula,
+          normalize: normalizedFormula,
         }}
-        settings={settings} onSettings={summaryMode ? () => {} : setSettings} assets={assets} onAssets={summaryMode ? () => {} : updateAssets}
-        onSnapshot={snapshotWorkspace} onRestore={async id => { const backup = await window.desktopAPI.readBackup(id); const valid = sanitizeWorkspace(backup); if (!valid) throw new Error('Bản khôi phục không hợp lệ.'); await appendIncoming({ ...backup, ...valid }) }}
-        onExport={exportBackupFile}
-        onImport={importBackupFile}
-        notice={workspaceNotice} updates={updates} syncStatus={syncStatus} onSyncAction={(action, value) => syncActionRef.current(action, value)} />}
-      {referencesDialog && <ReferencesDialog open key={`${referencesDialog.tab}-${referencesDialog.editing?.pos ?? 'new'}`} initialTab={referencesDialog.tab} editing={referencesDialog.editing} insertionSelection={referencesDialog.insertionSelection} editor={editor}
-        settings={settings} onSettings={setSettings} templateSource={activeDocumentTemplate?.source} sourceEdited={sourceEdited} onClose={closeReferencesDialog} />}
-      <WorkspaceDialog
-        type={workspaceDialogType}
-        folderName={activeProject.name}
-        frame={workspaceFrame}
-        onFrameChange={setWorkspaceFrame}
-        templates={[...builtInDocumentTemplates, ...documentTemplates]}
-        value={workspaceItemName}
-        onChange={setWorkspaceItemName}
-        onClose={() => { setWorkspaceDialogType(null); setWorkspaceItemName('') }}
-        onSave={createWorkspaceItem}
-      />
+        tableLibrary={{ open: tableLibraryOpen, editor, onClose: () => setTableLibraryOpen(false) }}
+        mathScan={{ open: mathScanOpen, editor, katexRenderer, onClose: () => setMathScanOpen(false) }}
+        formulaLibrary={{
+          open: libraryOpen,
+          onClose: closeFormulaLibrary,
+          builtIns: builtInTemplates,
+          custom: customTemplates,
+          katexRenderer,
+          onInsert: (value, type, untrusted) => { insertMath(value, type, untrusted); closeFormulaLibrary() },
+          onRemove: removeTemplate,
+          adding: newTemplateOpen,
+          onAdd: setNewTemplateOpen,
+          name: templateName,
+          onNameChange: setTemplateName,
+          latex: templateLatex,
+          onLatexChange: setTemplateLatex,
+          type: templateType,
+          onTypeChange: setTemplateType,
+          onSave: saveTemplate,
+        }}
+        templates={{
+          open: documentTemplatesOpen,
+          onClose: () => setDocumentTemplatesOpen(false),
+          items: [...builtInDocumentTemplates, ...documentTemplates],
+          activeId: activeDocumentTemplateId,
+          onApply: applyDocumentTemplate,
+          onRemove: removeDocumentTemplate,
+          adding: addingDocumentTemplate,
+          onAdd: setAddingDocumentTemplate,
+          name: documentTemplateName,
+          onNameChange: setDocumentTemplateName,
+          source: documentTemplateSource,
+          onSourceChange: setDocumentTemplateSource,
+          onSave: saveDocumentTemplate,
+          defaultTemplate: defaultDocumentTemplate,
+        }}
+        manager={{
+          open: managerOpen,
+          props: {
+            readOnly: summaryMode,
+            open: true,
+            initialTab: managerContext?.tab || 'appearance',
+            onClose: () => { setManagerOpen(false); setManagerContext(null) },
+            workspace,
+            title,
+            editor: summaryMode ? null : editor,
+            theme,
+            onTheme: setTheme,
+            pdfMode,
+            onPdfMode: setPdfMode,
+            layoutMemory,
+            onLayoutMemory: setLayoutMemory,
+            currentTask: summaryMode ? null : { ...activeTask, title, document: editor ? editorSnapshot(editor) : docData, sourceDraft, sourceEdited },
+            onRestoreDocument: async task => {
+              const fresh = createTask(`${task.title || 'Chưa đặt tên'} (khôi phục)`, task.document)
+              addImportedDocument({ ...structuredClone(task), id: fresh.id, title: fresh.title, document: fresh.document, updatedAt: Date.now(), sourceTrusted: false })
+              setManagerOpen(false); setManagerContext(null)
+              setWorkspaceNotice(`Đã khôi phục “${fresh.title}” thành tài liệu mới trong thư mục đang mở.`)
+            },
+            settings,
+            onSettings: summaryMode ? () => {} : setSettings,
+            assets,
+            onAssets: summaryMode ? () => {} : updateAssets,
+            onSnapshot: snapshotWorkspace,
+            onRestore: async id => {
+              const backup = await window.desktopAPI.readBackup(id)
+              const valid = sanitizeWorkspace(backup)
+              if (!valid) throw new Error('Bản khôi phục không hợp lệ.')
+              await appendIncoming({ ...backup, ...valid })
+            },
+            onExport: exportBackupFile,
+            onImport: importBackupFile,
+            notice: workspaceNotice,
+            updates,
+            syncStatus,
+            onSyncAction: (action, value) => syncActionRef.current(action, value),
+          },
+        }}
+        references={{
+          key: referencesDialog ? referencesDialog.tab + '-' + (referencesDialog.editing?.pos ?? 'new') : 'references',
+          open: referencesDialog,
+          props: {
+            open: true,
+            initialTab: referencesDialog?.tab,
+            editing: referencesDialog?.editing,
+            insertionSelection: referencesDialog?.insertionSelection,
+            editor,
+            settings,
+            onSettings: setSettings,
+            templateSource: activeDocumentTemplate?.source,
+            sourceEdited,
+            onClose: closeReferencesDialog,
+          },
+        }}
+        workspace={{
+          props: {
+            type: workspaceDialogType,
+            folderName: activeProject.name,
+            frame: workspaceFrame,
+            onFrameChange: setWorkspaceFrame,
+            templates: [...builtInDocumentTemplates, ...documentTemplates],
+            value: workspaceItemName,
+            onChange: setWorkspaceItemName,
+            onClose: () => { setWorkspaceDialogType(null); setWorkspaceItemName('') },
+            onSave: createWorkspaceItem,
+          },
+        }} />
     </div>
   )
 }

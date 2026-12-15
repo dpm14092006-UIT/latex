@@ -73,7 +73,7 @@ try {
     const response = await fetch(new URL('./spellcheck/manifest.json', location.href))
     return response.json()
   })
-  assert.deepEqual(metadata.dictionaries.map(item => item.locale), ['en-US', 'en-GB'])
+  assert.deepEqual(metadata.dictionaries.map(item => item.locale), ['en-US', 'en-GB', 'vi-VN'])
   await page.locator('.tiptap .spellcheck-error').filter({ hasText: 'teh' }).click()
   await page.getByRole('dialog', { name: 'Gợi ý chính tả: teh' }).getByRole('button', { name: 'the', exact: true }).click()
   assert.match(await page.locator('.tiptap').innerText(), /the quasifrobnicator/)

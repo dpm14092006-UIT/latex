@@ -1,6 +1,7 @@
 package service
 
 import (
+	"archive/zip"
 	"bufio"
 	"bytes"
 	"context"
@@ -54,6 +55,55 @@ func TestWordImportReportsOversizedASTAsTooLarge(t *testing.T) {
 	_, err := newWordService().importDocument(context.Background(), buildZip(t, "word/document.xml"))
 	if status := statusOf(t, err); status != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status %d (%v), want 413", status, err)
+	}
+}
+
+func TestWordDocumentMetadataRestoresLabelsAndReportsDroppedPageBreaks(t *testing.T) {
+	var archive bytes.Buffer
+	writer := zip.NewWriter(&archive)
+	document, err := writer.Create("word/document.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = document.Write([]byte(`<w:document xmlns:w="urn:word"><w:body>
+		<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Chapter one</w:t></w:r></w:p>
+		<w:bookmarkStart w:id="1" w:name="chapter:two"/><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Chapter two</w:t></w:r></w:p><w:bookmarkEnd w:id="1"/>
+		<w:tbl><w:tr/></w:tbl>
+		<w:bookmarkStart w:id="2" w:name="table:two"/><w:p><w:pPr><w:pStyle w:val="TableCaption"/></w:pPr><w:r><w:t>Table two</w:t></w:r></w:p><w:bookmarkEnd w:id="2"/><w:tbl><w:tr/></w:tbl>
+		<w:p><w:r><w:br w:type="page"/></w:r></w:p>
+	</w:body></w:document>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	heading := func(id string) map[string]any {
+		return map[string]any{"t": "Header", "c": []any{1, []any{id, []any{}, []any{}}, []any{}}}
+	}
+	table := func(id string) map[string]any {
+		return map[string]any{"t": "Table", "c": []any{[]any{id, []any{}, []any{}}, []any{}}}
+	}
+	ast := map[string]any{"blocks": []any{heading("chapter-one"), table(""), heading("chapter-two-slug"), table("")}}
+	applyWordDocumentMetadata(ast, archive.Bytes())
+	blocks := ast["blocks"].([]any)
+	if got := blocks[2].(map[string]any)["c"].([]any)[1].([]any)[0]; got != "chapter:two" {
+		t.Fatalf("restored heading bookmark %v, want chapter:two", got)
+	}
+	if got := blocks[3].(map[string]any)["c"].([]any)[0].([]any)[0]; got != "table:two" {
+		t.Fatalf("restored table bookmark %v, want table:two", got)
+	}
+	warnings, ok := ast["_vietlatexWarnings"].([]any)
+	if !ok || len(warnings) != 1 || !strings.Contains(warnings[0].(string), "1 ngắt trang") {
+		t.Fatalf("page break conversion warning = %v", ast["_vietlatexWarnings"])
+	}
+
+	ast["blocks"] = append(blocks, map[string]any{"t": "RawBlock", "c": []any{"openxml", wordPageBreak}})
+	delete(ast, "_vietlatexWarnings")
+	applyWordDocumentMetadata(ast, archive.Bytes())
+	if _, exists := ast["_vietlatexWarnings"]; exists {
+		t.Fatalf("a preserved page break must not be reported as lost: %v", ast["_vietlatexWarnings"])
 	}
 }
 

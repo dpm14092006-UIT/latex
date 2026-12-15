@@ -90,7 +90,9 @@ function createLanSync({ directory, appPath = join(__dirname, '..'), name = host
     if (projectId && workspace.projects.length === 0 && !(workspace.documentTemplates || []).length && !(workspace.customTemplates || []).length) return workspace
     const valid = data.sanitizeWorkspace(workspace)
     if (!valid || valid.projects.length !== workspace.projects.length || valid.projects.some((project, index) => project.tasks.length !== workspace.projects[index].tasks.length)) throw new Error('Workspace đồng bộ có tài liệu không hợp lệ.')
+    const { workspaceNotes } = await import('../src/services/DraftNotes.js')
     for (const project of workspace.projects) for (const task of project.tasks) {
+      workspaceNotes(task.notes)
       if (Buffer.byteLength(task.sourceDraft || '') > 800 * 1024) throw new Error('Source đồng bộ vượt 800 KB.')
     }
     for (const [type, sanitize] of [['customTemplates', document.sanitizeFormulaTemplates], ['documentTemplates', document.sanitizeDocumentTemplates]]) {
@@ -225,7 +227,12 @@ function createLanSync({ directory, appPath = join(__dirname, '..'), name = host
   async function operations(snapshot) {
     await validateWorkspace(snapshot)
     const [data] = await modules
-    return data.recordChanges(state.baseline, data.workspaceRecords(snapshot)).map(change => ({ ...change, baseRev: state.bases[change.key]?.rev || 0 }))
+    const digest = value => hash(data.stableJSON(value))
+    return data.recordChanges(state.baseline, data.workspaceRecords(snapshot)).map(change => {
+      const op = { ...change, baseRev: state.bases[change.key]?.rev || 0 }
+      if (change.value && change.key.startsWith('task:')) op.taskBase = data.taskBase(state.baseline[change.key], digest)
+      return op
+    })
   }
   async function reconcile(ops, deviceId, deviceName) {
     if (!Array.isArray(ops) || ops.length > MAX_RECORDS) throw new Error('Quá nhiều thay đổi trong lượt đồng bộ.')
@@ -236,9 +243,21 @@ function createLanSync({ directory, appPath = join(__dirname, '..'), name = host
       if (!op || typeof op.key !== 'string' || !/^(project|task|customTemplates|documentTemplates):[A-Za-z0-9._-]{1,160}$/.test(op.key) || seen.has(op.key) || !Number.isSafeInteger(op.baseRev) || op.baseRev < 0 || !Object.hasOwn(op, 'value')) throw new Error('Thay đổi đồng bộ không hợp lệ.')
       seen.add(op.key)
       const current = candidate[op.key]
+      // Older clients strip unknown task metadata when loading. An omitted
+      // notes field is never a request to delete notes (an explicit [] is).
+      if (op.key.startsWith('task:') && op.value && op.value.notes === undefined && current?.value?.notes) {
+        op.value = { ...op.value, notes: current.value.notes }
+      }
       if (data.sameRecord(current?.value, op.value)) continue
       if ((current?.rev || 0) === op.baseRev) candidate[op.key] = { rev: ++state.revision, value: op.value }
       else {
+        if (op.taskBase && op.key.startsWith('task:') && (op.value?.notes || current?.value?.notes)) {
+          const merged = data.reconcileTask(op.taskBase, op.value, current?.value, value => hash(data.stableJSON(value)))
+          if (merged) {
+            if (!data.sameRecord(current.value, merged)) candidate[op.key] = { rev: ++state.revision, value: merged }
+            continue
+          }
+        }
         const id = hash([op.key, deviceId, op.baseRev, op.value])
         if (!state.resolved.includes(id) && !conflicts.some(item => item.id === id)) conflicts.push({ id, key: op.key, value: op.value, currentRev: current?.rev || 0, deviceId, deviceName, createdAt: new Date().toISOString() })
       }

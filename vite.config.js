@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 import { cpSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { prepareSpellcheckAssets } from './scripts/prepare-spellcheck-assets.mjs'
+import { rendererEntryBudget } from './scripts/renderer-entry-budget.mjs'
 
 const mathliveAssets = {
   name: 'mathlive-local-assets',
@@ -36,7 +37,7 @@ const desktopContentSecurityPolicy = {
 
 export default defineConfig({
   base: './',
-  plugins: [{ name: 'spellcheck-local-assets', buildStart() { prepareSpellcheckAssets() } }, mathliveAssets, katexFonts, tailwindcss(), react(), desktopContentSecurityPolicy],
+  plugins: [{ name: 'spellcheck-local-assets', buildStart() { prepareSpellcheckAssets() } }, mathliveAssets, katexFonts, tailwindcss(), react(), desktopContentSecurityPolicy, rendererEntryBudget],
   server: {
     watch: {
       ignored: [

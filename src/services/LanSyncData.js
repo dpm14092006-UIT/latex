@@ -1,4 +1,7 @@
 // Machine preferences, timestamps and local trust decisions never participate in sync.
+import { sanitizePersonalWords } from './SpellcheckSettings.js'
+import { sanitizeMathSymbolMeanings } from './MathSymbolCatalog.js'
+
 export function stableJSON(value) {
   if (Array.isArray(value)) return `[${value.map(stableJSON).join(',')}]`
   if (value && typeof value === 'object') return `{${Object.keys(value).filter(key => value[key] !== undefined).sort().map(key => `${JSON.stringify(key)}:${stableJSON(value[key])}`).join(',')}}`
@@ -6,10 +9,50 @@ export function stableJSON(value) {
 }
 export const sameRecord = (a, b) => stableJSON(a ?? null) === stableJSON(b ?? null)
 
+function withoutNotes(task) {
+  if (!task) return null
+  const { notes: _notes, ...rest } = task
+  return rest
+}
+
+// A compact three-way base. On the wire only digests are sent, not a second
+// copy of the manuscript, images or deleted comments. Older peers need no change.
+export function taskBase(task, digest = stableJSON) {
+  if (!task) return null
+  return {
+    content: digest(withoutNotes(task)),
+    notes: (task.notes || []).map(note => [note.id, digest(note)]),
+  }
+}
+
+// Different note IDs can merge independently of manuscript edits. Concurrent
+// changes to the same note (including deletion) follow normal conflict handling.
+export function reconcileTask(base, ours, theirs, digest = stableJSON) {
+  if (!base || !ours || !theirs || !Array.isArray(base.notes) || base.notes.length > 5000) return null
+  if (!Array.isArray(ours.notes ?? []) || !Array.isArray(theirs.notes ?? [])) return null
+  const local = withoutNotes(ours), remote = withoutNotes(theirs)
+  const fromLocal = base.content === digest(remote)
+  if (!fromLocal && base.content !== digest(local) && !sameRecord(local, remote)) return null
+  const prior = new Map(base.notes)
+  const left = new Map((ours.notes || []).map(note => [note.id, note]))
+  const right = new Map((theirs.notes || []).map(note => [note.id, note]))
+  if (left.size !== (ours.notes || []).length || right.size !== (theirs.notes || []).length) return null
+  const notes = []
+  for (const id of new Set([...right.keys(), ...left.keys()])) {
+    const a = left.get(id), b = right.get(id), old = prior.get(id)
+    const useLocal = old === (b && digest(b))
+    if (!useLocal && old !== (a && digest(a)) && !sameRecord(a, b)) return null
+    const note = useLocal ? a : b
+    if (note) notes.push(note)
+  }
+  if (notes.length > 5000) return null
+  return { ...(fromLocal ? local : remote), ...(ours.notes || theirs.notes ? { notes } : {}) }
+}
+
 export function pdfRecordInput(records, id) {
   const task = records[`task:${id}`]
   if (task) {
-    const { projectId: _projectId, ...document } = task
+    const { projectId: _projectId, ...document } = withoutNotes(task)
     return { document, template: records[`documentTemplates:${task.activeDocumentTemplateId}`] || null }
   }
   if (id.startsWith('compilation-')) {
@@ -24,7 +67,7 @@ export const pdfCompileInput = input => ({ source: input.source, images: input.i
 export function workspaceRecords(workspace) {
   const records = Object.create(null)
   for (const project of workspace?.projects || []) {
-    records[`project:${project.id}`] = { id: project.id, name: project.name, taskIds: project.tasks.map(task => task.id) }
+    records[`project:${project.id}`] = { id: project.id, name: project.name, taskIds: project.tasks.map(task => task.id), spellcheckWords: sanitizePersonalWords(project.spellcheckWords || []), mathSymbolMeanings: sanitizeMathSymbolMeanings(project.mathSymbolMeanings) }
     for (const task of project.tasks) {
       const { updatedAt: _updatedAt, sourceTrusted: _sourceTrusted, ...data } = task
       records[`task:${task.id}`] = { ...data, projectId: project.id }
@@ -47,7 +90,7 @@ export function recordsWorkspace(records, local) {
       .map(([, task]) => {
         const { projectId: _projectId, ...data } = task
         const templateKey = `documentTemplates:${task.activeDocumentTemplateId}`
-        const unchanged = sameRecord(localRecords[`task:${task.id}`], task) && sameRecord(localRecords[templateKey], records[templateKey])
+        const unchanged = sameRecord(withoutNotes(localRecords[`task:${task.id}`]), withoutNotes(task)) && sameRecord(localRecords[templateKey], records[templateKey])
         return { ...data, updatedAt: Date.now(), sourceTrusted: unchanged ? localTasks.get(task.id)?.sourceTrusted === true : false }
       }).sort((a, b) => {
         const ai = value.taskIds.indexOf(a.id), bi = value.taskIds.indexOf(b.id)
@@ -55,13 +98,13 @@ export function recordsWorkspace(records, local) {
       })
     if (!tasks.length) continue
     const previous = local?.projects?.find(project => project.id === value.id)
-    projects.push({ id: value.id, name: value.name, tasks, activeTaskId: tasks.some(task => task.id === previous?.activeTaskId) ? previous.activeTaskId : tasks[0].id })
+    projects.push({ id: value.id, name: value.name, tasks, activeTaskId: tasks.some(task => task.id === previous?.activeTaskId) ? previous.activeTaskId : tasks[0].id, spellcheckWords: sanitizePersonalWords(value.spellcheckWords || []), mathSymbolMeanings: sanitizeMathSymbolMeanings(value.mathSymbolMeanings) })
   }
   // A concurrent project deletion must not hide a task that another device saved.
   const orphans = Object.entries(records).filter(([id, task]) => id.startsWith('task:') && task && !projects.some(project => project.id === task.projectId))
   for (const [, task] of orphans) {
     let project = projects.find(item => item.id === task.projectId)
-    if (!project) { project = { id: task.projectId, name: 'Dự án được khôi phục', tasks: [], activeTaskId: task.id }; projects.push(project) }
+    if (!project) { project = { id: task.projectId, name: 'Dự án được khôi phục', tasks: [], activeTaskId: task.id, spellcheckWords: [], mathSymbolMeanings: {} }; projects.push(project) }
     const { projectId: _projectId, ...data } = task
     project.tasks.push({ ...data, updatedAt: Date.now(), sourceTrusted: false })
   }
@@ -85,6 +128,8 @@ export function rebaseSyncWorkspace(submitted, live, received) {
   for (const change of recordChanges(base, ours)) {
     if (sameRecord(theirs[change.key], base[change.key]) || sameRecord(theirs[change.key], change.value)) theirs[change.key] = change.value
     else if (change.value && change.key.startsWith('task:')) {
+      const merged = reconcileTask(taskBase(base[change.key]), change.value, theirs[change.key])
+      if (merged) { theirs[change.key] = merged; continue }
       const id = `task-${crypto.randomUUID()}`
       theirs[`task:${id}`] = { ...change.value, id, title: `${change.value.title} — bản sửa trong lúc đồng bộ`.slice(0, 160) }
       recovered++

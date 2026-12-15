@@ -39,7 +39,7 @@ export function usePdfPipeline({ compiler, store, captureCompileInput, effective
         setPdfCached(state.cached)
         setCompileState(state.status)
         setCompileError(state.error)
-        setCompileLog(state.log)
+        setCompileLog(state.log || (state.status === 'ready' ? state.blob?.layoutReport : '') || '')
         setCompileErrorLine(state.line)
         setPdfStale(state.stale)
         if (pdfBlobRef.current !== state.blob) {
@@ -89,8 +89,12 @@ export function usePdfPipeline({ compiler, store, captureCompileInput, effective
         if (disposed || !entry || !scheduler || scheduler.result) return
         const input = latestCompileCaptureRef.current()
         if (input.id !== taskId) return
+        const matches = !input.blocked && entry.key === await compileInputKey(input)
+        // A tab change or a completed live compile can race the async digest.
+        // Never install an older restore over the newer result or another task.
+        if (disposed || scheduler !== pdfSchedulerRef.current || scheduler.result || scheduler.active || scheduler.input?.id !== taskId) return
         const blob = new Blob([entry.bytes], { type: 'application/pdf' })
-        if (!input.blocked && entry.key === await compileInputKey(input) && sameCompileInput(input, latestCompileCaptureRef.current())) scheduler.receiveShared(input, blob, { shared: false })
+        if (matches && sameCompileInput(input, latestCompileCaptureRef.current())) scheduler.receiveShared(input, blob, { shared: false })
         else scheduler.receiveStale(blob)
       } catch (error) { console.error('Không mở được PDF gần nhất:', error) }
     }, 120)

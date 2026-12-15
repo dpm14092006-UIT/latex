@@ -4,6 +4,8 @@ import { Schema } from 'prosemirror-model'
 import { EditorState, TextSelection } from 'prosemirror-state'
 import { updateMathNode } from '../src/services/MathNodeTransforms.js'
 import { convertUnicodeScriptMath } from '../src/services/UnicodeScriptMath.js'
+import { convertDelimitedMath } from '../src/editor/EditorExtensions.js'
+import { clearMathRenderCache, renderMathHtml } from '../src/services/CachedMath.js'
 
 const schema = new Schema({
   nodes: {
@@ -20,6 +22,58 @@ const schema = new Schema({
 
 const paragraph = (content, attrs = null) => schema.node('paragraph', attrs, content)
 const math = (name, latex, extra = {}) => schema.node(name, { latex, ...extra })
+
+test('delimiter recognition touches local paragraphs only and keeps bibliography context', () => {
+  const untouched = paragraph(schema.text('$old$'))
+  const doc = schema.node('doc', null, [
+    untouched, paragraph(schema.text('$new$')),
+    schema.node('heading', { level: 1 }, schema.text('Tài liệu tham khảo')),
+    paragraph(schema.text('$reference$')),
+  ])
+  const state = EditorState.create({ doc })
+  const changed = convertDelimitedMath(state, { ranges: [{ from: untouched.nodeSize + 2, to: untouched.nodeSize + 3 }] })
+  assert.ok(changed.doc.firstChild.eq(untouched))
+  assert.equal(changed.doc.child(1).firstChild.attrs.latex, 'new')
+  const end = doc.content.size - 1
+  assert.equal(convertDelimitedMath(state, { ranges: [{ from: end - 1, to: end }] }), null)
+})
+
+test('KaTeX cache budget does not truncate formulas after more than four MiB of HTML', () => {
+  clearMathRenderCache()
+  try {
+    const formulas = Array.from({ length: 8 }, (_, formulaIndex) => Array.from({ length: 300 }, (_, termIndex) => {
+      const variable = formulaIndex * 1000 + termIndex
+      return `x_{${variable}}+\\alpha_{${variable}}`
+    }).join('+'))
+    const rendered = formulas.map(latex => renderMathHtml(latex))
+
+    assert.ok(rendered.every(html => typeof html === 'string' && html.includes('class="katex-mathml"') && html.includes('class="katex-html"')))
+    assert.ok(rendered.reduce((total, html) => total + html.length, 0) > 4 * 1024 * 1024)
+  } finally {
+    clearMathRenderCache()
+  }
+})
+
+test('closing a multiline delimiter still finds its opening paragraph', () => {
+  const doc = schema.node('doc', null, ['\\[', 'a+b', '\\]'].map(text => paragraph(schema.text(text))))
+  const end = doc.content.size - 1
+  const changed = convertDelimitedMath(EditorState.create({ doc }), { ranges: [{ from: end - 1, to: end }] })
+  assert.equal(changed.doc.childCount, 1)
+  assert.equal(changed.doc.firstChild.type.name, 'blockMath')
+  assert.equal(changed.doc.firstChild.attrs.latex.trim(), 'a+b')
+})
+
+test('overlapping and out-of-order Unicode ranges are processed once, from right to left', () => {
+  const doc = schema.node('doc', null, ['H₂', 'CO₂', 'NO₂'].map(text => paragraph(schema.text(text))))
+  const end = doc.content.size - 1
+  const tr = convertUnicodeScriptMath(EditorState.create({ doc }), {
+    ranges: [{ from: end, to: end }, { from: 1, to: 2 }, { from: 1, to: 3 }],
+  })
+  assert.equal(tr.steps.length, 2)
+  assert.equal(tr.doc.child(0).firstChild.type.name, 'inlineMath')
+  assert.equal(tr.doc.child(1).textContent, 'CO₂')
+  assert.equal(tr.doc.child(2).firstChild.type.name, 'inlineMath')
+})
 
 test('editing one Unicode token leaves existing tokens in the same paragraph intact', () => {
   const doc = schema.node('doc', null, [paragraph([schema.text('NO₂ và H₂O')])])

@@ -172,7 +172,12 @@ func (s *Service) compile(w http.ResponseWriter, r *http.Request) {
 		writeDecodeError(w, err)
 		return
 	}
+	var layout string
+	input.layout = &layout
 	pdf, err := s.latex.compile(r.Context(), input)
+	if layout != "" {
+		w.Header().Set("X-Vietlatex-Layout", layout)
+	}
 	if err != nil {
 		s.writeFailure(w, r, err)
 		return

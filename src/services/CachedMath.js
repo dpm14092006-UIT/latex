@@ -1,3 +1,4 @@
+import { mountInlineMath } from './InlineMathViewport.js'
 import katex from 'katex'
 import { BlockMath, InlineMath } from '@tiptap/extension-mathematics'
 
@@ -7,6 +8,8 @@ import { BlockMath, InlineMath } from '@tiptap/extension-mathematics'
 // inside it. Rendering each formula to an HTML string once and reusing it
 // halves the startup cost of formula-heavy documents and keeps typing cheap.
 const MAX_ENTRIES = 4000
+const MAX_CHARS = 4 * 1024 * 1024
+let chars = 0
 const cache = new Map()
 
 export function renderMathHtml(latex, options = {}) {
@@ -20,12 +23,19 @@ export function renderMathHtml(latex, options = {}) {
   }
   let html
   try { html = katex.renderToString(latex, { ...options, throwOnError, displayMode }) } catch { html = null }
+  const size = key.length + (html?.length || 0)
+  if (size > MAX_CHARS) return html
+  chars += size
   cache.set(key, html)
-  if (cache.size > MAX_ENTRIES) cache.delete(cache.keys().next().value)
+  while (cache.size > MAX_ENTRIES || chars > MAX_CHARS) {
+    const [oldKey, oldHtml] = cache.entries().next().value
+    chars -= oldKey.length + (oldHtml?.length || 0)
+    cache.delete(oldKey)
+  }
   return html
 }
 
-export function clearMathRenderCache() { cache.clear() }
+export function clearMathRenderCache() { cache.clear(); chars = 0 }
 
 function mathNodeView({ tag, type, displayMode, errorClass, inner }) {
   return function addNodeView() {
@@ -37,10 +47,12 @@ function mathNodeView({ tag, type, displayMode, errorClass, inner }) {
       wrapper.setAttribute('data-latex', node.attrs.latex)
       const target = inner ? wrapper.appendChild(Object.assign(document.createElement('div'), { className: inner })) : wrapper
       const html = renderMathHtml(node.attrs.latex, { ...this.options.katexOptions, displayMode })
+      let dispose
       if (html === null) {
         wrapper.textContent = node.attrs.latex
         wrapper.classList.add(errorClass)
-      } else target.innerHTML = html
+      } else if (displayMode) target.innerHTML = html
+      else dispose = mountInlineMath(this.editor, target, html)
       const handleClick = event => {
         event.preventDefault()
         event.stopPropagation()
@@ -49,7 +61,7 @@ function mathNodeView({ tag, type, displayMode, errorClass, inner }) {
         this.options.onClick?.(node, pos)
       }
       if (this.options.onClick) wrapper.addEventListener('click', handleClick)
-      return { dom: wrapper, destroy() { wrapper.removeEventListener('click', handleClick) } }
+      return { dom: wrapper, destroy() { dispose?.(); wrapper.removeEventListener('click', handleClick) } }
     }
   }
 }

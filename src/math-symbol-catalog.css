@@ -1,0 +1,15 @@
+.math-symbol-catalog { display: grid; gap: 7px; padding-top: 12px; border-top: var(--rule); }
+.math-symbol-catalog h4, .math-symbol-catalog p { margin: 0; }
+.math-symbol-list { display: grid; gap: 8px; max-height: 40dvh; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.math-symbol-list > li { display: grid; grid-template-columns: minmax(56px, auto) minmax(140px, 1fr) auto; align-items: center; gap: 6px 10px; padding: 8px; border: var(--rule); border-radius: 4px; }
+.math-symbol-list label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px; }
+.math-symbol-list input { min-width: 0; width: 100%; }
+.math-symbol-list > li > span { color: var(--muted); font-size: 11px; }
+.math-symbol-locations { display: flex; grid-column: 1 / -1; flex-wrap: wrap; gap: 4px; }
+.math-symbol-locations button { min-height: 26px; height: auto; white-space: normal; text-align: left; }
+.math-symbol-locations > span { align-self: center; color: var(--muted); font-size: 11px; }
+
+@media (max-width: 520px) {
+  .math-symbol-list > li { grid-template-columns: minmax(56px, auto) minmax(0, 1fr); }
+  .math-symbol-list > li > span { grid-column: 1 / -1; }
+}

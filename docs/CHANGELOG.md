@@ -11,6 +11,10 @@ Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua m
 - Xuất Word chờ chuyển đổi LaTeX hoàn tất; khôi phục mã LaTeX mở thành bản sao riêng.
 - Biber trên Windows có 120 giây cho lần khởi động đầu của MiKTeX.
 - `app.asar` giảm từ 127 MB xuống 7 MB.
+- Gõ trong tài liệu dài nhanh hơn: 3.000 đoạn có công thức lặp, độ trễ gõ trung vị 88 → 34 ms. Xem [số đo](PERFORMANCE-0.8.0.md).
+- Nhật ký khôi phục, khôi phục theo chương hoặc đoạn, ghim bản lưu, danh mục từ viết tắt và ký hiệu. Xem [0.8.0](UPGRADE-0.8.0.md).
+- Chính tả tiếng Việt ngoại tuyến, nhập Excel và Zotero, bấm cảnh báo tràn lề PDF để mở dòng LaTeX.
+- Sửa mất chữ khi nhảy về đầu tài liệu bắt đầu bằng bảng.
 
 ## 0.7.3 — soạn tài liệu dài mượt hơn
 

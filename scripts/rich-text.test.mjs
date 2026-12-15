@@ -7,10 +7,18 @@ import { importWordAst, readLatexSource, toWordAst, WORD_PAGE_BREAK } from '../s
 import { bytesToBase64 } from '../src/services/ProjectAssets.js'
 import { normalizeColor, normalizeTextColor, normalizeDocumentTextColors, normalizeFontSize, normalizeLinkInput } from '../src/services/RichTextFormats.js'
 import { normalizeDocumentSpacing } from '../src/services/DocumentSpacing.js'
+import { ImageBlock } from '../src/services/ImageBlock.js'
 
 const doc = content => ({ type: 'doc', content })
 const para = (content, attrs) => ({ type: 'paragraph', ...(attrs ? { attrs } : {}), content })
 const text = (value, marks) => ({ type: 'text', text: value, ...(marks ? { marks } : {}) })
+
+test('image HTML export marks images for lazy loading and asynchronous decoding', () => {
+  const html = ImageBlock.config.renderHTML({ node: { attrs: { caption: 'Ảnh' } }, HTMLAttributes: { src: 'data:image/png;base64,AA==' } })
+  assert.equal(html[2][0], 'img')
+  assert.equal(html[2][1].loading, 'lazy')
+  assert.equal(html[2][1].decoding, 'async')
+})
 
 test('repairs pasted prose NBSP across marks, persists repair, and preserves isolated units and code', () => {
   const original = doc([
