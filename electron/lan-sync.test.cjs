@@ -70,6 +70,44 @@ test('two LAN services merge independent projects, preserve IDs/assets/templates
   assert.equal(client.status().conflicts.length, 0)
 })
 
+test('note changes merge across paired devices without replacing the manuscript or revoking local trust', async t => {
+  const { host, client, a, b, sync } = await setup(t)
+  const note = { id:'n1', text:'Xem lại', done:false, todo:true, anchor:null }
+  task(a,'task-a').notes = [note]
+  task(b,'task-a').notes = [{...note, id:'n2'}]
+  let first = await sync(host, a)
+  let second = await sync(client, b)
+  first = await sync(host, first)
+  assert.deepEqual(task(first,'task-a').notes.map(item => item.id), ['n1','n2'])
+  assert.equal(task(first,'task-a').sourceTrusted,true)
+  task(first,'task-a').document = doc('Latest text')
+  task(second,'task-a').notes = [{ ...task(second,'task-a').notes[0], done:true }]
+  first = await sync(host, first)
+  second = await sync(client, second)
+  first = await sync(host, first)
+  assert.deepEqual(task(first,'task-a').notes, [{...note, done:true}])
+  assert.deepEqual(task(second,'task-a').document,doc('Latest text'))
+  assert.equal(client.status().conflicts.length,0)
+  task(second,'task-a').notes = [{...note,text:''}]
+  await assert.rejects(sync(client,second),/ghi chú/)
+})
+
+test('a legacy peer that omits shared notes cannot erase them while updating a task', async t => {
+  const { host, client, a, b, sync } = await setup(t)
+  const note = { id: 'shared-note', text: 'Giữ lại', done: false, todo: true, anchor: null }
+  task(a, 'task-a').notes = [note]
+  await sync(host, a)
+  let received = await sync(client, b)
+
+  delete task(received, 'task-a').notes
+  task(received, 'task-a').document = doc('Sửa từ bản cũ không biết ghi chú')
+  const merged = await sync(client, received)
+
+  assert.deepEqual(task(merged, 'task-a').notes, [note])
+  assert.deepEqual(task(await sync(host, merged), 'task-a').notes, [note])
+  assert.equal(host.status().conflicts.length, 0)
+})
+
 test('concurrent edits survive retries and restart; keep-both produces an editable copy', async t => {
   const { directory, host, client, a, b, sync, create } = await setup(t)
   task(a, 'task-a').document = doc('MacBook A edit')
@@ -91,6 +129,94 @@ test('concurrent edits survive retries and restart; keep-both produces an editab
   assert.ok(texts.some(text => text.includes('Mac edit')))
   const persisted = JSON.parse(await readFile(join(directory, 'host', 'lan-sync-v1.json'), 'utf8'))
   assert.equal(persisted.conflicts.length, 0)
+})
+
+test('three peers keep each concurrent task edit as one stable conflict and an editable copy', async t => {
+  const { host, client, a, b, sync, create } = await setup(t)
+  const third = await create('third')
+  let c = workspace('c', 'Gamma')
+  const invite = await host.invitation('127.0.0.1')
+  await third.configure('client', c, invite.code)
+  c = await sync(third, c)
+  let hostSnapshot = await sync(host, a)
+  let clientSnapshot = await sync(client, b)
+  c = await sync(third, c)
+  assert.deepEqual(
+    [task(hostSnapshot, 'task-a'), task(clientSnapshot, 'task-a'), task(c, 'task-a')].map(item => item.document),
+    [doc('Alpha'), doc('Alpha'), doc('Alpha')],
+    'all peers must start from the same task revision',
+  )
+
+  task(hostSnapshot, 'task-a').document = doc('Host edit')
+  task(clientSnapshot, 'task-a').document = doc('First client edit')
+  task(c, 'task-a').document = doc('Third peer edit')
+  await sync(host, hostSnapshot)
+  const first = await client.exchange(clientSnapshot)
+  const second = await third.exchange(c)
+  assert.equal(first.status.conflicts.length, 1)
+  assert.equal(second.status.conflicts.length, 2)
+
+  await client.exchange(clientSnapshot)
+  await third.exchange(c)
+  const conflicts = client.status().conflicts
+  assert.equal(conflicts.length, 2, 'retrying each stale task snapshot must not duplicate either conflict')
+  for (const conflict of conflicts) await client.resolve(conflict.id, 'both', conflict.currentRev)
+
+  const fromClient = await sync(client, clientSnapshot)
+  const fromThird = await sync(third, c)
+  const allTasks = [...fromClient.projects, ...fromThird.projects].flatMap(project => project.tasks)
+  const taskDocuments = new Set(allTasks.map(item => JSON.stringify(item.document)))
+  assert.ok(taskDocuments.has(JSON.stringify(doc('Host edit'))))
+  assert.ok(taskDocuments.has(JSON.stringify(doc('First client edit'))))
+  assert.ok(taskDocuments.has(JSON.stringify(doc('Third peer edit'))))
+  assert.equal(host.status().conflicts.length, 0)
+  assert.equal(client.status().conflicts.length, 0)
+  assert.equal(third.status().conflicts.length, 0)
+})
+
+test('three-way task merge combines independent note edits but rejects edits to the same note', async () => {
+  const { taskBase, reconcileTask, rebaseSyncWorkspace } = await import('../src/services/LanSyncData.js')
+  const baseTask = structuredClone(task(workspace('a', 'Base'), 'task-a'))
+  baseTask.notes = [
+    { id: 'note-a', text: 'A', done: false, todo: true, anchor: null },
+    { id: 'note-b', text: 'B', done: false, todo: true, anchor: null },
+  ]
+  const local = structuredClone(baseTask)
+  local.notes[0].text = 'A changed locally'
+  const remote = structuredClone(baseTask)
+  remote.document = doc('Remote manuscript edit')
+  remote.notes[1].done = true
+
+  const merged = reconcileTask(taskBase(baseTask), local, remote)
+  assert.deepEqual(merged.document, doc('Remote manuscript edit'))
+  assert.deepEqual(merged.notes, [
+    { id: 'note-a', text: 'A changed locally', done: false, todo: true, anchor: null },
+    { id: 'note-b', text: 'B', done: true, todo: true, anchor: null },
+  ])
+
+  const overlapping = structuredClone(remote)
+  overlapping.notes[0].text = 'A changed remotely too'
+  assert.equal(reconcileTask(taskBase(baseTask), local, overlapping), null)
+
+  const deleted = structuredClone(baseTask)
+  deleted.notes.splice(0, 1)
+  assert.equal(reconcileTask(taskBase(baseTask), local, deleted), null, 'delete-versus-edit must remain a conflict')
+
+  const independentDelete = structuredClone(baseTask)
+  independentDelete.notes.splice(1, 1)
+  const independentEdit = structuredClone(baseTask)
+  independentEdit.notes[0].done = true
+  assert.deepEqual(reconcileTask(taskBase(baseTask), independentEdit, independentDelete).notes, [
+    { id: 'note-a', text: 'A', done: true, todo: true, anchor: null },
+  ], 'delete of another note merges with an independent edit')
+
+  const submitted = workspace('a', 'Submitted snapshot')
+  const unchangedLive = structuredClone(submitted)
+  const received = structuredClone(submitted)
+  task(received, 'task-a').document = doc('Newer remote snapshot')
+  const rebased = rebaseSyncWorkspace(submitted, unchangedLive, received)
+  assert.equal(rebased.recovered, 0)
+  assert.match(JSON.stringify(task(rebased.workspace, 'task-a').document), /Newer remote snapshot/)
 })
 
 test('offline edits reconnect after host restart on its saved port', async t => {

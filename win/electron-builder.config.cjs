@@ -24,5 +24,5 @@ module.exports = {
     shortcutName: pkg.build.productName,
     deleteAppDataOnUninstall: false,
   },
-  directories: { output: join(__dirname, '..', 'artifacts', 'win-package') },
+  directories: { output: process.env.VIETLATEX_WIN_OUT || join(__dirname, '..', 'artifacts', 'win-package') },
 }

@@ -208,6 +208,40 @@ test('Word roundtrip preserves editable OMML math, links and a table', async () 
   assert.match(serialized, /Kết quả so sánh mô hình/)
 })
 
+test('Word binary roundtrip preserves nested lists, ordered-list start, links and marks', async () => {
+  const document = { type: 'doc', content: [{
+    type: 'orderedList', attrs: { start: 4 }, content: [
+      { type: 'listItem', content: [
+        { type: 'paragraph', content: [
+          { type: 'text', text: 'Đầu mục', marks: [{ type: 'bold' }] },
+          { type: 'text', text: ' liên kết', marks: [{ type: 'link', attrs: { href: 'https://example.test/path?q=a&x=2' } }] },
+        ] },
+        { type: 'bulletList', content: [
+          { type: 'listItem', content: [paragraph('Mục con thứ nhất')] },
+          { type: 'listItem', content: [paragraph('Mục con thứ hai')] },
+        ] },
+      ] },
+      { type: 'listItem', content: [paragraph('Mục cuối')] },
+    ],
+  }] }
+  const exported = await goBackend.convertWord('export', toWordAst(document, 'Nested list test'))
+  const imported = await goBackend.convertWord('import', exported.bytes)
+  const { document: restored } = await importWordAst(imported.ast)
+  const list = restored.content[0]
+
+  assert.equal(list.type, 'orderedList')
+  assert.equal(list.attrs.start, 4)
+  assert.equal(list.content.length, 2)
+  assert.equal(list.content[0].content[0].content.filter(node => node.marks?.some(mark => mark.type === 'bold')).map(node => node.text).join(''), 'Đầu mục')
+  assert.ok(list.content[0].content[0].content[0].marks.some(mark => mark.type === 'bold'))
+  const link = list.content[0].content[0].content.find(node => node.marks?.some(mark => mark.type === 'link'))
+  assert.equal(link.marks.find(mark => mark.type === 'link').attrs.href, 'https://example.test/path?q=a&x=2')
+  const nested = list.content[0].content[1]
+  assert.equal(nested.type, 'bulletList')
+  assert.deepEqual(nested.content.map(item => item.content[0].content.map(node => node.text).join('')), ['Mục con thứ nhất', 'Mục con thứ hai'])
+  assert.equal(list.content[1].content[0].content.map(node => node.text).join(''), 'Mục cuối')
+})
+
 test('real PDF places a centered Abstract between title metadata and Introduction', async () => {
   const document = { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [text('Introduction')] }, paragraph('Main manuscript body.')] }
   const { latex } = toLatex(document, 'Frame title', undefined, { author: 'Group 1 Research Proposal', date: 'October 2026', abstractEnabled: true, abstract: 'Forecasting abstract content. ' + 'This study examines visual styles and forecasting methods across multiple seasons. '.repeat(8) })
@@ -386,5 +420,27 @@ test('the compiler rejects unresolved citation warnings instead of returning a P
   for (const citationStyle of ['unsrt', 'apa']) {
     const { latex } = toLatex(document, 'Unresolved', undefined, { bibliography, citationStyle })
     await assert.rejects(goBackend.compileLatex(latex, [], { assets: [{ filename: 'references.bib', data: bytesToBase64(strToU8(bibliography)) }] }), /Trích dẫn chưa được giải quyết/)
+  }
+})
+
+test('real overfull table, image and equation warnings survive PDF cache hits', async () => {
+  const latex = String.raw`\documentclass{article}
+\usepackage{graphicx}
+\setlength{\textwidth}{120pt}
+\begin{document}
+\noindent\begin{tabular}{l} \rule{230pt}{5pt} \end{tabular}
+
+\begin{equation}
+x = \hbox{\rule{260pt}{5pt}}
+\end{equation}
+\noindent\includegraphics[width=240pt,height=4pt]{image-1.png}
+\end{document}`
+  for (const fresh of [true,false]) {
+    const response = await goBackend.request('/api/compile',{method:'POST',body:JSON.stringify({latex,fresh,images:[{filename:'image-1.png',data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC'}]})})
+    const layout = response.headers.get('X-Vietlatex-Layout') || ''
+    assert.equal(Buffer.from(await response.arrayBuffer()).subarray(0,5).toString(),'%PDF-')
+    assert.match(layout,/table:h:/)
+    assert.match(layout,/math:h:/)
+    assert.match(layout,/image:h:/)
   }
 })

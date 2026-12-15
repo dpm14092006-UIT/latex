@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { startGoBackendForTests } from './go-backend-test-client.mjs'
 
 let server, browser, backend
-let releaseHeld
+let startThird, releaseHeld, compileStarted, compileEnded
 const requests = [], errors = [], compileErrors = []
 let completed = false
 try {
@@ -26,9 +26,18 @@ try {
   await page.route('**/api/compile', async route => {
     const input = route.request().postDataJSON()
     requests.push(input)
-    if (requests.length === 3) await new Promise(resolve => { releaseHeld = resolve })
+    const measureTyping = requests.length === 3
+    const delivery = measureTyping ? new Promise(resolve => { releaseHeld = resolve }) : null
+    if (measureTyping) {
+      await new Promise(resolve => { startThird = resolve })
+      compileStarted = Date.now()
+    }
     try {
       const pdf = await backend.compileLatex(input.latex, input.images, { assets: input.assets, fresh: input.fresh })
+      if (measureTyping) {
+        compileEnded = Date.now()
+        await delivery
+      }
       await route.fulfill({ status: 200, contentType: 'application/pdf', body: pdf })
     } catch (error) {
       compileErrors.push({ request: requests.length, message: error.message, status: error.status, log: error.log, line: error.line })
@@ -60,8 +69,35 @@ try {
   await page.locator('.tiptap').fill('Third version before a slow compile.')
   await page.locator('.studio-panel-status').filter({ hasText: 'Có thay đổi chưa cập nhật' }).waitFor()
   await page.getByTestId('pdf-update').click()
-  while (!releaseHeld) await page.waitForTimeout(20)
-  await page.locator('.tiptap').fill('Fourth version replaces queued edits.')
+  const timeout = Date.now() + 15000
+  while (!startThird && Date.now() < timeout) await page.waitForTimeout(20)
+  assert.ok(startThird, 'third compile was requested')
+  const editor = page.locator('.tiptap')
+  await editor.fill('Fourth version ')
+  const sampling = await editor.evaluateHandle(el => {
+    const samples = []
+    let start
+    const record = () => { start = performance.now() }
+    const observer = new globalThis.MutationObserver(records => {
+      if (start === undefined || !records.some(record => record.type === 'characterData' || record.addedNodes.length)) return
+      samples.push({ at: Date.now(), ms: performance.now() - start })
+      start = undefined
+    })
+    observer.observe(el, { subtree: true, childList: true, characterData: true })
+    el.addEventListener('keydown', record, true)
+    return () => {
+      observer.disconnect()
+      el.removeEventListener('keydown', record, true)
+      return samples
+    }
+  })
+  const phrase = 'replaces queued edits.'
+  startThird()
+  await page.keyboard.type(phrase, { delay: 25 })
+  const samples = await sampling.evaluate(finish => finish())
+  await sampling.dispose()
+  assert.equal(samples.length, phrase.length)
+  assert.ok((await editor.innerText()).includes(phrase))
   await page.waitForTimeout(300)
   assert.equal(requests.length, 3, 'no overlapping compile on edits')
   const updatePdfButton = page.getByTestId('pdf-update')
@@ -79,11 +115,24 @@ try {
   assert.equal(requests.length, 5, 'explicit update must bypass an unchanged cached PDF')
   assert.equal(requests.at(-1).fresh, true)
   assert.match(requests.at(-1).latex, /Fourth version/)
+  await page.locator('.studio-pdf-canvas[aria-busy="false"]').waitFor()
+  await page.getByRole('button', { name: 'Xem đoạn đang soạn trong PDF' }).click()
+  await page.locator('.pdf-sync-flash').waitFor({ state: 'attached' })
 
   await page.locator('.tiptap').fill(String.raw`Uncompiled draft \(E=mc^2\).`)
   await page.locator('.studio-panel-status').filter({ hasText: 'Có thay đổi chưa cập nhật' }).waitFor()
   await page.locator('.tiptap .katex').waitFor()
   await mkdir('artifacts/pdf-batching', { recursive: true })
+  const duringCompile = samples.filter(sample => sample.at >= compileStarted && sample.at <= compileEnded)
+  const durations = duringCompile.map(sample => sample.ms).sort((a, b) => a - b)
+  const percentile = rank => durations.length ? Number(durations[Math.ceil(rank * durations.length) - 1].toFixed(2)) : null
+  const report = {
+    metric: 'Chromium keydown to editor DOM mutation during a Go backend compile request, small document',
+    compileMs: compileEnded - compileStarted, typed: samples.length, duringCompile: durations.length,
+    medianMs: percentile(.5), p95Ms: percentile(.95),
+  }
+  await writeFile('artifacts/pdf-batching/typing.json', JSON.stringify(report, null, 2) + '\n')
+  console.log(JSON.stringify(report))
   await page.screenshot({ path: 'artifacts/pdf-batching/stale-preview.png', fullPage: true })
   await page.reload()
   await page.getByTestId('layout-split').click()
@@ -98,6 +147,7 @@ try {
 } finally {
   if (compileErrors.length) console.error('PDF compile route errors:', JSON.stringify(compileErrors))
   if (!completed && requests.length) console.error('PDF compile requests seen before failure:', JSON.stringify(requests.map(({ latex, fresh }) => ({ latex: String(latex).slice(0, 160), fresh }))))
+  startThird?.()
   releaseHeld?.()
   await browser?.close()
   await server?.close()

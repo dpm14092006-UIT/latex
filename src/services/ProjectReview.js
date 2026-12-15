@@ -1,10 +1,13 @@
+import { findCitations, prosePattern, replaceProse, searchFormats, searchScope } from './ProseSearch.js'
 import { checkVietnamese } from './VietnameseReview.js'
-import { parseBibtex } from './Bibliography.js'
+import { citationDiagnostics, parseBibtex } from './Bibliography.js'
 import { isValidDocument } from './DocumentData.js'
 import { compileProject } from './ProjectCompilation.js'
+import { analyzeAbbreviations } from './AcronymCatalog.js'
 
 export function reviewProject(project) {
   const compiled = compileProject(project)
+  const abbreviationReview = analyzeAbbreviations(project)
   const issues = []
   let issueCount = 0
   function record(item) {
@@ -12,45 +15,71 @@ export function reviewProject(project) {
     if (issues.length < 300) issues.push(item)
   }
   compiled.errors.forEach(message => record({ message }))
-  const keys = new Set(parseBibtex(compiled.settings.bibliography).map(entry => entry.key))
-  const labels = new Set(), refs = [], cited = new Set()
+  if (abbreviationReview.truncated) record({ message: 'Đã giới hạn rà soát từ viết tắt ở 8 MB văn bản, 50.000 đoạn, 100.000 ký tự mỗi đoạn hoặc 5.000 định nghĩa để giữ thời gian kiểm tra ổn định.' })
+  abbreviationReview.issues.forEach(record)
+  const bibliography = parseBibtex(compiled.settings.bibliography)
+  const bibliographyCheck = citationDiagnostics(compiled.document, bibliography)
+  const keys = new Set(bibliography.map(entry => entry.key))
+  const labels = new Map(), refs = []
   const stats = project.tasks.map(task => {
     const row = { id: task.id, title: task.title, words: 0, math: 0, images: 0, tables: 0 }
-    const issue = message => record({ id: task.id, title: task.title, message })
+
     if (task.includeInCompilation === false || task.sourceEdited) {
       row.skipped = task.includeInCompilation === false ? 'Ngoài bản tổng hợp' : 'Mã LaTeX riêng'
       return row
     }
-    let level = 0
-    function visit({ type, attrs = {}, content = [], text, marks }) {
-      if (attrs?.label) labels.add(attrs.label)
+    let level = 0, blockIndex = 0
+    function visit({ type, attrs = {}, content = [], text }) {
+      const block = blockIndex
+      const issue = message => record({ id: task.id, title: task.title, block, message })
+      if (attrs?.label && !labels.has(attrs.label)) labels.set(attrs.label, { id: task.id, title: task.title })
       if (type === 'crossReference') refs.push({ target: attrs.target, issue })
       if (type === 'citation') for (const key of attrs.key.split(',')) {
-        cited.add(key)
         if (!keys.has(key)) issue('Thiếu nguồn trích dẫn ' + key)
       }
       if (type === 'imageBlock' || type === 'table') {
         row[type === 'table' ? 'tables' : 'images']++
         if (!attrs?.caption?.trim()) issue(type === 'table' ? 'Bảng thiếu chú thích' : 'Hình thiếu chú thích')
+        if (type === 'imageBlock' && !attrs?.alt?.trim()) issue('Hình thiếu mô tả thay thế')
       }
       if (type === 'heading') {
         if (attrs.level > level + 1) issue('Tiêu đề nhảy cấp đến ' + attrs.level)
+        if (!content.some(child => child.type === 'text' ? child.text.trim() : child.type !== 'hardBreak')) issue('Tiêu đề chưa có nội dung')
         level = attrs.level
       }
       if (type === 'inlineMath' || type === 'blockMath') row.math++
-      if (type === 'codeBlock') return
-      if (text && !marks?.some(m => ['link','code'].includes(m.type))) {
-        row.words += text.match(/\S+/gu)?.length || 0
-        checkVietnamese(text, issue)
+      if (text) return
+      let phrase = '', inWord = false
+      function finish() {
+        if (phrase) checkVietnamese(phrase, issue)
+        phrase = ''
       }
-      content.forEach(visit)
+      for (const child of content) {
+        if (child.type === 'text') {
+          if (inWord && /^\S/u.test(child.text)) row.words--
+          row.words += child.text.match(/\S+/gu)?.length || 0
+          inWord = /\S$/u.test(child.text)
+          if (type === 'codeBlock' || child.marks?.some(m => ['link','code'].includes(m.type))) finish()
+          else phrase += child.text
+        } else {
+          finish()
+          inWord = false
+          visit(child)
+        }
+      }
+      finish()
     }
-    visit(task.document)
+    task.document.content?.forEach((node,index) => { blockIndex = index; visit(node) })
     return row
   })
   for (const {target, issue} of refs) if (!labels.has(target)) issue('Thiếu nhãn ' + target)
-  for (const key of keys) if (!cited.has(key)) record({message: 'Nguồn chưa được trích dẫn trong bản thảo · ' + key})
-  return { stats, issues, issueCount }
+  for (const key of bibliographyCheck.unused) record({message: 'Nguồn chưa được trích dẫn trong bản thảo · ' + key})
+  for (const task of project.tasks.filter(item => item.includeInCompilation !== false)) {
+    const own = citationDiagnostics(task.document, parseBibtex(task.settings.bibliography))
+    for (const key of own.duplicates) record({ id: task.id, title: task.title, message: 'Khóa tài liệu tham khảo bị trùng · ' + key })
+    for (const key of own.invalidKeys) record({ id: task.id, title: task.title, message: 'Khóa tài liệu tham khảo không hợp lệ · ' + key })
+  }
+  return { stats, issues, issueCount, abbreviations: abbreviationReview.rows }
 }
 
 // Shared immutable subtrees and large image strings should never need serializing.
@@ -61,58 +90,55 @@ export function sameSnapshot(a, b) {
   return keys.length === Object.keys(b).length && keys.every(key => Object.hasOwn(b,key) && sameSnapshot(a[key],b[key]))
 }
 
-// Only change literal prose within a single formatting run. Never rewrite LaTeX, URLs or code.
-export function planReplacement(project, query, replacement, matchCase = false, taskId = '') {
+// Only change prose across adjacent formatting runs. Never rewrite LaTeX, URLs, citations or code.
+export function planReplacement(project, query, replacement, matchCase = false, taskId = '', regex = false, contentType = 'all', options = {}) {
   if (!query.trim()) throw new Error('Nhập nội dung cần tìm.')
-  const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), matchCase ? 'gu' : 'giu')
+  if (!['all', 'body', 'heading', 'table', 'citation'].includes(contentType)) throw new Error('Loại nội dung tìm kiếm không hợp lệ.')
+  const { format = 'all', scope } = options
+  if (!Object.hasOwn(searchFormats, format)) throw new Error('Định dạng tìm kiếm không hợp lệ.')
+  const inScope = searchScope(taskId, scope)
+  const readOnly = contentType === 'citation' || replacement === null
+  const pattern = prosePattern(query, { regex, matchCase, ignoreAccents: options.ignoreAccents })
   let count = 0, changed = false
   const rows = []
   const tasks = project.tasks.map(task => {
-    if (task.sourceEdited || (taskId && task.id !== taskId)) return task
-    const start = count
-    function visit(node) {
-      if (node.type === 'codeBlock' || node.marks?.some(m => ['link','code'].includes(m.type))) return node
-      if (node.type === 'text') {
-        const text = node.text.replace(pattern, (match, index) => {
-          if (++count > 10000) throw new Error('Hơn 10.000 kết quả. Hãy tìm cụ thể hơn.')
-          if (rows.length < 150) rows.push({id: task.id, title: task.title, message: node.text.slice(Math.max(0,index-25),index+match.length+25), change: match + ' → ' + (replacement || '[xóa]')})
-          return replacement
-        })
-        if (text === node.text) return node
-        changed = true
-        return text ? {...node, text} : null
-      }
-      if (!node.content) return node
-      const content = node.content.map(visit).filter(Boolean)
-      return content.length === node.content.length && content.every((child,i) => child === node.content[i]) ? node : {...node, content}
+    if (task.sourceEdited || !inScope(task)) return task
+    function record(location) {
+      if (++count > 10000) throw new Error('Hơn 10.000 kết quả. Hãy tìm cụ thể hơn.')
+      const row = {...location,id:task.id,title:task.title}
+      if (!readOnly) row.change = location.match + ' → ' + (replacement || '[xóa]')
+      rows.push(row)
     }
-    const document = visit(task.document)
-    if (start === count || document === task.document) return task
+    const document = contentType === 'citation' ? findCitations(task.document, pattern, record)
+      : replaceProse(task.document, pattern, replacement, record, sameSnapshot, contentType, format)
+    if (document === task.document) return task
+    changed = true
     if (!isValidDocument(document)) throw new Error('Thay thế tạo tài liệu không hợp lệ.')
     return {...task, document, sourceTrusted: false, updatedAt: Date.now()}
   })
   return { rows, count, changed, project: {...project, tasks} }
 }
 
-export function findFormulas(project, query, matchCase, taskId = '') {
+export function findFormulas(project, query, matchCase, taskId = '', scope = 'all') {
   if (!query.trim()) throw new Error('Nhập nội dung cần tìm.')
   const rows = []
   let count = 0
   const normalize = text => matchCase ? text : text.toLocaleLowerCase('vi')
   const needle = normalize(query)
+  const inScope = searchScope(taskId, scope)
   for (const task of project.tasks) {
-    if (taskId && taskId !== task.id) continue
-    function scan(text, prefix) {
+    if (!inScope(task)) continue
+    function scan(text, prefix, location) {
       const index = normalize(text).indexOf(needle)
       if (index < 0) return
       count++
-      if (rows.length < 150) rows.push({ id:task.id, title:task.title, message:prefix + text.slice(Math.max(0,index-30),index+query.length+30) })
+      if (rows.length < 10000) rows.push({ id:task.id, title:task.title, ...location, index, match:text.slice(index,index+query.length), message:prefix + text.slice(Math.max(0,index-30),index+query.length+30) })
     }
-    function visit(node) {
-      if (node.type === 'inlineMath' || node.type === 'blockMath') scan(node.attrs.latex, 'Công thức · ')
-      node.content?.forEach(visit)
+    function visit(node,path = []) {
+      if (node.type === 'inlineMath' || node.type === 'blockMath') scan(node.attrs.latex, 'Công thức · ', {mathPath:path,latex:node.attrs.latex})
+      node.content?.forEach((child,i) => visit(child,[...path,i]))
     }
-    if (task.sourceEdited) task.sourceDraft.split(/\r?\n/u).forEach((line,i) => scan(line, 'LaTeX dòng ' + (i+1) + ' · '))
+    if (task.sourceEdited) task.sourceDraft.split(/\r?\n/u).forEach((line,i) => scan(line, 'LaTeX dòng ' + (i+1) + ' · ', {sourceLine:i+1}))
     else visit(task.document)
   }
   return { rows, count, changed:false }

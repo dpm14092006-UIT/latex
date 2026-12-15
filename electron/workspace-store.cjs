@@ -1,4 +1,4 @@
-const { open, readFile, rename, rm, mkdir, readdir, stat, lstat, copyFile } = require('node:fs/promises')
+const { open, readFile, rename, rm, mkdir, readdir, lstat, copyFile } = require('node:fs/promises')
 const { join } = require('node:path')
 const { randomUUID } = require('node:crypto')
 const { COPYFILE_EXCL } = require('node:fs').constants
@@ -8,6 +8,7 @@ const MAX_WORKSPACE_BYTES = 128 * 1024 * 1024
 const STALE_WRITE_FILE_MS = 24 * 60 * 60 * 1000
 const WORKSPACE_TEMP_PATTERN = /^workspace-v1\.json\.\d+\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/
 const BACKUP_TEMP_PATTERN = /^snapshot-\d+-[a-f0-9-]+\.json\.tmp$/
+const BACKUP_PATTERN = /^snapshot-\d+-[a-f0-9-]+\.json$/
 const TRANSIENT_RENAME_CODES = new Set(['EPERM', 'EACCES', 'EBUSY'])
 const TRANSIENT_READ_CODES = new Set(['EPERM', 'EACCES', 'EBUSY', 'EIO', 'EMFILE', 'ENFILE', 'EAGAIN', 'ETIMEDOUT', 'UNKNOWN'])
 
@@ -47,13 +48,52 @@ function createWorkspaceStore(app) {
     return value
   }
   async function readSnapshot(path) {
-    if ((await stat(path)).size > MAX_WORKSPACE_BYTES) throw new Error('Workspace vượt quá 128 MB.')
+    const info = await lstat(path)
+    if (!info.isFile()) throw new Error('Snapshot workspace không hợp lệ.')
+    if (info.size > MAX_WORKSPACE_BYTES) throw new Error('Workspace vượt quá 128 MB.')
     return validate(JSON.parse(await readFile(path, 'utf8')))
   }
-  async function listBackups() {
+  async function listBackupsNow() {
     await mkdir(backupPath, { recursive: true, mode: 0o700 })
-    const names = (await readdir(backupPath)).filter(name => /^snapshot-\d+-[a-f0-9-]+\.json$/.test(name)).sort().reverse()
-    return Promise.all(names.map(async id => ({ id, createdAt: Number(id.split('-')[1]), size: (await stat(join(backupPath, id))).size })))
+    const entries = new Set(await readdir(backupPath))
+    const names = [...entries].filter(name => BACKUP_PATTERN.test(name)).sort().reverse()
+    const backups = await Promise.all(names.map(async id => {
+      try {
+        const info = await lstat(join(backupPath, id))
+        if (!info.isFile()) return null
+        return { id, createdAt: Number(id.split('-')[1]), size: info.size, pinned: entries.has(id + '.pin') }
+      } catch (error) {
+        if (error.code === 'ENOENT') return null
+        throw error
+      }
+    }))
+    return backups.filter(Boolean)
+  }
+  // Listing and reading share the write queue with retention so the UI never
+  // sees a snapshot disappear between readdir() and lstat()/readFile().
+  function listBackups() { return writes.then(listBackupsNow) }
+  // A small marker keeps the immutable snapshot and its ID unchanged. Pin
+  // operations use the same queue as rotation, including during app shutdown.
+  function setPinned(id, pinned) {
+    const pending = writes.then(async () => {
+      if (typeof id !== 'string' || !BACKUP_PATTERN.test(id) || typeof pinned !== 'boolean') throw new Error('Yêu cầu ghim không hợp lệ.')
+      const path = join(backupPath, id)
+      if (!(await lstat(path)).isFile()) throw new Error('Không tìm thấy bản lưu.')
+      const marker = path + '.pin'
+      if (pinned) {
+        let handle
+        try {
+          handle = await open(marker, 'wx', 0o600)
+          await handle.sync()
+        } catch (error) {
+          if (error.code !== 'EEXIST') throw error
+        } finally { await handle?.close() }
+      } else await rm(marker, { force: true })
+      await syncDirectory(backupPath)
+      return { id, pinned }
+    })
+    writes = pending.catch(() => {})
+    return pending
   }
   async function backupNow() {
     await mkdir(backupPath, { recursive: true, mode: 0o700 })
@@ -78,14 +118,14 @@ function createWorkspaceStore(app) {
       await rm(temporary, { force: true }).catch(() => {})
     }
     lastBackup = Date.now()
-    const snapshots = await listBackups()
-    for (const old of snapshots.slice(15)) await rm(join(backupPath, old.id), { force: true })
+    const snapshots = await listBackupsNow()
+    for (const old of snapshots.filter(entry => !entry.pinned).slice(15)) await rm(join(backupPath, old.id), { force: true })
     return { id }
   }
   function backup() { const pending = writes.then(backupNow); writes = pending.catch(() => {}); return pending }
   async function readBackup(id) {
-    if (!/^snapshot-\d+-[a-f0-9-]+\.json$/.test(id)) throw new Error('Mã bản sao lưu không hợp lệ.')
-    return readSnapshot(join(backupPath, id))
+    if (typeof id !== 'string' || !BACKUP_PATTERN.test(id)) throw new Error('Mã bản sao lưu không hợp lệ.')
+    return writes.then(() => readSnapshot(join(backupPath, id)))
   }
 
   // A crash between copy and rename leaves a full-size backup temp behind.
@@ -205,7 +245,7 @@ function createWorkspaceStore(app) {
     do { current = writes; await current } while (current !== writes)
   }
 
-  return { load, save, backup, listBackups, readBackup, whenIdle }
+  return { load, save, backup, listBackups, readBackup, setPinned, whenIdle }
 }
 
 module.exports = { createWorkspaceStore, renameWithRetry, syncDirectory }

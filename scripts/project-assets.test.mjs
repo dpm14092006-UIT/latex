@@ -3,6 +3,106 @@ import test from 'node:test'
 import { zipSync, strToU8 } from 'fflate'
 import { isValidBase64, safeAssetPath, validateAssets, bytesToBase64, base64ToBytes } from '../src/services/ProjectAssets.js'
 import { importLatexProject, importWorkspace, readZip } from '../src/services/ArchiveService.js'
+import { ImageEncoder } from '../src/services/ImageEncoder.js'
+
+function fakeImageFile(type, bytes, size = bytes.length) {
+  const reads = []
+  return {
+    type,
+    size,
+    reads,
+    slice(start, end) {
+      reads.push([start, end])
+      return { arrayBuffer: async () => bytes.slice(start, end).buffer }
+    },
+  }
+}
+
+function pngHeader(width, height, size = 24) {
+  const bytes = new Uint8Array(size)
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52])
+  const view = new DataView(bytes.buffer)
+  view.setUint32(16, width)
+  view.setUint32(20, height)
+  return bytes
+}
+
+function jpegHeader(width, height) {
+  return Uint8Array.from([
+    0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0,
+    0xff, 0xc0, 0, 8, 8, height >> 8, height & 0xff, width >> 8, width & 0xff,
+  ])
+}
+
+function mockImageEncoder(bitmapFactory) {
+  const rendered = []
+  const canvas = {
+    width: 0,
+    height: 0,
+    getContext: () => ({ clearRect() {}, fillRect() {}, drawImage(bitmap) { rendered.push({ width: canvas.width, height: canvas.height, bitmap }) } }),
+    toBlob(callback, type) { callback(new Blob(['encoded'], { type })) },
+  }
+  class Reader {
+    readAsDataURL(blob) { this.result = `data:${blob.type};base64,AA==`; this.onload() }
+  }
+  const encoder = new ImageEncoder({ bitmapFactory, documentRef: { createElement: () => canvas }, FileReaderClass: Reader })
+  return { encoder, rendered }
+}
+
+test('image encoder reads PNG dimensions from a bounded header and requests an aspect-preserving resize', async () => {
+  const file = fakeImageFile('image/png', pngHeader(6000, 3000, 64 * 1024), 100_000)
+  const calls = []
+  let closed = 0
+  const { encoder, rendered } = mockImageEncoder(async (_file, options) => {
+    calls.push(options)
+    return { width: options?.resizeWidth ?? 6000, height: options?.resizeHeight ?? 3000, close() { closed++ } }
+  })
+
+  assert.equal(await encoder.encode(file), 'data:image/png;base64,AA==')
+  assert.deepEqual(calls, [{ resizeWidth: 1800, resizeHeight: 900, resizeQuality: 'high' }])
+  assert.deepEqual(file.reads, [[0, 64 * 1024]])
+  assert.deepEqual(rendered.map(({ width, height }) => ({ width, height })), [{ width: 1800, height: 900 }])
+  assert.equal(closed, 1)
+})
+
+test('image encoder reads JPEG frame dimensions and keeps the source aspect ratio', async () => {
+  const file = fakeImageFile('image/jpeg', jpegHeader(4000, 1000))
+  let options
+  const { encoder, rendered } = mockImageEncoder(async (_file, resizeOptions) => {
+    options = resizeOptions
+    return { width: resizeOptions.resizeWidth, height: resizeOptions.resizeHeight, close() {} }
+  })
+
+  await encoder.encode(file)
+  assert.deepEqual(options, { resizeWidth: 1800, resizeHeight: 450, resizeQuality: 'high' })
+  assert.deepEqual(rendered.map(({ width, height }) => ({ width, height })), [{ width: 1800, height: 450 }])
+})
+
+test('image encoder falls back when metadata is unavailable or resize options are unsupported', async () => {
+  const unknown = fakeImageFile('image/webp', new Uint8Array([0x52, 0x49, 0x46, 0x46]))
+  const unknownCalls = []
+  const unknownEncoder = mockImageEncoder(async (...args) => {
+    unknownCalls.push(args)
+    return { width: 3200, height: 1600, close() {} }
+  })
+  await unknownEncoder.encoder.encode(unknown)
+  assert.equal(unknownCalls.length, 1)
+  assert.equal(unknownCalls[0].length, 1)
+  assert.deepEqual(unknownEncoder.rendered.map(({ width, height }) => ({ width, height })), [{ width: 1800, height: 900 }])
+
+  const png = fakeImageFile('image/png', pngHeader(4000, 2000))
+  const unsupportedCalls = []
+  const unsupportedEncoder = mockImageEncoder(async (...args) => {
+    unsupportedCalls.push(args)
+    if (args.length > 1) throw new TypeError('resize options unsupported')
+    return { width: 4000, height: 2000, close() {} }
+  })
+  await unsupportedEncoder.encoder.encode(png)
+  assert.equal(unsupportedCalls.length, 2)
+  assert.deepEqual(unsupportedCalls[0][1], { resizeWidth: 1800, resizeHeight: 900, resizeQuality: 'high' })
+  assert.equal(unsupportedCalls[1].length, 1)
+  assert.deepEqual(unsupportedEncoder.rendered.map(({ width, height }) => ({ width, height })), [{ width: 1800, height: 900 }])
+})
 
 // Simulates archivers (macOS Finder, older Windows tools) that store UTF-8 names without the EFS flag.
 function clearUtf8Flags(archive) {

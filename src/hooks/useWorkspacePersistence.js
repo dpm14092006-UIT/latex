@@ -1,0 +1,137 @@
+import { useEffect, useRef } from 'react'
+import { updateWorkspaceTask, writeWorkspaceData } from '../services/WorkspaceData.js'
+
+// ProseMirror replaces the root node on every document edit. Selection and
+// decoration updates reuse it. Hold only the latest JSON per live editor,
+// never a JSON tree for every node retained in the undo history.
+const snapshots = new WeakMap()
+export function editorSnapshot(editor) {
+  const doc = editor.state.doc
+  const cached = snapshots.get(editor)
+  if (cached?.doc === doc) return cached.json
+  const json = editor.getJSON()
+  snapshots.set(editor, { doc, json })
+  return json
+}
+
+// Serialize native writes and always read the live task when each queued save begins.
+export function useWorkspacePersistence({
+  store, workspace, workspaceRef, editor, editorTaskIdRef, activeTaskId, contentStamp,
+  title, docData, sourceDraft, sourceEdited, sourceDraftBackup, theme, customTemplates, documentTemplates,
+  activeDocumentTemplateId, mode, activeTab, settings, assets, sourceTrusted, setSaved, setLastSavedAt, setImageError,
+}) {
+  const latestWorkspaceRef = useRef(null)
+  latestWorkspaceRef.current = {
+    version: 1,
+    projects: workspace.projects,
+    activeProjectId: workspace.activeProjectId,
+    activeTaskId,
+    title,
+    document: docData,
+    sourceDraft,
+    sourceEdited,
+    sourceDraftBackup,
+    theme,
+    customTemplates,
+    documentTemplates,
+    activeDocumentTemplateId,
+    mode,
+    activeTab,
+    settings, assets, sourceTrusted,
+  }
+  const workspaceRevisionRef = useRef(0)
+  const workspaceDirtyRef = useRef(false)
+  const workspaceWriteQueueRef = useRef(Promise.resolve())
+  const preferences = useRef({})
+  const persistWorkspaceRef = useRef(null)
+  persistWorkspaceRef.current = force => {
+    const save = async () => {
+      if (!force && !workspaceDirtyRef.current) return true
+      const revision = workspaceRevisionRef.current
+      const latest = latestWorkspaceRef.current
+      const current = workspaceRef.current
+      const project = current.projects.find(item => item.id === latest.activeProjectId)
+      const task = project?.tasks.find(item => item.id === latest.activeTaskId)
+      const snapshot = project && task ? updateWorkspaceTask(current, project.id, task.id, {
+        title: latest.title,
+        document: editor && !editor.isDestroyed && editorTaskIdRef.current === task.id ? editorSnapshot(editor) : latest.document,
+        sourceDraft: latest.sourceDraft,
+        sourceEdited: latest.sourceEdited,
+        sourceDraftBackup: latest.sourceDraftBackup,
+        activeDocumentTemplateId: latest.activeDocumentTemplateId,
+        settings: latest.settings, assets: latest.assets, sourceTrusted: latest.sourceTrusted,
+        ...contentStamp(),
+      }) : current
+      workspaceRef.current = snapshot
+      // Documents, assets, source and bibliography already belong to tasks.
+      // Never serialize a second copy of the active manuscript at the root.
+      const workspace = {
+        version: 1, activeTaskId: latest.activeTaskId, mode: latest.mode, activeTab: latest.activeTab,
+        theme: latest.theme, customTemplates: latest.customTemplates, documentTemplates: latest.documentTemplates,
+        projects: snapshot.projects,
+        activeProjectId: snapshot.activeProjectId,
+        savedAt: new Date().toISOString(),
+      }
+      let nativeSaved = false
+      if (window.desktopAPI?.saveWorkspace) {
+        try { nativeSaved = (await window.desktopAPI.saveWorkspace(workspace))?.saved === true }
+        catch (error) { console.error('Không thể ghi bản sao tiến trình cục bộ:', error) }
+      }
+      const preference = (key, value, json = true) => {
+        if (preferences.current[key] === value) return true
+        const saved = json ? store.writeJson(key, value) : store.writeText(key, value)
+        if (saved) preferences.current[key] = value
+        return saved
+      }
+      const localSaved = [
+        nativeSaved || writeWorkspaceData(store, { projects: workspace.projects, activeProjectId: workspace.activeProjectId, savedAt: workspace.savedAt }),
+        preference('latex-theme', workspace.theme, false),
+        preference('latex-custom-templates', workspace.customTemplates),
+        preference('latex-document-templates', workspace.documentTemplates),
+      ].every(Boolean)
+      const persisted = window.desktopAPI?.saveWorkspace ? nativeSaved : localSaved
+      if (revision === workspaceRevisionRef.current) {
+        workspaceDirtyRef.current = !persisted
+        setSaved(persisted)
+        if (persisted) setLastSavedAt(new Date())
+        if (!persisted) setImageError('Không thể lưu tiến trình trên máy. Hãy kiểm tra dung lượng ổ đĩa rồi thử lại.')
+      }
+      return persisted
+    }
+    const pending = workspaceWriteQueueRef.current.catch(() => false).then(save)
+    workspaceWriteQueueRef.current = pending
+    return pending
+  }
+  useEffect(() => {
+    workspaceRevisionRef.current += 1
+    workspaceDirtyRef.current = true
+    setSaved(false)
+    const timer = window.setTimeout(() => { void persistWorkspaceRef.current?.(false) }, 300)
+    return () => window.clearTimeout(timer)
+  }, [title, docData, sourceDraft, sourceEdited, sourceDraftBackup, theme, customTemplates, documentTemplates, activeDocumentTemplateId, mode, activeTab, workspace, settings, assets, sourceTrusted, setSaved])
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      if (workspaceDirtyRef.current) void persistWorkspaceRef.current?.(false)
+    }, 1500)
+    const flush = () => { void persistWorkspaceRef.current?.(true) }
+    const visibility = () => { if (document.visibilityState === 'hidden') flush() }
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', visibility)
+    const unregisterClose = window.desktopAPI?.onFlushBeforeClose(async () => {
+      try {
+        const saved = await persistWorkspaceRef.current?.(true)
+        window.desktopAPI.completeClose(saved === true)
+      } catch (error) {
+        console.error('Không thể hoàn tất lần lưu trước khi đóng:', error)
+        window.desktopAPI.completeClose(false)
+      }
+    })
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener('pagehide', flush)
+      document.removeEventListener('visibilitychange', visibility)
+      unregisterClose?.()
+    }
+  }, [])
+  return { latestWorkspaceRef, persistWorkspaceRef }
+}

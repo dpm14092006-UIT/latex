@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { builtInDocumentTemplates, normalizeDocumentDelimiters, normalizeDocumentHeadings, reconcileEditorImagesIntoLatexSource, starter, textIn, toLatex } from '../src/services/DocumentSerializer.js'
+import { builtInDocumentTemplates, delimitedMathReplacements, looksLikeFormula, normalizeDocumentDelimiters, normalizeDocumentHeadings, normalizeInlineMath, reconcileEditorImagesIntoLatexSource, starter, textIn, toLatex } from '../src/services/DocumentSerializer.js'
 import { sanitizeSettings } from '../src/services/DocumentSettings.js'
 
 test('image captions are escaped and kept in generated and managed LaTeX', () => {
@@ -265,6 +265,17 @@ test('an unheaded Word reference list repairs old math once and keeps DOI links 
 const body = content => toLatex({ type: 'doc', content }, 'T').latex
 const para = (...content) => ({ type: 'paragraph', content })
 const text = value => ({ type: 'text', text: value })
+
+test('serializer facade keeps the public math normalization helpers', () => {
+  assert.equal(looksLikeFormula('x^2'), true)
+  const source = para(text('Giá trị $x^2$ hữu ích'))
+  assert.deepEqual(normalizeInlineMath(source.content).map(node => node.type), ['text', 'inlineMath', 'text'])
+
+  const [replacement] = delimitedMathReplacements([source])
+  assert.equal(replacement.start, 0)
+  assert.equal(replacement.end, 0)
+  assert.equal(replacement.nodes[0].content[1].attrs.latex, 'x^2')
+})
 
 test('serializer escapes backslash and braces in a single pass', () => {
   assert.ok(body([para(text(String.raw`a\b{c}`))]).includes(String.raw`a\textbackslash{}b\{c\}`))

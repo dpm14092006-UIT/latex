@@ -42,6 +42,34 @@ test('selection, page breaks and order survive save, import and duplication', ()
   assert.equal(copy.projects[1].tasks[0].compilationPageBreak, true)
 })
 
+test('moving chapters preserves cross-reference labels and compiling one selected chapter', () => {
+  const project = fixture().projects[0]
+  project.tasks[0].document.content[0] = { type: 'heading', attrs: { level: 1, label: 'chapter:first' }, content: [{ type: 'text', text: 'Chương 1' }] }
+  project.tasks[1].document.content = [
+    { type: 'heading', attrs: { level: 1, label: 'chapter:second' }, content: [{ type: 'text', text: 'Chương 2' }] },
+    { type: 'paragraph', content: [{ type: 'crossReference', attrs: { target: 'chapter:first' } }] },
+  ]
+  const second = project.tasks[1]
+  let workspace = { projects: [project], activeProjectId: project.id }
+  workspace = editWorkspace(workspace, 'move-task-left', project.id, second.id)
+  const moved = workspace.projects[0]
+  const all = compileProject(moved)
+  assert.deepEqual(all.errors, [])
+  const latex = toLatex(all.document, all.title, undefined, all.settings).latex
+  assert.ok(latex.indexOf('Chương 2') < latex.indexOf('Chương 1'))
+  assert.match(latex, /\\label\{chapter:second\}/)
+  assert.match(latex, /\\ref\{chapter:first\}/)
+
+  const firstChapter = moved.tasks.find(task => task.title === 'Mở đầu')
+  firstChapter.includeInCompilation = false
+  const one = compileProject(moved)
+  assert.deepEqual(one.errors, [])
+  assert.equal(one.document.content.length, 2)
+  const oneLatex = toLatex(one.document, one.title, undefined, one.settings).latex
+  assert.match(oneLatex, /Chương 2/)
+  assert.doesNotMatch(oneLatex, /Chương 1/)
+})
+
 test('combines references/assets, deduplicates identical entries, rejects collisions and raw source', () => {
   const project = fixture().projects[0]
   for (const task of project.tasks) {
@@ -58,6 +86,45 @@ test('combines references/assets, deduplicates identical entries, rejects collis
   assert.equal(compileProject(project).errors.length, 3)
   project.tasks.forEach(task => { task.includeInCompilation = false })
   assert.match(compileProject(project).errors.join(' '), /ít nhất một tab/)
+})
+
+test('selected chapter compilation uses its own document setup and excludes other tab resources', () => {
+  const workspace = fixture()
+  const project = workspace.projects[0]
+  const [first, second] = project.tasks
+  first.settings.paper = 'letterpaper'
+  first.settings.bibliography = '@book{repeated, title={Bản đầu}}'
+  first.activeDocumentTemplateId = 'first-template'
+  first.assets = [{ filename: 'notes.txt', data: btoa('first') }]
+  first.sourceEdited = true
+  first.sourceTrusted = false
+  second.settings.paper = 'a5paper'
+  second.settings.bibliography = '@book{repeated, title={Bản sau}}'
+  second.activeDocumentTemplateId = 'second-template'
+  second.assets = [{ filename: 'notes.txt', data: btoa('second') }]
+  second.compilationPageBreak = true
+
+  const selection = editWorkspace(workspace, 'include-compilation', project.id, first.id)
+  const selected = compileProject(selection.projects[0])
+  assert.deepEqual(selected.errors, [])
+  assert.deepEqual(selected.document, doc('Nội dung B'))
+  assert.deepEqual(selected.assets, second.assets)
+  assert.match(selected.settings.bibliography, /Bản sau/)
+  assert.doesNotMatch(selected.settings.bibliography, /Bản đầu/)
+  assert.equal(selected.settings.paper, 'a5paper')
+  assert.equal(selected.activeDocumentTemplateId, 'second-template')
+  assert.equal(selected.sourceTrusted, true)
+
+  const all = compileProject(editWorkspace(selection, 'include-compilation', project.id, first.id).projects[0])
+  assert.equal(all.settings.paper, 'letterpaper')
+  assert.equal(all.activeDocumentTemplateId, 'first-template')
+  assert.deepEqual(all.document.content.map(node => node.type), ['paragraph', 'pageBreak', 'paragraph'])
+  assert.equal(all.sourceTrusted, false)
+  assert.deepEqual(all.errors, [
+    '“Mở đầu” đang dùng source riêng. Chuyển sang “Dùng lại bản thảo” trong tab đó trước khi tổng hợp.',
+    'Tài nguyên “notes.txt” có nội dung khác nhau giữa các tab.',
+    'Trích dẫn “repeated” có nội dung khác nhau giữa các tab.',
+  ])
 })
 
 test('moving a document between folders keeps it open and drops the emptied folder', () => {

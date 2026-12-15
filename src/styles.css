@@ -381,6 +381,9 @@ textarea.field { font-family: var(--font-mono); font-size: 12px; line-height: 1.
 .studio-pdf-loading { position: sticky; top: 0; z-index: 2; margin: 0 auto 12px; }
 .studio-compile-log { max-height: 240px; flex: 0 0 auto; overflow: auto; padding: 6px 12px; border-bottom: var(--rule); font-size: 12px; }
 .studio-compile-log summary { cursor: pointer; }
+.studio-compile-log ul { margin: 6px 0 0; padding: 0; list-style: none; line-height: 1.6; }
+.studio-compile-log li button { padding: 0; border: 0; color: inherit; background: none; font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
+.studio-compile-log li button:disabled { text-decoration: none; cursor: default; }
 .studio-compile-log pre { margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font: 400 11px/1.5 var(--font-mono); }
 
 /* ---------- Dialogs ---------- */

@@ -76,6 +76,24 @@ test('diagnostics report missing, unused and duplicate keys', () => {
   assert.deepEqual(result.duplicates, ['brown2019'])
 })
 
+test('BibTeX parsing skips commented entries, resolves later string macros and disambiguates case-folded labels', () => {
+  const source = [
+    '% @article{commented, author={Fake}, title={Ignored}, year=2025}',
+    '@article{Alpha, author={{Example Lab}}, title={Nested {field} and \\{escaped\\}}, journal=journal, year=2025}',
+    '@string{journal = "Journal " # {of Tests}}',
+    '@article{alpha, author={{Example Lab}}, title={Second}, journal=journal, year=2025}',
+  ].join('\n')
+  const entries = parseBibtex(source)
+  assert.deepEqual(entries.map(entry => entry.key), ['Alpha', 'alpha'])
+  assert.equal(entries[0].fields.title, 'Nested {field} and \\{escaped\\}')
+  assert.equal(entries[0].fields.journal, 'Journal of Tests')
+  assert.deepEqual(citationDiagnostics({ type: 'doc', content: [] }, entries).duplicates, ['alpha'])
+
+  const numbers = citationNumbers([['Alpha', 'alpha']], entries, 'apa')
+  const byKey = new Map(entries.map(entry => [entry.key, entry]))
+  assert.equal(citationLabel(['Alpha', 'alpha'], numbers, byKey, 'apa'), '(Example Lab, 2025a; Example Lab, 2025b)')
+})
+
 test('removes one entry and renames clashing incoming keys', () => {
   const removed = removeBibtexEntry(bib, 'adams2020')
   assert.deepEqual(parseBibtex(removed).map(entry => entry.key), ['nguyen2024', 'brown2019'])

@@ -179,7 +179,12 @@ function createProjectSync({ directory, appPath = join(__dirname, '..'), name, p
     await Promise.allSettled([...services].map(service => service.stop()))
   }
   return { init, status, enable, join: joinProject, disconnect, cancelJoin, exchange, acknowledge, publishPdf, getPdf, stop,
-    configure: async (...args) => { if (groups.size || pendingJoin) throw new Error('Tắt đồng bộ project trước khi dùng LAN toàn workspace.'); await legacy.configure(...args); return status() },
+    configure: (...args) => exclusive(async () => {
+      if (stopped) throw new Error('Dịch vụ đồng bộ đang dừng.')
+      if (groups.size || pendingJoin) throw new Error('Tắt đồng bộ project trước khi dùng LAN toàn workspace.')
+      await legacy.configure(...args)
+      return status()
+    }),
     invitation: (...args) => legacy.invitation(...args),
     revoke: async (...args) => { await legacy.revoke(...args); return status() },
     setKeepAwake: async (...args) => { await legacy.setKeepAwake(...args); return status() },

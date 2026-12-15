@@ -1,30 +1,133 @@
-import { useState } from 'react'
+import { previewRegex } from '../services/RegexPreview.js'
+import { searchFormats } from '../services/ProseSearch.js'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { findFormulas, planReplacement, reviewProject, sameSnapshot } from '../services/ProjectReview.js'
+import { abbreviationsToLatex } from '../services/AcronymCatalog.js'
+import { createProjectReviewSnapshot } from '../services/ProjectReviewSnapshot.js'
+import MathSymbolCatalog from './MathSymbolCatalog.jsx'
+
+function downloadAbbreviations(rows) {
+  const url = URL.createObjectURL(new Blob([abbreviationsToLatex(rows)], { type: 'application/x-tex;charset=utf-8' }))
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = 'danh-muc-tu-viet-tat.tex'
+  anchor.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 
 export default function ProjectTools({ tool, read, apply, locked, open, close }) {
-  const current = () => {
+  const current = useCallback(() => {
     const snapshot = read()
     return snapshot.projects.find(item => item.id === snapshot.activeProjectId)
-  }
+  }, [read])
   const review = tool === 'review'
-  const [report] = useState(() => review ? reviewProject(current()) : null)
+  const [report, setReport] = useState(null)
+  const reviewedTasks = useRef(new Map())
+  const [reviewError, setReviewError] = useState('')
   const [plan, setPlan] = useState(null)
   const [undo, setUndo] = useState(null)
   const [notice, setNotice] = useState('')
+  const [page, setPage] = useState(0)
+  const results = report?.issues || plan?.rows || []
+  const pageSize = 50
+  const pages = Math.ceil(results.length/pageSize)
   const [math, setMath] = useState(false)
+  const [regex, setRegex] = useState(false)
+  const [contentType, setContentType] = useState('all')
+  const citation = !math && contentType === 'citation'
   const [chapters] = useState(() => current().tasks.map(({id,title}) => ({id,title})))
-  function preview(event) {
+  const job = useRef(null)
+  useEffect(() => () => job.current?.abort(),[])
+  useEffect(() => {
+    if (!review) { setReport(null); setReviewError(''); return undefined }
+    const controller = new AbortController()
+    const project = current()
+    reviewedTasks.current = new Map(project.tasks.map(task => [task.id, task.document]))
+    let worker = null
+    let cancelled = false
+    const fallback = error => {
+      if (cancelled) return
+      worker?.terminate()
+      worker = null
+      setNotice('Đang rà soát trên luồng chính…')
+      window.setTimeout(() => {
+        if (cancelled) return
+        try {
+          setReport(reviewProject(project))
+          setReviewError('')
+          setNotice('')
+        } catch (fallbackError) {
+          setReviewError(fallbackError.message || error?.message || 'Không thể kiểm tra dự án.')
+          setNotice('')
+        }
+      }, 0)
+    }
+    void (async () => {
+      try {
+        const snapshot = await createProjectReviewSnapshot(project, { signal: controller.signal })
+        if (cancelled) return
+        if (typeof Worker === 'undefined') { fallback(new Error('Web Worker không khả dụng.')); return }
+        worker = new Worker(new URL('../workers/project-review.worker.js', import.meta.url), { type: 'module' })
+        worker.addEventListener('message', event => {
+          if (cancelled || event.data?.requestId !== 'review') return
+          worker?.terminate()
+          worker = null
+          if (event.data.error) { fallback(new Error(event.data.error)); return }
+          setReport(event.data.report)
+          setReviewError('')
+          setNotice('')
+        })
+        worker.addEventListener('error', event => {
+          event.preventDefault()
+          fallback(event.error || new Error(event.message || 'Không thể chạy rà soát trong Worker.'))
+        })
+        worker.postMessage({ requestId: 'review', project: snapshot })
+      } catch (error) {
+        if (error.name === 'AbortError') return
+        if (error.name === 'ProjectReviewSnapshotTooLarge') {
+          setReviewError(error.message)
+          return
+        }
+        fallback(error)
+      }
+    })()
+    return () => { cancelled = true; controller.abort(); worker?.terminate() }
+  }, [review, current])
+  function openResult(row) {
+    const task = current().tasks.find(item => item.id === row.id)
+    if (row.block != null && !sameSnapshot(task?.document?.content?.[row.block], reviewedTasks.current.get(row.id)?.content?.[row.block])) {
+      setNotice('Nội dung đã thay đổi sau lần kiểm tra. Hãy đóng và mở lại mục này để kiểm tra lại.')
+      return
+    }
+    open(current().id, row)
+    close()
+  }
+  async function preview(event) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
+    job.current?.abort()
+    const controller = new AbortController()
+    job.current = controller
+    setPlan(null)
+    setNotice('Đang tìm…')
     try {
       const before = current()
-      const result = math ? findFormulas(before, data.get('query'), data.has('case'), data.get('chapter'))
-        : planReplacement(before, data.get('query'), data.get('replacement') ?? '', data.has('case'), data.get('chapter'))
+      const query = data.get('query'), replacement = data.get('replacement'), matchCase = data.has('case')
+      const chapter = data.get('chapter')
+      const taskId = chapter.startsWith('task:') ? chapter.slice(5) : ''
+      const scope = taskId ? 'all' : chapter
+      const format = data.get('format') || 'all'
+      const result = math ? findFormulas(before,query,matchCase,taskId,scope)
+        : regex ? await previewRegex(before,{query,replacement,matchCase,taskId,scope,format,contentType},controller.signal)
+          : planReplacement(before,query,replacement,matchCase,taskId,false,contentType,{scope,format,ignoreAccents:data.has('ignoreAccents')})
+      if (controller.signal.aborted) return
+      setPage(0)
       setPlan({ ...result, before })
-      setNotice(result.count + ' kết quả' + (result.count > 150 ? ' · Hiện 150 vị trí đầu tiên' : ''))
-    } catch (error) { setPlan(null); setNotice(error.message) }
+      setNotice(result.count + ' kết quả' + (result.count > result.rows.length ? ' · Hiện 10.000 vị trí đầu tiên' : ''))
+    } catch (error) { if (!controller.signal.aborted) { setPlan(null); setNotice(error.message) } }
   }
   function commit(revert) {
+    job.current?.abort()
     const {before, project} = revert ? undo : plan
     const expected = revert ? project : before
     const latest = current()
@@ -41,18 +144,52 @@ export default function ProjectTools({ tool, read, apply, locked, open, close })
   return <section style={{padding:16, maxHeight:'72vh', overflow:'auto'}}>
     <button className="btn" style={{float:'right'}} onClick={close}>Đóng</button>
     <h3 id="command-title">{review ? 'Kiểm tra dự án trước khi xuất' : 'Tìm và thay thế toàn dự án'}</h3>
-    {review ? <>
+    {review ? report ? <>
       <p>Kiểm tra cấu trúc và văn bản của các chương được tổng hợp. Chưa biên dịch PDF.</p>
       {report.stats.map(row => <p key={row.id}><strong>{row.title}</strong> · {row.skipped || [row.words+' từ', row.math+' công thức', row.tables+' bảng', row.images+' hình'].join(' · ')}</p>)}
+      {report.abbreviations.length > 0 && <section aria-labelledby="abbreviation-catalog-title">
+        <h4 id="abbreviation-catalog-title">Danh mục từ viết tắt · {report.abbreviations.length}</h4>
+        <p>Tự nhận diện dạng “Tên đầy đủ (ABC)” và “ABC (Tên đầy đủ)” trong chương thuộc bản tổng hợp. Bỏ qua mã, công thức, liên kết, source LaTeX riêng và chương đã loại khỏi bản tổng hợp. Kiểm tra cảnh báo trước khi dùng.</p>
+        <button type="button" className="btn" onClick={() => downloadAbbreviations(report.abbreviations)}>Tải danh mục LaTeX</button>
+        {report.abbreviations.length > 200 && <p>Đang hiển thị 200 mục đầu tiên. Tệp tải xuống chứa các mục đã nhận diện.</p>}
+        <ul>{report.abbreviations.slice(0, 200).map(row => <li key={row.acronym}>
+          <strong>{row.acronym}</strong> · {row.expansions.join(' / ')}
+          {row.inconsistent && <span> · Định nghĩa không nhất quán</span>}
+          {row.usedBefore > 0 && <span> · Dùng trước định nghĩa {row.usedBefore} lần</span>}
+          {row.unused && <span> · Chưa dùng</span>}
+        </li>)}</ul>
+      </section>}
+      <MathSymbolCatalog project={current()} locked={locked} apply={apply} open={(id, row) => { open(id, row); close() }} />
       <strong>{report.issueCount} mục cần xem lại{report.issueCount > 300 && ' · Hiện 300 mục đầu tiên'}</strong>
-    </> : <>
-      <p>{math ? 'Chỉ tìm trong công thức và từng dòng mã LaTeX riêng.' : 'Gồm cả chương ngoài bản tổng hợp. Bỏ qua mã riêng, công thức, liên kết, khối mã và cụm từ qua nhiều định dạng.'}</p>
-      <form onSubmit={preview} onChange={() => { setPlan(null); setNotice('') }}>
-        <select className="field" name="chapter" aria-label="Phạm vi tìm"><option value="">Toàn dự án</option>{chapters.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select>
+      {notice && <p role="status">{notice}</p>}
+    </> : <p role="status">{reviewError || notice || 'Đang kiểm tra dự án…'}</p> : <>
+      <p>{math ? 'Chỉ tìm trong công thức và từng dòng mã LaTeX riêng.'
+        : citation ? 'Chỉ tìm theo khóa hoặc văn bản gốc của trích dẫn. Mỗi trích dẫn hiện một lần.'
+          : 'Bỏ qua mã riêng, công thức, liên kết và khối mã. Khi thay qua nhiều định dạng, chữ mới dùng định dạng đầu cụm.'}</p>
+      <form onSubmit={preview} onChange={() => { job.current?.abort(); setPlan(null); setNotice('') }}>
+        <select className="field" name="chapter" aria-label="Phạm vi tìm">
+          <option value="all">Toàn dự án</option>
+          <option value="included">Trong bản tổng hợp</option>
+          <option value="excluded">Ngoài bản tổng hợp</option>
+          {chapters.map(item => <option key={item.id} value={'task:' + item.id}>{item.title}</option>)}
+        </select>
+        {!math && <select className="field" name="contentType" aria-label="Loại nội dung tìm" value={contentType} onChange={event => setContentType(event.target.value)}>
+          <option value="all">Văn bản, tiêu đề và bảng</option>
+          <option value="body">Đoạn văn</option>
+          <option value="heading">Tiêu đề</option>
+          <option value="table">Ô trong bảng</option>
+          <option value="citation">Trích dẫn (chỉ tìm)</option>
+        </select>}
+        {!math && !citation && <select className="field" name="format" aria-label="Định dạng tìm">
+          {Object.entries(searchFormats).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>}
         <p><label><input type="checkbox" checked={math} onChange={event => setMath(event.target.checked)} /> Tìm công thức và mã LaTeX</label></p>
         <input required name="query" maxLength={256} placeholder="Tìm nội dung" aria-label="Tìm nội dung" />
-        {!math && !locked && <input name="replacement" maxLength={512} placeholder="Thay bằng (trống để xóa)" aria-label="Thay bằng" />}
-        <p><label><input type="checkbox" name="case" /> Phân biệt hoa thường</label></p>
+        {!math && !citation && !locked && <input name="replacement" maxLength={512} placeholder="Thay bằng (trống để xóa)" aria-label="Thay bằng" />}
+        <p><label><input type="checkbox" name="case" /> Phân biệt hoa thường</label>
+          {!math && <label> <input type="checkbox" name="ignoreAccents" disabled={regex} /> Bỏ qua dấu tiếng Việt</label>}
+        </p>
+        {!math && <p><label><input type="checkbox" name="regex" checked={regex} onChange={event => setRegex(event.target.checked)} /> Biểu thức chính quy (regex)</label>{!citation && ' · Văn bản thay thế được giữ nguyên.'}</p>}
         <button className="btn">Xem trước</button>
       </form>
       <p role="status">{notice}</p>
@@ -60,9 +197,14 @@ export default function ProjectTools({ tool, read, apply, locked, open, close })
       {plan?.changed && !locked && <button className="btn" onClick={() => commit(false)}>Áp dụng {plan.count} thay thế</button>}
       {undo && !locked && <button className="btn" onClick={() => commit(true)}>Hoàn tác lần thay thế cuối</button>}
     </>}
-    <div className="mono-command-results">
-      {(report?.issues || plan?.rows || []).map((row, i) => <button key={i} disabled={!row.id} onClick={() => {open(current().id, row.id); close()}}>
-        <span>{row.title && row.title + ' · '}{row.message}{row.change && !locked && <strong> · {row.change}</strong>}</span>
+    {pages > 1 && <nav aria-label="Trang kết quả">
+      <button className="btn" disabled={!page} onClick={() => setPage(page-1)}>Trang trước</button>
+      <span aria-live="polite"> {page+1} / {pages} </span>
+      <button className="btn" disabled={page+1 >= pages} onClick={() => setPage(page+1)}>Trang sau</button>
+    </nav>}
+    <div key={page} className="mono-command-results">
+      {results.slice(page*pageSize,(page+1)*pageSize).map((row, i) => <button key={i} disabled={!row.id} onClick={() => openResult(row)}>
+        <span>{row.title && row.title + ' · '}{row.kind && ({body:'Đoạn văn',heading:'Tiêu đề',table:'Bảng',citation:'Trích dẫn'}[row.kind] + ' · ')}{row.message}{row.change && !locked && <strong> · {row.change}</strong>}</span>
       </button>)}
     </div>
   </section>

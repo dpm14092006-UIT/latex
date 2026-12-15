@@ -1,3 +1,11 @@
+import { layoutReport } from './LayoutReport.js'
+
+function withLayout(blob, raw) {
+  const report = layoutReport(raw)
+  if (report) blob.layoutReport = report
+  return blob
+}
+
 export class LatexCompiler {
   constructor({ desktopAPI = window.desktopAPI, fetchImpl = window.fetch.bind(window) } = {}) {
     this.desktopAPI = desktopAPI
@@ -15,7 +23,7 @@ export class LatexCompiler {
       finally { signal?.removeEventListener('abort', abort) }
       if (signal?.aborted) throw new DOMException('Compilation cancelled.', 'AbortError')
       if (!result.ok) throw Object.assign(new Error(result.error || 'Không thể biên dịch PDF.'), { status: result.status, log: result.log, line: result.line })
-      return new Blob([result.pdf], { type: 'application/pdf' })
+      return withLayout(new Blob([result.pdf], { type: 'application/pdf' }), result.layout)
     }
 
     const response = await this.fetchImpl('/api/compile', {
@@ -30,6 +38,6 @@ export class LatexCompiler {
       throw Object.assign(new Error(result.error || 'Không thể biên dịch PDF.'), { status: response.status, log: result.log, line: result.line })
     }
 
-    return response.blob()
+    return withLayout(await response.blob(), response.headers?.get?.('X-Vietlatex-Layout'))
   }
 }

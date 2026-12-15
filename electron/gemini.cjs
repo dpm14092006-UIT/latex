@@ -2,6 +2,7 @@ const { mkdir, open, readFile, rm } = require('node:fs/promises')
 const { join } = require('node:path')
 const { randomUUID } = require('node:crypto')
 const { renameWithRetry, syncDirectory } = require('./workspace-store.cjs')
+const { formulaImageRequest, formulaImageResult } = require('./formula-image.cjs')
 
 // Gemini assistant for the desktop app. The API key never reaches the renderer:
 // it is encrypted with the OS keystore (Keychain on macOS, DPAPI on Windows) and
@@ -118,6 +119,13 @@ function createGemini({ directory, safeStorage, fetch, now = Date.now, api = API
       await write({ key: saved.key, model: id })
       return { model: id }
     }),
+    formulaImage: async input => {
+      const body = formulaImageRequest(input)
+      const { key, model } = await secret()
+      if (!model) throw new GeminiError('Chưa chọn model Gemini.')
+      const result = await call(model + ':generateContent', key, { method: 'POST', body })
+      return formulaImageResult(result)
+    },
     generate: async ({ action, text, context } = {}) => {
       const preset = ACTIONS[action]
       if (!preset || !Object.hasOwn(ACTIONS, action)) throw new GeminiError('Thao tác AI không hợp lệ.')

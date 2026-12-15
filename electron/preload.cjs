@@ -1,6 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron')
 let closeFlushCallback
 let pendingCloseFlush = false
+const testImagePreviewMode = process.env.VIETLATEX_TEST_PACKAGED_RENDERER === 'true'
+  ? process.argv.find(argument => argument.startsWith('--vietlatex-test-image-preview='))?.split('=')[1]
+  : undefined
 
 ipcRenderer.on('workspace:flush-before-close', () => {
   if (closeFlushCallback) closeFlushCallback()
@@ -19,7 +22,9 @@ contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
       return () => ipcRenderer.removeListener('spellcheck:changed', listener)
     },
   }),
+  searchZotero: ({ query, start, collectionKey, tag, searchField }) => ipcRenderer.invoke('references:zotero', { query, start, collectionKey, tag, searchField }),
   ai: Object.freeze({
+    formulaImage: image => ipcRenderer.invoke('ai:formula-image', image),
     status: () => ipcRenderer.invoke('ai:status'),
     actions: () => ipcRenderer.invoke('ai:actions'),
     setKey: key => ipcRenderer.invoke('ai:set-key', String(key ?? '')),
@@ -74,6 +79,7 @@ contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
   }),
   listBackups: () => ipcRenderer.invoke('workspace:backups'),
   backupWorkspace: () => ipcRenderer.invoke('workspace:backup'),
+  pinBackup: (id, pinned) => ipcRenderer.invoke('workspace:pin-backup', id, pinned),
   readBackup: id => ipcRenderer.invoke('workspace:read-backup', id),
   environment: () => ipcRenderer.invoke('system:environment'),
   openHelp: topic => ipcRenderer.invoke('system:help', topic),
@@ -94,6 +100,7 @@ contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
   cancelCompile: id => ipcRenderer.send('latex:cancel', id),
   savePdf: (bytes, filename) => ipcRenderer.invoke('file:save-pdf', bytes, filename),
   accessibilityEnabled: !process.argv.includes('--vietlatex-no-accessibility'),
+  ...(testImagePreviewMode === 'original' || testImagePreviewMode === 'thumbnail' ? { testImagePreviewMode } : {}),
   toggleAccessibility: () => ipcRenderer.invoke('accessibility:toggle'),
   pdfCache: Object.freeze({
     get: taskId => ipcRenderer.invoke('pdf-cache:get', String(taskId ?? '')),

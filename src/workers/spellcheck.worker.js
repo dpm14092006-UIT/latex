@@ -5,13 +5,13 @@ let engine, signature = '', generation = 0
 async function load(message) {
   const next = JSON.stringify([message.locale, message.words])
   if (engine && next === signature) return engine
-  const locale = message.locale === 'en-GB' ? 'en-GB' : 'en-US'
+  const locale = ['vi-VN','en-GB'].includes(message.locale) ? message.locale : 'en-US'
   const resources = await Promise.all(['aff', 'dic'].map(async extension => {
     const response = await fetch(new URL(`${locale}.${extension}`, message.assetBase))
     if (!response.ok) throw new Error(`Không nạp được từ điển ${locale} (${response.status}).`)
     return response.text()
   }))
-  engine = new SpellcheckEngine(...resources, message.words || [])
+  engine = new SpellcheckEngine(...resources, message.words || [], locale)
   signature = next
   return engine
 }

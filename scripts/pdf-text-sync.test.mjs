@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Schema } from '@tiptap/pm/model'
+import { createPdfTextIndex } from '../src/services/PdfPageText.js'
+import { measurePdfPlaceholder, pdfBitmapSize, PDF_CANVAS_BYTES } from '../src/services/PdfCanvasBudget.js'
 import {
   buildPageText,
   findBestMatch,
+  findNormalizedMatch,
   itemAtOffset,
   locateInDocument,
   normalizeForMatch,
@@ -166,4 +169,94 @@ test('textAroundPoint joins hyphenated line ends', () => {
     { str: 'ệu hội tụ', x: 0, y: 14, width: 60, height: 10, hasEOL: false },
   ]
   assert.equal(textAroundPoint(items, 20, 18), 'dãy số đơn điệu hội tụ')
+})
+
+test('normalized search preserves fallback score and stable nearest-page ties', () => {
+  const snippet = 'phương trình vi phân có nghiệm duy nhất'
+  const text = normalizeForMatch(snippet)
+  const result = findNormalizedMatch([text + ' ' + text, '', text], snippet, { nearPage: 2 })
+  assert.deepEqual(result, { page: 1, pageIndex: 0, index: 0, length: text.length, unique: false, score: 1 / 3 })
+})
+
+function mockPdf(numPages) {
+  const stats = { active: 0, peak: 0, calls: [] }
+  const pdf = {
+    numPages,
+    async getPage(number) {
+      stats.calls.push(number)
+      return {
+        getViewport: () => ({ width: 600, height: 800, transform: [1, 0, 0, -1, 0, 800] }),
+        async getTextContent() {
+          stats.peak = Math.max(stats.peak, ++stats.active)
+          await Promise.resolve()
+          stats.active--
+          return { items: [{ str: 'Nội dung riêng của trang số ' + number, transform: [1, 0, 0, 12, 20, 400] }] }
+        },
+      }
+    },
+  }
+  return { pdf, stats }
+}
+
+test('page index limits concurrent extraction, evicts geometry, reuses page strings and recovers evicted matches', async () => {
+  const { pdf, stats } = mockPdf(100)
+  const index = createPdfTextIndex(pdf)
+  assert.equal((await index.find('nội dung riêng của trang số 2', 1, () => true)).match.page, 2)
+  assert.equal(stats.peak, 3)
+  assert.equal(stats.calls.length, 101, '100 page texts and one evicted geometry')
+  assert.equal(stats.calls.at(-1), 2)
+  assert.equal((await index.find('nội dung riêng của trang số 2', 1, () => true)).match.page, 2)
+  assert.equal(stats.calls.length, 101)
+  assert.equal((await index.getPage(2)).items[0].y, 390.4)
+})
+
+test('obsolete search stops reading and rejected page extractions can retry', async () => {
+  const { pdf, stats } = mockPdf(100)
+  const index = createPdfTextIndex(pdf)
+  let current = true
+  const result = index.find('tìm những từ trong PDF', 1, () => current)
+  current = false
+  assert.equal(await result, null)
+  assert.equal(stats.calls.length, 3)
+  const original = pdf.getPage
+  pdf.getPage = async () => { throw new Error('interrupted') }
+  await assert.rejects(index.getPage(8), /interrupted/)
+  pdf.getPage = original
+  const [a, b] = await Promise.all([index.getPage(8), index.getPage(8)])
+  assert.equal(a, b)
+  assert.equal(stats.calls.length, 4)
+})
+
+test('a document larger than the page index reuses the retained suffix on the next scan', async () => {
+  const { pdf, stats } = mockPdf(2100)
+  const index = createPdfTextIndex(pdf)
+  const search = () => index.find('không có cụm này', 1, () => true)
+  assert.equal(await search(), null)
+  assert.equal(stats.calls.length, 2100)
+  await search()
+  assert.equal(stats.calls.length, 2100 + 52)
+})
+
+test('canvas budget applies at high DPI and extreme page sizes, normal pages retain native scale', () => {
+  assert.deepEqual(pdfBitmapSize({ width: 600, height: 800 }, 2), { width: 1200, height: 1600, ratio: 2 })
+  for (const [width, height] of [[1785.84, 2525.67], [30000, 200], [80, 130000], [7000, 7000]]) {
+    const bitmap = pdfBitmapSize({ width, height }, 2)
+    assert.ok(bitmap.width * bitmap.height * 4 * 6 <= PDF_CANVAS_BYTES)
+    assert.ok(Math.max(bitmap.width, bitmap.height) <= 8192)
+    assert.ok(bitmap.width >= width * bitmap.ratio - 1e-8 && bitmap.height >= height * bitmap.ratio - 1e-8)
+  }
+  assert.throws(() => pdfBitmapSize({ width: 0, height: 700 }, 1), /không hợp lệ/)
+})
+
+test('placeholder page measurements issue at most four requests and cancel queued and in-flight callbacks', async () => {
+  const { pdf, stats } = mockPdf(20)
+  const completed = []
+  const cancel = Array.from({ length: 20 }, (_, i) => measurePdfPlaceholder(pdf, i + 1, () => completed.push(i + 1), assert.fail))
+  assert.equal(stats.calls.length, 4)
+  cancel[0]()
+  cancel[10]()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(completed.length, 18)
+  assert.ok(!completed.includes(1))
+  assert.ok(!stats.calls.includes(11))
 })

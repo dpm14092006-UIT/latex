@@ -395,4 +395,8 @@ test('citation labels survive typing without a rebuild and refresh when citation
   assert.deepEqual(labels(), [[10, '[1]'], [15, '[2]']])
   state = state.apply(state.tr.insert(1, schema.node('citation', { key: 'a' })))
   assert.deepEqual(labels().map(([, label]) => label), ['[1]', '[2]', '[1]'])
+  state = state.apply(state.tr.delete(1, 2))
+  assert.deepEqual(labels(), [[10, '[1]'], [15, '[2]']])
+  state = state.apply(state.tr.split(4))
+  assert.deepEqual(labels(), [[12, '[1]'], [17, '[2]']])
 })

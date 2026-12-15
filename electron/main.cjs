@@ -4,9 +4,11 @@ const { basename, isAbsolute, join, resolve } = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { APP_HOST, APP_SCHEME, createRendererProtocolHandler, isTrustedDevRendererUrl } = require('./app-protocol.cjs')
 const { createWorkspaceStore } = require('./workspace-store.cjs')
+const { createRecoveryJournal, hasTransientWorkspaceReadFailure } = require('./recovery-journal.cjs')
 const { writePdfFile } = require('./pdf-file.cjs')
 const { createSpellcheckStore } = require('./spellcheck-store.cjs')
 const { createGemini } = require('./gemini.cjs')
+const { searchZotero } = require('./zotero.cjs')
 const { safeExternalUrl } = require('./external-links.cjs')
 const { startGoBackend } = require('./backend-client.cjs')
 const { lanAddresses } = require('./lan-sync.cjs')
@@ -28,6 +30,7 @@ const usesBuiltRenderer = () => app.isPackaged || !process.env.ELECTRON_RENDERER
 let mainWindow
 const compileControllers = new Map()
 let workspaceStore
+let recoveryJournal
 let spellcheckStore
 let gemini
 let backend
@@ -193,7 +196,7 @@ async function shutdownApplication() {
   backendShutdownPromise = Promise.resolve(backendRestartPromise).catch(() => {}).then(async () => {
     // Wait for queued workspace writes (a save can arrive after the close flush)
     // and stop every service even if one of them fails.
-    const results = await Promise.allSettled([workspaceStore?.whenIdle(), spellcheckStore?.whenIdle(), gemini?.whenIdle(), lanSync?.stop(), backend?.stop()])
+    const results = await Promise.allSettled([workspaceStore?.whenIdle(), recoveryJournal?.whenIdle(), spellcheckStore?.whenIdle(), gemini?.whenIdle(), lanSync?.stop(), backend?.stop()])
     for (const result of results) if (result.status === 'rejected') console.error('Không thể dừng dịch vụ sạch sẽ:', result.reason)
   }).finally(() => {
     allowApplicationQuit = true
@@ -241,6 +244,8 @@ function registerNativeActions() {
   ipcMain.handle('workspace:backups', event => { assertTrustedSender(event); return workspaceStore.listBackups() })
   ipcMain.handle('spellcheck:load', event => { assertTrustedSender(event); return spellcheckStore.load() })
   const aiAction = action => async (event, ...args) => { assertTrustedSender(event); if (!gemini) throw new Error('Trợ lý AI chưa sẵn sàng.'); return gemini[action](...args) }
+  ipcMain.handle('references:zotero', (event, args) => { assertTrustedSender(event); return searchZotero(args) })
+  ipcMain.handle('ai:formula-image', aiAction('formulaImage'))
   for (const [channel, action] of Object.entries({ status: 'status', actions: 'actions', 'set-key': 'setKey', 'clear-key': 'clearKey', models: 'models', 'set-model': 'setModel', generate: 'generate', cancel: 'cancel' })) ipcMain.handle(`ai:${channel}`, aiAction(action))
   ipcMain.handle('spellcheck:mutate', async (event, action, input) => {
     assertTrustedSender(event)
@@ -249,6 +254,7 @@ function registerNativeActions() {
     return result
   })
   ipcMain.handle('workspace:backup', event => { assertTrustedSender(event); return workspaceStore.backup() })
+  ipcMain.handle('workspace:pin-backup', (event, id, pinned) => { assertTrustedSender(event); return workspaceStore.setPinned(id, pinned) })
   ipcMain.handle('workspace:read-backup', (event, id) => { assertTrustedSender(event); return workspaceStore.readBackup(id) })
   ipcMain.handle('system:environment', async event => {
     assertTrustedSender(event)
@@ -263,11 +269,18 @@ function registerNativeActions() {
   })
   ipcMain.handle('workspace:load', async event => {
     assertTrustedSender(event)
-    return workspaceStore.load()
+    let workspace
+    try { workspace = await workspaceStore.load() } catch (error) {
+      if (hasTransientWorkspaceReadFailure(error)) throw error
+      const recovered = await recoveryJournal?.recover(null)
+      if (!recovered) throw error
+      return { ...recovered, recoveryMessage: `${recovered.recoveryMessage} Bản workspace chính không đọc được và được giữ nguyên để kiểm tra.` }
+    }
+    return recoveryJournal ? recoveryJournal.recover(workspace) : workspace
   })
   ipcMain.handle('workspace:save', async (event, workspace) => {
     assertTrustedSender(event)
-    return workspaceStore.save(workspace)
+    return recoveryJournal.save(workspace, value => workspaceStore.save(value))
   })
   // ipcMain.on listeners have no caller to reject to: throwing here would be an
   // uncaught exception in the main process, so untrusted messages are ignored.
@@ -291,7 +304,7 @@ function registerNativeActions() {
     try {
       const pdf = await (await getBackend()).compileLatex(latex, images, id, assets, fresh === true, controller.signal)
       if (startupTrace) console.log(`[compile] at=${Math.round(process.uptime() * 1000)}ms took=${Math.round(performance.now() - traceStarted)}ms latex=${latex?.length || 0} pdf=${pdf?.byteLength || pdf?.length || 0} fresh=${fresh === true}`)
-      return { ok: true, pdf }
+      return { ok: true, pdf, layout: pdf.layout }
     } catch (error) {
       return { ok: false, error: error.message || 'Không thể biên dịch PDF.', status: error.status || 500, log: error.log, line: error.line }
     } finally {
@@ -364,7 +377,12 @@ async function createMainWindow() {
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
-      additionalArguments: accessibilityEnabled ? [] : ['--vietlatex-no-accessibility'],
+      additionalArguments: [
+        ...(accessibilityEnabled ? [] : ['--vietlatex-no-accessibility']),
+        ...(process.env.VIETLATEX_TEST_PACKAGED_RENDERER === 'true' && ['original', 'thumbnail'].includes(process.env.VIETLATEX_TEST_IMAGE_PREVIEW_MODE)
+          ? [`--vietlatex-test-image-preview=${process.env.VIETLATEX_TEST_IMAGE_PREVIEW_MODE}`]
+          : []),
+      ],
     },
   })
   mainWindow.on('page-title-updated', event => event.preventDefault())
@@ -494,6 +512,7 @@ Bạn vẫn có thể soạn thảo; biên dịch PDF sẽ thử khởi động 
       })
       traceStartup('backend-spawned')
       workspaceStore = createWorkspaceStore(app)
+      recoveryJournal = createRecoveryJournal(app)
       spellcheckStore = createSpellcheckStore(app.getPath('userData'))
       // Desktop tests point the assistant at a local mock; packaged builds always use Google.
       const testGeminiApi = !app.isPackaged && /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.VIETLATEX_TEST_GEMINI_API || '') ? process.env.VIETLATEX_TEST_GEMINI_API : undefined

@@ -15,10 +15,11 @@ const paragraph = text => ({ type: 'paragraph', content: [{ type: 'text', text }
 const heading = text => ({ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text }] })
 const currentDocument = { type: 'doc', content: [heading('Đạo hàm'), paragraph('Phần chung không đổi.'), { type: 'paragraph', content: [{ type: 'text', text: 'Dòng mới thêm ' }, { type: 'inlineMath', attrs: { latex: 'x^2' } }] }] }
 const olderDocument = { type: 'doc', content: [heading('Đạo hàm'), paragraph('Dòng đã xoá trong bản mới.'), paragraph('Phần chung không đổi.')] }
+const editorDocument = { type: 'doc', content: [heading('Đạo hàm'), paragraph('Phần chung không đổi.'), paragraph('Dòng mới thêm')] }
 const task = createTask('Đạo hàm & ứng dụng', currentDocument)
 const project = createProject('Nghiên cứu', task)
 const workspace = { version: 1, projects: [project], activeProjectId: project.id, mode: 'split', activeTab: 'write', pdfMode: 'manual' }
-const olderTask = { ...structuredClone(task), document: olderDocument }
+const olderTask = { ...structuredClone(task), document: olderDocument, sourceDraft: '\\section{Đạo hàm}\n$x^2$' }
 const otherProject = createProject('Khác', createTask('Tài liệu khác'))
 const backups = {
   'snapshot-2000-aaaa.json': { version: 1, projects: [{ ...structuredClone(project), tasks: [olderTask] }], activeProjectId: project.id },
@@ -27,8 +28,13 @@ const backups = {
 }
 
 function installDesktopApi({ workspace, backups }) {
+  Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async value => {
+    if (window.__denyCopy) throw new Error('blocked')
+    window.__copiedText = value
+  } } })
   const now = Date.UTC(2026, 11, 10, 8, 30)
   window.__backupCalls = 0
+  const pinned = new Set()
   window.desktopAPI = {
     platform: 'win32',
     loadWorkspace: async () => workspace,
@@ -36,7 +42,8 @@ function installDesktopApi({ workspace, backups }) {
     onFlushBeforeClose: () => () => {},
     completeClose: () => {},
     backupWorkspace: async () => { window.__backupCalls += 1 },
-    listBackups: async () => Object.keys(backups).map((id, index) => ({ id, createdAt: now - index * 3_600_000, size: 2048 * (index + 1) })),
+    listBackups: async () => Object.keys(backups).map((id, index) => ({ id, pinned: pinned.has(id), createdAt: now - index * 3_600_000, size: 2048 * (index + 1) })),
+    pinBackup: async (id, value) => value ? pinned.add(id) : pinned.delete(id),
     readBackup: async id => { if (!backups[id]) throw new Error('missing'); return structuredClone(backups[id]) },
     compileLatex: async () => { throw new Error('Không biên dịch trong kiểm thử.') },
   }
@@ -60,7 +67,7 @@ try {
   const fixtureUrl = `http://127.0.0.1:${port}/scripts/fixtures/version-history/index.html`
 
   // Part 1: the dialog on its own.
-  const page = await newPage({ width: 1280, height: 900 }, { task, theme: 'light' })
+  const page = await newPage({ width: 1280, height: 900 }, { task, theme: 'light', editorDocument })
   await page.goto(fixtureUrl)
   const dialog = page.getByRole('dialog', { name: 'Lịch sử phiên bản & sao lưu' })
   await dialog.waitFor()
@@ -75,9 +82,73 @@ try {
   await versions.getByRole('button').nth(1).click()
   const diff = dialog.getByRole('region', { name: 'So sánh nội dung' })
   await diff.locator('.version-line.is-add').first().waitFor()
-  assert.deepEqual(await diff.locator('.version-line.is-add ins').allTextContents(), ['Dòng mới thêm $x^2$'])
+  assert.deepEqual(await diff.locator('.version-line.is-add ins').allTextContents(), ['Dòng mới thêm'], 'the diff uses the open editor, not the last saved task')
   assert.deepEqual(await diff.locator('.version-line.is-del del').allTextContents(), ['Dòng đã xoá trong bản mới.'])
   assert.match(await dialog.locator('.version-stats').innerText(), /\+1\s+−1 dòng/)
+  const partial = dialog.locator('.version-partial-restore')
+  await partial.waitFor()
+  await partial.getByLabel('Phạm vi khôi phục').selectOption('paragraph')
+  await partial.getByLabel('Đoạn cần khôi phục').selectOption('0')
+  await partial.getByRole('button', { name: 'Xem trước phần khôi phục' }).click()
+  const partialPreview = partial.getByRole('region', { name: 'Bản xem trước phần khôi phục' })
+  await partialPreview.waitFor()
+  assert.match(await partialPreview.innerText(), /Dòng đã xoá trong bản mới/u)
+  assert.deepEqual(await page.evaluate(() => window.__versionEditor.getJSON()), editorDocument, 'preview leaves the editor unchanged')
+  await partialPreview.getByRole('button', { name: 'Khôi phục phần này' }).click()
+  await partial.getByText(/Đã khôi phục phần đã chọn/u).waitFor()
+  let restoredEditor = await page.evaluate(() => window.__versionEditor.getJSON())
+  assert.deepEqual(restoredEditor.content.slice(1).map(node => node.content[0].text), ['Dòng đã xoá trong bản mới.', 'Phần chung không đổi.', 'Dòng mới thêm'], 'a deleted paragraph returns without replacing its neighbour')
+  await partial.getByRole('button', { name: 'Hoàn tác khôi phục phần' }).click()
+  await partial.getByText('Đã hoàn tác khôi phục.').waitFor()
+  assert.deepEqual(await page.evaluate(() => window.__versionEditor.getJSON()), editorDocument, 'undo restores the exact pre-restore document')
+
+  await partial.getByLabel('Phạm vi khôi phục').selectOption('section')
+  await partial.getByRole('button', { name: 'Xem trước phần khôi phục' }).click()
+  await partialPreview.waitFor()
+  await partialPreview.getByRole('button', { name: 'Khôi phục phần này' }).click()
+  await partial.getByText(/Đã khôi phục phần đã chọn/u).waitFor()
+  restoredEditor = await page.evaluate(() => window.__versionEditor.getJSON())
+  assert.equal(restoredEditor.content[1].content[0].text, 'Dòng đã xoá trong bản mới.')
+  assert.equal(restoredEditor.content[2].content[0].text, 'Phần chung không đổi.')
+  await partial.getByRole('button', { name: 'Hoàn tác khôi phục phần' }).click()
+  await partial.getByText('Đã hoàn tác khôi phục.').waitFor()
+  assert.deepEqual(await page.evaluate(() => window.__versionEditor.getJSON()), editorDocument, 'chapter undo restores the pre-restore document')
+  const name = dialog.getByLabel('Tên bản lưu')
+  await dialog.getByRole('button', { name: 'Ghim bản lưu', exact: true }).click()
+  await versions.getByText(/Đã ghim/).waitFor()
+  await dialog.getByRole('button', { name: 'Bỏ ghim bản lưu', exact: true }).click()
+  await versions.getByText(/Đã ghim/).waitFor({ state: 'detached' })
+  await name.fill('Trước khi gửi')
+  await dialog.getByRole('button', { name: 'Lưu tên' }).click()
+  await versions.getByText('Trước khi gửi', { exact: true }).waitFor()
+  await page.reload()
+  await versions.getByRole('button', { name: /Trước khi gửi/ }).click()
+  assert.equal(await name.inputValue(), 'Trước khi gửi')
+  await dialog.getByText('Sao chép một phần từ bản lưu').click()
+  const excerpt = dialog.getByLabel('Nội dung bản lưu để sao chép')
+  const copy = dialog.getByRole('button', { name: 'Sao chép phần đã chọn' })
+  assert.equal(await excerpt.inputValue(), '# Đạo hàm\nDòng đã xoá trong bản mới.\nPhần chung không đổi.')
+  await copy.click()
+  await dialog.getByText(/Hãy chọn phần cần sao chép/).waitFor()
+  assert.equal(await page.evaluate(() => window.__copiedText), undefined)
+  await dialog.getByRole('checkbox', { name: /Chỉ hiện các dòng/ }).check()
+  assert.equal(await excerpt.inputValue(), 'Dòng đã xoá trong bản mới.')
+  await excerpt.evaluate(el => el.setSelectionRange(0, 11))
+  await copy.click()
+  assert.equal(await page.evaluate(() => window.__copiedText), 'Dòng đã xoá')
+  assert.deepEqual(await page.evaluate(() => window.__restoredDocuments), [])
+  await dialog.getByRole('button', { name: 'Mã LaTeX' }).click()
+  await dialog.getByText('Sao chép một phần từ bản lưu').click()
+  assert.equal(await excerpt.inputValue(), olderTask.sourceDraft)
+  await excerpt.selectText()
+  await copy.click()
+  assert.equal(await page.evaluate(() => window.__copiedText), olderTask.sourceDraft)
+  await page.evaluate(() => { window.__denyCopy = true })
+  await copy.click()
+  await dialog.getByText(/Không truy cập được bộ nhớ tạm/).waitFor()
+  await dialog.getByRole('button', { name: 'Bản thảo', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Xóa tên' }).click()
+  assert.equal(await name.inputValue(), '')
   const compare = dialog.getByLabel('Phiên bản đối chiếu')
   await compare.selectOption('snapshot-0500-cccc.json')
   await diff.getByText('Đối chiếu lịch sử', {exact:true}).waitFor()
@@ -114,6 +185,8 @@ try {
   await phoneDialog.getByText('Có tài liệu này', { exact: true }).first().waitFor()
   await phoneDialog.getByRole('navigation', { name: 'Các phiên bản' }).getByRole('button').nth(1).click()
   await phoneDialog.locator('.version-line.is-del').first().waitFor()
+  await phoneDialog.getByLabel('Tên bản lưu').fill('a'.repeat(80))
+  await phoneDialog.getByRole('button', { name: 'Lưu tên' }).click()
   const overflow = await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   assert.ok(overflow <= 0, `no horizontal scroll at 390px (overflow ${overflow})`)
   const dialogBox = await phoneDialog.boundingBox()

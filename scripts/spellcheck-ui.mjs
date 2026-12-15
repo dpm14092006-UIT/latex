@@ -11,6 +11,7 @@ const paragraph = text => ({ type: 'paragraph', content: [{ type: 'text', text }
 const doc = { type: 'doc', content: [
   { type: 'paragraph', content: [{ type: 'text', text: 'We re', marks: [{ type: 'bold' }] }, { type: 'text', text: 'cieve', marks: [{ type: 'italic' }] }, { type: 'text', text: ' teh result. ' }, { type: 'inlineMath', attrs: { latex: 'recieve + x' } }, { type: 'text', text: ' https://recieve.invalid' }] },
   paragraph('A quasifrobnicator is useful.'),
+  paragraph('Nghiên cứu trưòng học.'),
   { type: 'paragraph', content: [{ type: 'footnote', attrs: { text: 'A seperate result.' } }] },
   { type: 'codeBlock', content: [{ type: 'text', text: 'recieve' }] },
   paragraph('We use color and colour.'),
@@ -85,6 +86,11 @@ try {
   await page.getByRole('dialog', { name: 'Gợi ý chính tả: definately' }).getByRole('button', { name: 'definitely', exact: true }).click()
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('latex-workspace-v1')).projects[0].tasks[0].document.content.some(node => node.type === 'table' && node.attrs.caption === 'A definitely useful table.'))
   await page.locator('.tiptap').press('ControlOrMeta+z')
+  const language = page.getByRole('button',{name:'Ngôn ngữ chính tả'})
+  await language.click()
+  await page.locator('.tiptap .spellcheck-error').filter({hasText:'trưòng'}).waitFor()
+  await language.click()
+  await page.locator('.tiptap .spellcheck-error').filter({hasText:'trưòng'}).waitFor({state:'detached'})
   await (async () => { const locale = page.getByRole('button', { name: 'Biến thể tiếng Anh' }); if (await locale.getAttribute('data-value') !== 'en-GB') await locale.click() })()
   await page.locator('.tiptap .spellcheck-error').filter({ hasText: /^color$/ }).waitFor()
   assert.equal(await page.locator('.tiptap .spellcheck-error').filter({ hasText: /^colour$/ }).count(), 0)

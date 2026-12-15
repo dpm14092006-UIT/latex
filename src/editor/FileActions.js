@@ -44,6 +44,12 @@ export function createFileActions({
     await writeWord(editor.getJSON(), title, settings, activeDocumentTemplate?.source)
     return 'Đã xuất Word. Trích dẫn và danh mục tài liệu theo kiểu đã chọn; tham chiếu chéo được giữ dưới dạng tên nhãn — hãy rà soát bố cục trong Word.'
   }
+  const importExcelFile = async file => {
+    const { readExcel } = await import('../services/ExcelDocument.js')
+    const result = await readExcel(file)
+    addImportedDocument({ ...createTask(file.name.replace(/\.xlsx$/i, '') || 'Excel', result.document), sourceTrusted: false })
+    return 'Đã nhập ' + result.sheets + ' trang tính Excel thành bảng trong tài liệu mới. Chỉ lấy dữ liệu ô hiển thị. ' + result.warnings.join(' ')
+  }
   const importMarkdownFile = async file => {
     const { readMarkdown } = await import('../services/MarkdownDocument.js')
     const result = await readMarkdown(file)
@@ -69,6 +75,7 @@ export function createFileActions({
   }
   const importMenuItems = [
     { label: 'Nhập tệp Word (.docx)…', Icon: FileUp, run: () => pickFile('.docx', importWord) },
+    { label: 'Nhập Excel (.xlsx)…', Icon: FileUp, run: () => pickFile('.xlsx', importExcelFile) },
     { label: 'Nhập Markdown (.md)…', Icon: FileUp, run: () => pickFile('.md,.markdown,text/markdown', importMarkdownFile) },
     { label: 'Nhập dự án LaTeX (.zip)…', Icon: FileUp, run: () => pickFile('.zip', importLatex) },
     { label: 'Mở tệp LaTeX (.tex)…', Icon: FileUp, run: () => pickFile('.tex,text/plain', importTexFile) },

@@ -72,7 +72,7 @@ export async function startGoBackendForTests({ env = {} } = {}) {
   }
 
   return {
-    baseUrl,
+    baseUrl, request,
     async compileLatex(latex, images = [], { assets = [], fresh = false, signal } = {}) {
       const response = await request('/api/compile', { method: 'POST', body: JSON.stringify({ latex, images, assets, fresh }), signal })
       return Buffer.from(await response.arrayBuffer())

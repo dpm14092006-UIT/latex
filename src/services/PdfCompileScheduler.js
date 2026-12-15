@@ -18,7 +18,7 @@ export function estimateSourcePages(source = '') {
   return Math.max(1, Math.ceil(String(source).length / PDF_BATCH_POLICY.sourceCharsPerPage))
 }
 
-const sameFiles = (a = [], b = []) => a.length === b.length && a.every((file, i) => file.filename === b[i].filename && file.data === b[i].data)
+const sameFiles = (a = [], b = []) => a === b || (a.length === b.length && a.every((file, i) => file.filename === b[i].filename && file.data === b[i].data))
 export const sameCompileInput = (a, b) => Boolean(a && b && a.id === b.id && a.source === b.source && sameFiles(a.images, b.images) && sameFiles(a.assets, b.assets))
 
 // SHA-256 of everything that shapes the PDF; identifies a stored PDF as current.
@@ -44,12 +44,13 @@ export class PdfCompileScheduler {
     const opened = !this.input || this.input.id !== input.id
     const switched = Boolean(this.input) && opened
     const changed = !sameCompileInput(this.input, input) || this.input?.blocked !== input.blocked
+    // A deferred editor snapshot can arrive again after a live capture. Preserve
+    // the existing deadline, including a pending page-threshold timer.
+    if (!changed && this.input.pageCount === input.pageCount) return
     this.input = input
     if (switched || input.blocked) {
       this.active?.controller.abort()
       this.rejectWaiters(input.blocked ? new Error(input.blocked) : cancelled())
-      this.forced = false
-      this.fresh = false
     }
     if (switched) { this.result = null; this.lastStarted = -Infinity; this.dirtySince = null }
     if (opened) { this.openedAt = this.now(); this.pristine = true }
@@ -76,20 +77,25 @@ export class PdfCompileScheduler {
     const ready = sameCompileInput(this.result?.input, this.input)
     const sharedReady = ready && this.result?.cached
     const error = sharedReady ? '' : this.input.blocked || this.failure?.error
-    this.onState({
+    const state = {
       status: sharedReady ? 'ready' : this.input.blocked ? 'blocked' : this.active ? 'compiling' : error ? 'error' : ready ? 'ready' : 'dirty',
       error: typeof error === 'string' ? error : error?.message || '',
       log: this.failure?.error?.log || '', line: this.failure?.error?.line || null,
       blob: this.result?.blob || null,
       stale: Boolean(this.result && !ready),
       input: this.result?.input || null, shared: Boolean(this.result?.shared), cached: Boolean(this.result?.cached),
-    })
+    }
+    // Most edits keep the same 'dirty' or 'compiling' display. Avoid dispatching
+    // the same set of React state updates for every keystroke.
+    if (this.published && Object.keys(state).every(key => state[key] === this.published[key])) return
+    this.published = state
+    this.onState(state)
   }
 
   schedule() {
     this.clearTimer(this.timer)
     if (this.disposed || !this.input || this.input.blocked || this.active) return
-    if (this.forced) { void this.run(); return }
+    if (this.waiters.length) { void this.run(); return }
     if (this.mode === 'manual' || this.failure || sameCompileInput(this.result?.input, this.input)) return
     if (this.mode === 'idle') {
       if (this.pristine) return
@@ -121,51 +127,51 @@ export class PdfCompileScheduler {
     if (!fresh && sameCompileInput(this.result?.input, input) && this.result?.cached) return Promise.resolve(this.result.blob)
     if (input.blocked) return Promise.reject(new Error(input.blocked))
     if (!fresh && sameCompileInput(this.result?.input, input)) return Promise.resolve(this.result.blob)
-    const pending = new Promise((resolve, reject) => this.waiters.push({ resolve, reject }))
-    this.forced = true
-    this.fresh ||= fresh
+    const pending = new Promise((resolve, reject) => this.waiters.push({ resolve, reject, fresh }))
     this.failure = null
     this.schedule()
     return pending
   }
 
+  get freshRequested() { return this.waiters.some(waiter => waiter.fresh) }
+
   async run() {
     if (this.active || this.disposed || this.input.blocked) return
     this.clearTimer(this.timer)
     const input = this.input
-    const job = { input, controller: new AbortController() }
+    const job = { input, controller: new AbortController(), fresh: this.freshRequested }
     this.active = job
-    const fresh = Boolean(this.fresh)
-    this.forced = false
-    this.fresh = false
     this.failure = null
     this.lastStarted = this.now()
     this.publish()
     try {
-      const blob = await this.compile(input.source, input.images, job.controller.signal, input.assets, fresh)
+      const blob = await this.compile(input.source, input.images, job.controller.signal, input.assets, job.fresh)
       if (job.controller.signal.aborted || this.disposed || input.id !== this.input.id) return
+      const current = sameCompileInput(input, this.input)
+      // Keep an already correct preview after undo, or while the latest export
+      // is queued. An explicit refresh also supersedes a cache-eligible job.
+      if (!current && this.result && (this.waiters.length || sameCompileInput(this.result.input, this.input))) return
+      if (!job.fresh && this.freshRequested) return
       this.result = { input, blob }
-      if (sameCompileInput(input, this.input)) {
+      if (current) {
         this.dirtySince = null
-        if (!this.fresh) {
-          this.forced = false
-          for (const waiter of this.waiters.splice(0)) waiter.resolve(blob)
-        }
+        for (const waiter of this.waiters.splice(0)) waiter.resolve(blob)
       } else {
         // Only the latest revision remains pending; typing does not restart the active job.
         this.dirtySince = this.lastChanged
-        this.forced ||= this.waiters.length > 0
       }
     } catch (error) {
       if (!job.controller.signal.aborted && !this.disposed && input.id === this.input.id) {
-        if (sameCompileInput(input, this.input)) {
+        if (sameCompileInput(input, this.input) && (job.fresh || !this.freshRequested)) {
           this.failure = { error }
-          this.forced = false
           this.rejectWaiters(error)
-        } else this.forced ||= this.waiters.length > 0
+        }
       }
     } finally {
       this.active = null
+      if (this.waiters.length && !this.freshRequested && sameCompileInput(this.result?.input, this.input)) {
+        for (const waiter of this.waiters.splice(0)) waiter.resolve(this.result.blob)
+      }
       this.publish()
       this.schedule()
     }
@@ -176,7 +182,7 @@ export class PdfCompileScheduler {
   receiveShared(input, blob, { shared = true, sha256 } = {}) {
     if (this.disposed || this.active || !sameCompileInput(this.input, input)) return false
     this.result = { input, blob, shared, cached: true, sha256 }
-    this.failure = null; this.dirtySince = null; this.forced = false
+    this.failure = null; this.dirtySince = null
     this.clearTimer(this.timer)
     for (const waiter of this.waiters.splice(0)) waiter.resolve(blob)
     this.publish()
@@ -198,5 +204,6 @@ export class PdfCompileScheduler {
     this.clearTimer(this.timer)
     this.active?.controller.abort()
     this.rejectWaiters(cancelled())
+    this.published = null
   }
 }

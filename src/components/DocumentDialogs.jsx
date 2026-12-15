@@ -2,6 +2,7 @@ import { BookOpen, FilePlus2, FileStack, FolderPlus, Plus, Sigma, Trash2, X } fr
 import { useLayoutEffect, useState } from 'react'
 import { recognizeFormula } from '../formula-recognition.js'
 import AbstractSettings from './AbstractSettings.jsx'
+import FormulaImage from './FormulaImage.jsx'
 import { formatShortcut } from '../services/KeyboardShortcuts.js'
 
 function DialogFrame({ title, Icon, width, onClose, children, bottomInset = 0 }) {
@@ -118,6 +119,11 @@ export function FormulaDialog({
           onInputModeChange('recognize')
         }} aria-pressed={recognitionActive}>Gõ thường</button>
       </div>
+      {window.desktopAPI?.ai?.formulaImage && <FormulaImage onUse={value => {
+        onUntrustedPaste()
+        onInputModeChange('latex')
+        onFormulaChange(value)
+      }} />}
       {recognitionActive && <div>
         <label className="label" htmlFor="plain-formula">Công thức cần nhận diện</label>
         <textarea id="plain-formula" className="field min-h-24 resize-y" value={plainFormula}

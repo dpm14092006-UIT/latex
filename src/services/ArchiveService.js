@@ -1,9 +1,22 @@
 import { unzip, zip, strToU8, strFromU8 } from 'fflate'
 import { sanitizeWorkspace } from './WorkspaceData.js'
+import { workspaceNotes } from './DraftNotes.js'
 import { clampHeadingLevels, isValidDocument, sanitizeFormulaTemplates, sanitizeDocumentTemplates } from './DocumentData.js'
 import { validateAssets, validateDocumentImages, safeAssetPath, bytesToBase64, base64ToBytes, base64ByteLength, MAX_ASSET_BYTES, MAX_TOTAL_ASSET_BYTES, MAX_ASSETS } from './ProjectAssets.js'
 
 const MAX_ARCHIVE = 128 * 1024 * 1024
+const CRC32_TABLE = Uint32Array.from({ length: 256 }, (_, index) => {
+  let value = index
+  for (let bit = 0; bit < 8; bit++) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1
+  return value >>> 0
+})
+
+function crc32(bytes) {
+  let value = 0xffffffff
+  for (const byte of bytes) value = CRC32_TABLE[(value ^ byte) & 0xff] ^ (value >>> 8)
+  return (value ^ 0xffffffff) >>> 0
+}
+
 export function downloadBlob(blob, name) {
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
@@ -25,7 +38,7 @@ export async function readZip(file, maxBytes = MAX_TOTAL_ASSET_BYTES) {
   const count = view.getUint16(end + 10, true)
   if (count > 300 || count === 65535) throw new Error('ZIP có quá nhiều tệp.')
   let offset = view.getUint32(end + 16, true), total = 0
-  const names = new Set(), sizes = new Map(), renames = new Map()
+  const names = new Set(), sizes = new Map(), checksums = new Map(), renames = new Map()
   for (let i = 0; i < count; i++) {
     if (offset + 46 > end || view.getUint32(offset, true) !== 0x02014b50) throw new Error('Mục lục ZIP không hợp lệ.')
     const length = view.getUint16(offset + 28, true), extra = view.getUint16(offset + 30, true), comment = view.getUint16(offset + 32, true)
@@ -39,15 +52,17 @@ export async function readZip(file, maxBytes = MAX_TOTAL_ASSET_BYTES) {
     if (!flaggedUtf8) try { name = new TextDecoder('utf-8', { fatal: true }).decode(nameBytes) } catch { name = rawName }
     renames.set(rawName, name)
     const size = view.getUint32(offset + 24, true)
+    const checksum = view.getUint32(offset + 16, true)
     if (view.getUint16(offset + 8, true) & 1 || ((view.getUint32(offset + 38, true) >>> 16) & 0xf000) === 0xa000) throw new Error('ZIP chứa tệp mã hóa hoặc liên kết không được hỗ trợ.')
     if (size > maxBytes || (total += size) > maxBytes || names.has(name.toLowerCase())) throw new Error('ZIP vượt dung lượng giải nén hoặc có tên tệp trùng.')
     if (name.includes('\\') || name.startsWith('/') || name.split('/').some(p => p === '..' || p === '.') || name.includes(':') || /[\x00-\x1f]/.test(name)) throw new Error('Đường dẫn ZIP không an toàn.')
-    names.add(name.toLowerCase()); sizes.set(name, size); offset += 46 + length + extra + comment
+    names.add(name.toLowerCase()); sizes.set(name, size); checksums.set(name, checksum); offset += 46 + length + extra + comment
   }
   return new Promise((resolve, reject) => unzip(data, { filter: entry => entry.originalSize <= maxBytes }, (error, unpacked) => {
     if (error) return reject(error)
     const files = Object.fromEntries(Object.entries(unpacked).map(([name, bytes]) => [renames.get(name) ?? name, bytes]))
     if (Object.keys(files).length !== sizes.size || Object.entries(files).some(([name, bytes]) => sizes.get(name) !== bytes.length)) return reject(new Error('Kích thước hoặc danh sách tệp ZIP không khớp.'))
+    if (Object.entries(files).some(([name, bytes]) => checksums.get(name) !== crc32(bytes))) return reject(new Error('CRC của một tệp trong ZIP không khớp.'))
     resolve(files)
   }))
 }
@@ -56,12 +71,15 @@ function localDate(date = new Date()) {
   const pad = value => String(value).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
-export async function exportWorkspace(snapshot) {
+export async function workspaceArchive(snapshot) {
   const encoded = strToU8(JSON.stringify({ ...snapshot, format: 'vietlatex-workspace', version: 1, exportedAt: new Date().toISOString() }))
   if (encoded.length > MAX_ARCHIVE) throw new Error('Workspace vượt 128 MB.')
   const archive = await zipFiles({ 'workspace.json': encoded })
   if (archive.length > MAX_ARCHIVE) throw new Error('Gói workspace nén vượt 128 MB.')
-  downloadBlob(new Blob([archive], { type: 'application/zip' }), `VietLaTeX-${localDate()}.vls`)
+  return new Blob([archive], { type: 'application/zip' })
+}
+export async function exportWorkspace(snapshot) {
+  downloadBlob(await workspaceArchive(snapshot), `VietLaTeX-${localDate()}.vls`)
 }
 export async function importWorkspace(file) {
   const files = await readZip(file, MAX_ARCHIVE)
@@ -78,6 +96,7 @@ export async function importWorkspace(file) {
         throw new Error('Gói sao lưu có nội dung tài liệu không hợp lệ; chưa nhập để tránh mất nội dung.')
       }
       if (task.assets !== undefined) validateAssets(task.assets)
+      workspaceNotes(task.notes)
       if (task.sourceDraft !== undefined && typeof task.sourceDraft !== 'string') {
         throw new Error('Gói sao lưu có source LaTeX không hợp lệ; chưa nhập để tránh mất nội dung.')
       }

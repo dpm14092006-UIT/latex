@@ -26,10 +26,39 @@ export function loadEditorDocument(editor, content) {
   editor.view.updateState(EditorState.create({ doc, plugins, selection: Selection.atStart(doc) }))
 }
 
+// The serializer accepts display delimiters up to 200 paragraphs apart.
+// Keep heading context for bibliography exclusions, but avoid converting
+// thousands of unrelated paragraphs (or copying their tables) on each "$".
+function mathWindow(doc, ranges) {
+  if (!ranges?.length) return [0, doc.childCount - 1]
+  let start = doc.childCount, end = 0
+  for (const { from, to } of ranges) {
+    start = Math.min(start, doc.content.findIndex(from).index)
+    end = Math.max(end, doc.content.findIndex(to).index)
+  }
+  const first = Math.max(0, start - 200)
+  const last = Math.min(end, doc.childCount - 1)
+  for (let index = first; index <= last; index++) {
+    const block = doc.child(index)
+    if (block.type.name !== 'paragraph') continue
+    const prefix = block.textContent.trimStart()
+    if (!prefix.startsWith('[') && !prefix.startsWith('\\[') && !prefix.startsWith('$$')) continue
+    const limit = index + (prefix.startsWith('[') ? 20 : 200)
+    if (limit < start) continue
+    start = Math.min(start, index)
+    end = Math.max(end, limit)
+  }
+  return [start, Math.min(end, doc.childCount - 1)]
+}
+
 function findMathRanges(state, options) {
-  const nodes = []
-  const blocks = []
-  state.doc.forEach((node, position) => { nodes.push({ node, position }); blocks.push(node.toJSON()) })
+  const [first, last] = mathWindow(state.doc, options?.ranges)
+  const nodes = [], blocks = []
+  state.doc.forEach((node, position, index) => {
+    if (index > last || (index < first && node.type.name !== 'heading')) return
+    nodes[index] = { node, position }
+    blocks[index] = node.toJSON()
+  })
   return delimitedMathReplacements(blocks, options).map(({ start, end, nodes: replacement }) => ({
     from: nodes[start].position,
     to: nodes[end].position + nodes[end].node.nodeSize,
@@ -96,8 +125,8 @@ function changedTopLevelBlocks(transactions, doc) {
   return [...blocks.values()]
 }
 
-function changedTextContainsFormulaDelimiter(transactions, doc) {
-  return changedDocumentRanges(transactions, doc).some(({ from, to }) => {
+function changedTextContainsFormulaDelimiter(ranges, doc) {
+  return ranges.some(({ from, to }) => {
     const contextFrom = Math.max(0, from - 1)
     const contextTo = Math.min(doc.content.size, to + 1)
     return /[$\\[\]()]/u.test(doc.textBetween(contextFrom, contextTo, '\n', ' '))
@@ -140,9 +169,10 @@ export const FormulaDelimiters = Extension.create({
       } },
       appendTransaction(transactions, _oldState, newState) {
         if (!transactions.some(transaction => transaction.docChanged)) return null
-        if (!changedTextContainsFormulaDelimiter(transactions, newState.doc)) return null
+        const ranges = changedDocumentRanges(transactions, newState.doc)
+        if (!changedTextContainsFormulaDelimiter(ranges, newState.doc)) return null
         const pasted = transactions.some(isClipboardPasteTransaction)
-        const conversion = convertDelimitedMath(newState, { bareFormulas: pasted })
+        const conversion = convertDelimitedMath(newState, { bareFormulas: pasted, ranges })
         if (conversion && pasted) conversion.setMeta(UNTRUSTED_LATEX_PASTE_META, true)
         return conversion
       },
@@ -203,6 +233,11 @@ export const HeadingRecognition = Extension.create({
         const pasted = transactions.some(isClipboardPasteTransaction)
         const replacements = []
         for (const { index, from, node } of changedTopLevelBlocks(transactions, newState.doc)) {
+          if (!['paragraph', 'heading'].includes(node.type.name)) continue
+          // Ordinary typing defers heading recognition until the caret leaves
+          // the paragraph. Only a soft line break could split it immediately.
+          if (index === activeIndex && !pasted && node.type.name === 'paragraph'
+            && !node.content.content.some(child => child.type.name === 'hardBreak')) continue
           const source = node.toJSON()
           const normalized = normalizeHeadingBlocks(source)
           if (index === activeIndex && node.type.name !== 'heading' && normalized.length === 1 && !pasted) continue

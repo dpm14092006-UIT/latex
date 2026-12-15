@@ -28,6 +28,8 @@ const suites = [
   { name: 'test:table-note-math' },
   { name: 'test:ui' },
   { name: 'test:document-frame' },
+  { name: 'test:project-tools' },
+  { name: 'test:perf' },
   { name: 'image-captions-ui', args: ['scripts/image-captions-ui.mjs'] },
   { name: 'test:table-deletion:ui' },
   { name: 'test:project-tabs' },
@@ -50,7 +52,7 @@ const suites = [
   { name: 'test:stress', env: { STRESS_CLIENTS: '64', STRESS_REQUESTS: '8', VIETLATEX_COMPILE_WORKERS: '4' } },
   { name: 'test:bench', env: { BENCH_ENFORCE: '1', BENCH_ROUNDS: '5', BENCH_OUTPUT: join(output, 'benchmark.json'), VIETLATEX_COMPILE_WORKERS: '4' } },
   { name: 'test:bench:cache', env: { BENCH_ROUNDS: '5', BENCH_OUTPUT: join(output, 'cache-benchmark.json'), VIETLATEX_COMPILE_WORKERS: '4' } },
-  { name: 'audit', args: [npmCli, 'audit', '--audit-level=low'] },
+  { name: 'audit:ci' },
 ]
 
 const only = process.argv.find(value => value.startsWith('--only='))?.slice(7).split(',')

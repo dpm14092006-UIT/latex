@@ -1,10 +1,35 @@
 const assert = require('node:assert/strict')
-const { mkdtemp, rm, writeFile, utimes, access, readFile, readdir, stat } = require('node:fs/promises')
+const { mkdtemp, rm, writeFile, utimes, access, readFile, readdir, stat, symlink } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { join, basename } = require('node:path')
 const { randomUUID } = require('node:crypto')
 const test = require('node:test')
 const { createWorkspaceStore, renameWithRetry } = require('./workspace-store.cjs')
+
+test('pinned snapshots survive rotation and restart until explicitly released', async t => {
+  const userData = await mkdtemp(join(tmpdir(), 'vietlatex-workspace-pins-'))
+  t.after(() => rm(userData, { recursive: true, force: true }))
+  const app = { getPath: () => userData }
+  const store = createWorkspaceStore(app)
+  const workspace = {version:1, projects:[{id:'initial'}]}
+  await store.save(workspace)
+  const {id} = await store.backup()
+  await assert.rejects(store.setPinned('../' + id, true))
+  await assert.rejects(store.setPinned(id, 'true'))
+  await store.setPinned(id, true)
+  await store.setPinned(id, true)
+  await store.save({version:1,projects:[{id:'changed'}]})
+  for (let i = 0; i < 17; i++) await store.backup()
+  const reopened = createWorkspaceStore(app)
+  const list = await reopened.listBackups()
+  assert.equal(list.length, 16)
+  assert.deepEqual(list.filter(item => item.pinned).map(item => item.id), [id])
+  assert.deepEqual(await reopened.readBackup(id), workspace)
+  await reopened.setPinned(id, false)
+  await reopened.backup()
+  assert.equal((await reopened.listBackups()).length, 15)
+  await assert.rejects(reopened.readBackup(id), {code:'ENOENT'})
+})
 
 test('shutdown can wait for saves queued before and during the wait', async t => {
   const userData = await mkdtemp(join(tmpdir(), 'vietlatex-workspace-idle-'))
@@ -98,6 +123,46 @@ test('workspace and recovery snapshots are private and incomplete backups are ne
   const recovered = await store.load()
   assert.deepEqual(recovered.projects, workspace.projects)
   assert.match(recovered.recoveryMessage, /khôi phục/)
+})
+
+test('recovery listings ignore non-file snapshots instead of following damaged entries', async t => {
+  const userData = await mkdtemp(join(tmpdir(), 'vietlatex-workspace-invalid-backup-'))
+  t.after(() => rm(userData, { recursive: true, force: true }))
+  const store = createWorkspaceStore({ getPath: () => userData })
+  const id = `snapshot-${Date.now()}-${randomUUID()}.json`
+  const backupDirectory = join(userData, 'backups', id)
+  const { mkdir } = require('node:fs/promises')
+  await mkdir(backupDirectory, { recursive: true })
+  await writeFile(join(backupDirectory, 'workspace-v1.json'), JSON.stringify({ version: 1, projects: [{ id: 'not-a-snapshot' }] }))
+
+  assert.deepEqual(await store.listBackups(), [])
+  await assert.rejects(store.readBackup(id), /Snapshot workspace không hợp lệ/)
+
+  await writeFile(join(userData, 'workspace-v1.json'), 'broken')
+  await assert.rejects(store.load(), /Không đọc được workspace/)
+  await access(join(backupDirectory, 'workspace-v1.json'))
+})
+
+test('recovery listings and reads reject backup links that are not regular files', async t => {
+  const userData = await mkdtemp(join(tmpdir(), 'vietlatex-workspace-backup-symlink-'))
+  t.after(() => rm(userData, { recursive: true, force: true }))
+  const store = createWorkspaceStore({ getPath: () => userData })
+  await store.save({ version: 1, projects: [{ id: 'real-snapshot' }] })
+  const real = await store.backup()
+  const backupDirectory = join(userData, 'backups')
+  const alias = `snapshot-${Date.now()}-${randomUUID()}.json`
+  try {
+    const target = process.platform === 'win32' ? backupDirectory : join(backupDirectory, real.id)
+    await symlink(target, join(backupDirectory, alias), process.platform === 'win32' ? 'junction' : 'file')
+  } catch (error) {
+    if (['EPERM', 'EACCES', 'ENOTSUP'].includes(error.code)) return t.skip('File symlinks are unavailable in this environment')
+    throw error
+  }
+
+  const entries = await store.listBackups()
+  assert.deepEqual(entries.map(entry => entry.id), [real.id])
+  await assert.rejects(store.readBackup(alias), /Snapshot workspace không hợp lệ/)
+  assert.deepEqual(await store.readBackup(real.id), { version: 1, projects: [{ id: 'real-snapshot' }] })
 })
 
 test('a failing periodic backup never blocks saving', async t => {

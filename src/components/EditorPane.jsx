@@ -1,192 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { EditorContent, useEditorState } from '@tiptap/react'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
-import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, ChevronDown, ImagePlus, IndentDecrease, IndentIncrease, Italic, List, ListOrdered, Omega, Redo2, TextQuote, RemoveFormatting, Sigma, Subscript, Superscript, Table2, Underline, Undo2, X } from 'lucide-react'
 import { FONT_SIZES, MATH_SYMBOLS, TEXT_SYMBOLS, normalizeLinkInput } from '../services/RichTextFormats.js'
-import { useTrackpadZoom } from '../hooks/useTrackpadZoom.js'
 import ZoomControls, { ZOOM_LEVELS } from './ZoomControls.jsx'
 import { formatShortcut, matchesShortcut, shortcutKeys } from '../services/KeyboardShortcuts.js'
-import { tableCaptionParts } from '../services/TableCaptions.js'
+import { useEditorPages } from '../hooks/useEditorPages.js'
+import { PAGE_STEP, PAGE_GAP, PAGE_HEIGHT } from '../editor/PageLayout.js'
+import { editorFormat } from '../editor/EditorFormat.js'
 import { findTextMatches } from '../services/TextSearch.js'
 import { isSlashCommandAvailable } from '../services/SlashCommands.js'
 import SlashMenu, { useSlashMenu } from './SlashMenu.jsx'
 
 // Marks the format painter copies; links and code are content, not formatting.
 const PAINTABLE_MARKS = new Set(['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript', 'textStyle', 'highlight'])
-
-const PAGE_HEIGHT = 1240
-const PAGE_GAP = 36
-const PAGE_STEP = PAGE_HEIGHT + PAGE_GAP
-const PAGE_TOP_INSET = 58
-const PAGE_BOTTOM_INSET = 96
-const pagePaginationKey = new PluginKey('pagePagination')
-
-const USABLE_PAGE_HEIGHT = PAGE_HEIGHT - PAGE_TOP_INSET - PAGE_BOTTOM_INSET
-const pageOf = top => Math.max(0, Math.floor(Math.max(0, top - PAGE_TOP_INSET) / PAGE_STEP))
-const pageTextStart = page => page * PAGE_STEP + PAGE_TOP_INSET
-const pageTextEnd = page => page * PAGE_STEP + PAGE_HEIGHT - PAGE_BOTTOM_INSET
-const roundSpace = value => Math.round(value * 10) / 10
-
-function spacerDecoration(spacer) {
-  if (spacer.kind === 'block') {
-    return Decoration.node(spacer.from, spacer.to, { 'data-page-break-before': 'true', style: `--page-break-space: ${spacer.space}px` })
-  }
-  return Decoration.widget(spacer.from, () => {
-    const element = document.createElement('span')
-    element.className = 'studio-page-spacer'
-    element.style.height = `${spacer.space}px`
-    element.setAttribute('aria-hidden', 'true')
-    element.contentEditable = 'false'
-    return element
-  }, { side: -1, ignoreSelection: true, key: `page-line-${spacer.from}-${spacer.space}` })
-}
-
-// Line boxes of a paragraph in paper units; KaTeX fragments overlap their line and merge into it.
-function measureLines(dom, paperTop, zoom) {
-  const range = document.createRange()
-  range.selectNodeContents(dom)
-  const rects = Array.from(range.getClientRects())
-    .filter(rect => rect.height > 3)
-    .map(rect => ({ top: (rect.top - paperTop) / zoom, bottom: (rect.bottom - paperTop) / zoom }))
-    .sort((a, b) => a.top - b.top)
-  const lines = []
-  for (const rect of rects) {
-    const line = lines.at(-1)
-    if (line && rect.top < line.bottom - 2) line.bottom = Math.max(line.bottom, rect.bottom)
-    else lines.push({ ...rect })
-  }
-  return lines
-}
-
-// Document position of the first character (or inline formula) laid out at or below `lineTop`.
-function lineStartPosition(view, dom, lineTop, paperTop, zoom) {
-  const walker = document.createTreeWalker(dom, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
-    acceptNode: node => {
-      if (node.nodeType === Node.ELEMENT_NODE) {
-        if (node.classList.contains('studio-page-spacer')) return NodeFilter.FILTER_REJECT
-        return node.dataset.type === 'inline-math' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP
-      }
-      return node.parentElement?.closest('[data-type="inline-math"]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
-    },
-  })
-  const range = document.createRange()
-  const topOf = (node, offset) => {
-    range.setStart(node, offset)
-    range.setEnd(node, offset + 1)
-    const rect = Array.from(range.getClientRects()).find(item => item.height > 3)
-    return rect ? (rect.top - paperTop) / zoom : -Infinity
-  }
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (node.nodeType === Node.ELEMENT_NODE) {
-      const rect = node.getBoundingClientRect()
-      if ((rect.bottom - paperTop) / zoom > lineTop + 2) return view.posAtDOM(node, 0)
-      continue
-    }
-    const length = node.textContent.length
-    if (!length || topOf(node, length - 1) < lineTop - 2) continue
-    let low = 0
-    let high = length - 1
-    while (low < high) {
-      const middle = (low + high) >> 1
-      if (topOf(node, middle) >= lineTop - 2) high = middle
-      else low = middle + 1
-    }
-    // A wrapped line starts after the space that ended the previous one.
-    return view.posAtDOM(node, low)
-  }
-  return null
-}
-
-// Word-style flow over the unspaced layout: paragraphs split between lines, other blocks move whole,
-// a heading at the bottom of a page moves with the block that follows it, and blocks that cannot move
-// (taller than a page) get paper painted across the gaps they cross.
-function layoutPages(view, paper, zoom) {
-  const paperTop = paper.getBoundingClientRect().top
-  const blocks = []
-  view.state.doc.forEach((node, from) => {
-    const dom = view.nodeDOM(from)
-    if (dom instanceof HTMLElement) blocks.push({ node, from, to: from + node.nodeSize, dom })
-  })
-  const spacers = []
-  const bridges = new Set()
-  let inserted = 0
-  let contentBottom = PAGE_TOP_INSET
-  const frontmatter = paper.querySelector('.studio-frontmatter')
-  if (frontmatter) {
-    contentBottom = (frontmatter.getBoundingClientRect().bottom - paperTop) / zoom
-    for (let page = 0; page < pageOf(contentBottom); page++) bridges.add(page)
-  }
-  let forceBreak = false
-  let heading = null
-  for (let index = 0; index < blocks.length; index++) {
-    const { node, from, to, dom } = blocks[index]
-    const rect = dom.getBoundingClientRect()
-    const naturalTop = (rect.top - paperTop) / zoom
-    const height = rect.height / zoom
-    const insertedBefore = inserted
-    const spacerCount = spacers.length
-    let top = naturalTop + inserted
-    const page = pageOf(top)
-    const afterPageBreak = forceBreak
-    forceBreak = dom.hasAttribute('data-page-break')
-    let split = false
-    let movedToNextPage = false
-
-    const crossesBottom = top + height > pageTextEnd(page) + 1
-    if (top > pageTextStart(page) + 1 && (afterPageBreak || top > pageTextEnd(page) || crossesBottom)) {
-      const lines = !afterPageBreak && top <= pageTextEnd(page) && node.type.name === 'paragraph' ? measureLines(dom, paperTop, zoom) : []
-      if (lines.length > 1 && lines[0].bottom + inserted <= pageTextEnd(page) + 1) {
-        split = true
-        for (const line of lines.slice(1)) {
-          const lineTop = line.top + inserted
-          const linePage = pageOf(lineTop)
-          if (line.bottom + inserted <= pageTextEnd(linePage) + 1) continue
-          const position = lineStartPosition(view, dom, line.top, paperTop, zoom)
-          if (position === null || position <= from || position >= to - 1) break
-          const space = roundSpace(pageTextStart(linePage + 1) - lineTop)
-          if (space <= 1) continue
-          spacers.push({ kind: 'line', from: position, space })
-          inserted += space
-        }
-      } else if (afterPageBreak || top > pageTextEnd(page) || height <= USABLE_PAGE_HEIGHT) {
-        const space = roundSpace(pageTextStart(page + 1) - top)
-        if (space > 1) {
-          spacers.push({ kind: 'block', from, to, space })
-          inserted += space
-          top += space
-          movedToNextPage = true
-        }
-      }
-    }
-
-    // Keep a heading with the block after it instead of leaving it alone at the bottom of a page.
-    if (movedToNextPage && !afterPageBreak && heading && heading.page === page) {
-      spacers.length = heading.spacerCount
-      const headingTop = heading.naturalTop + heading.insertedBefore
-      const space = roundSpace(pageTextStart(heading.page + 1) - headingTop)
-      spacers.push({ kind: 'block', from: heading.from, to: heading.to, space })
-      inserted = heading.insertedBefore + space
-      forceBreak = false
-      heading = null
-      index -= 1
-      continue
-    }
-
-    const bottom = naturalTop + inserted + height
-    if (!split) {
-      for (let gapIndex = Math.max(0, Math.floor(top / PAGE_STEP) - 1); gapIndex <= Math.floor(bottom / PAGE_STEP); gapIndex++) {
-        if (top < (gapIndex + 1) * PAGE_STEP && bottom > gapIndex * PAGE_STEP + PAGE_HEIGHT) bridges.add(gapIndex)
-      }
-    }
-    contentBottom = Math.max(contentBottom, bottom)
-    heading = node.type.name === 'heading' && top > pageTextStart(pageOf(top)) + 1
-      ? { from, to, naturalTop, insertedBefore, spacerCount, page: pageOf(top) }
-      : null
-  }
-  return { spacers, bridges: Array.from(bridges).sort((a, b) => a - b), contentBottom }
-}
 
 function ToolButton({ title, active, onClick, children, prominent = false, ariaExpanded, shortcutId }) {
   return (
@@ -228,17 +55,11 @@ export default function EditorPane({
   onOpenReferences, onOpenTableLibrary,
   apiRef, statusSlot = null, toolbarSlot = null, sourceEdited, sourceSyncStatus, onResetSource, sourceDraftBackupAvailable, onRestoreSourceDraft,
 }) {
-  const stageRef = useRef(null)
-  const paperRef = useRef(null)
+  const { stageRef, paperRef, navigation, setNavigation, pageCount, activePage, setActivePage, pageBridges, goToPage, zoom, setZoom } = useEditorPages({ editor, documentId, title, settings, onPageCountChange })
+  const format = useEditorState({ editor, selector: editorFormat }) || {}
   const findInputRef = useRef(null)
   const replacementInputRef = useRef(null)
   const linkInputRef = useRef(null)
-  const paginationRefreshRef = useRef(null)
-  const [navigation, setNavigation] = useState('scroll')
-  const [pageCount, setPageCount] = useState(1)
-  const [activePage, setActivePage] = useState(0)
-  const [pageBridges, setPageBridges] = useState([])
-  useEffect(() => { onPageCountChange?.(pageCount) }, [onPageCountChange, pageCount])
   const [showFind, setShowFind] = useState(false), [findText, setFindText] = useState(''), [replacement, setReplacement] = useState(''), [findMessage, setFindMessage] = useState('')
   const [findReplaceMode, setFindReplaceMode] = useState(false)
   useLayoutEffect(() => { if (showFind) (findReplaceMode ? replacementInputRef : findInputRef).current?.focus() }, [showFind, findReplaceMode])
@@ -247,28 +68,6 @@ export default function EditorPane({
   const [openMenu, setOpenMenu] = useState(null)
   const [tableSize, setTableSize] = useState([0, 0])
   const [painterMarks, setPainterMarks] = useState(null)
-  const [zoom, setZoom] = useState(1)
-  useTrackpadZoom(stageRef, setZoom)
-  const zoomRef = useRef(1)
-  zoomRef.current = zoom
-  const format = useEditorState({
-    editor,
-    selector: ({ editor: current }) => current ? {
-      fontSize: current.getAttributes('textStyle').fontSize || '',
-      color: current.getAttributes('textStyle').color || '',
-      highlight: current.getAttributes('highlight').color || (current.isActive('highlight') ? '#fff59d' : ''),
-      superscript: current.isActive('superscript'),
-      subscript: current.isActive('subscript'),
-      align: ['left', 'center', 'right', 'justify'].find(value => current.isActive({ textAlign: value })) || '',
-      inList: current.isActive('listItem'),
-      inTable: current.isActive('table'),
-      ...Object.fromEntries(['bold', 'italic', 'underline', 'strike', 'bulletList', 'orderedList', 'blockquote', 'codeBlock'].map(name => [name, current.isActive(name)])),
-      paragraphStyle: [1, 2, 3].map(level => current.isActive('heading', { level }) ? `heading-${level}` : '').find(Boolean) || 'paragraph',
-      tableNumber: tableCaptionParts(current.getAttributes('table')).tableNumber,
-      tableCaption: tableCaptionParts(current.getAttributes('table')).caption,
-      tableLabel: current.getAttributes('table').label || '',
-    } : {},
-  }) || {}
   const chain = () => editor?.chain().focus()
   const [menuPosition, setMenuPosition] = useState({ left: 0, top: 0 })
   const menuAnchorRef = useRef(null)
@@ -397,125 +196,6 @@ export default function EditorPane({
   }
 
 
-  useLayoutEffect(() => {
-    if (!editor || editor.isDestroyed) return undefined
-    const view = editor.view
-    let paginationTimer = 0
-    // Each pass reflows the whole manuscript twice. Short documents keep the
-    // 100 ms cadence; long ones space passes by their measured cost so typing
-    // does not stall on layout (at most about a fifth of the time is spent here).
-    let paginationCost = 0
-
-    // Page spacers are decorations: ProseMirror re-renders a block whose DOM attributes are changed by hand,
-    // which silently dropped hand-set spacers and let text run into the gap between pages.
-    // A block spacer pushes a whole block to the next page; a line spacer is a block-level widget placed
-    // at the first character of the line that no longer fits, so a paragraph continues on the next page.
-    const plugin = new Plugin({
-      key: pagePaginationKey,
-      state: {
-        init: () => ({ spacers: [], decorations: DecorationSet.empty }),
-        apply(transaction, value, _oldState, newState) {
-          const spacers = transaction.getMeta(pagePaginationKey)
-          if (spacers) return { spacers, decorations: DecorationSet.create(newState.doc, spacers.map(spacerDecoration)) }
-          if (!transaction.docChanged) return value
-          // Keep spacers in place until the next pass re-measures the edited layout.
-          return { spacers: value.spacers, decorations: value.decorations.map(transaction.mapping, transaction.doc) }
-        },
-      },
-      props: { decorations: state => pagePaginationKey.getState(state)?.decorations },
-    })
-    editor.registerPlugin(plugin)
-
-    const paginate = () => {
-      const paper = paperRef.current
-      // Hidden (LaTeX source shown) or detached (PDF-only layout): nothing to measure.
-      if (!paper || editor.isDestroyed || !view.dom.isConnected || !paper.getClientRects().length) return
-      const stage = stageRef.current
-      const zoom = zoomRef.current
-      const scrollTop = stage?.scrollTop ?? 0
-      // Measure the layout without spacers (CSS on the paper, which ProseMirror does not own), so each pass
-      // starts from the natural flow instead of the previous pass's result.
-      const started = performance.now()
-      paper.classList.add('is-measuring-pages')
-      let layout
-      try {
-        layout = layoutPages(view, paper, zoom)
-      } finally {
-        paper.classList.remove('is-measuring-pages')
-        // The stage scrolls smoothly; restoring a clamped offset must not animate.
-        if (stage && stage.scrollTop !== scrollTop) stage.scrollTo({ top: scrollTop, behavior: 'instant' })
-        paginationCost = performance.now() - started
-      }
-
-      const current = pagePaginationKey.getState(view.state)?.spacers || []
-      const unchanged = current.length === layout.spacers.length && current.every((spacer, index) => {
-        const next = layout.spacers[index]
-        return spacer.kind === next.kind && spacer.from === next.from && Math.abs(spacer.space - next.space) < 1
-      })
-      if (!unchanged) view.dispatch(view.state.tr.setMeta(pagePaginationKey, layout.spacers).setMeta('addToHistory', false))
-
-      setPageBridges(previous => previous.length === layout.bridges.length && previous.every((value, index) => value === layout.bridges[index]) ? previous : layout.bridges)
-      const nextPageCount = Math.max(1, Math.ceil((layout.contentBottom + PAGE_BOTTOM_INSET) / PAGE_STEP))
-      setPageCount(nextPageCount)
-      const visiblePage = stage ? Math.floor((stage.scrollTop / zoom + Math.min(stage.clientHeight * 0.38 / zoom, PAGE_STEP - 1)) / PAGE_STEP) : 0
-      setActivePage(Math.max(0, Math.min(nextPageCount - 1, visiblePage)))
-    }
-
-    // A timer rather than requestAnimationFrame: Electron pauses frames for hidden or occluded windows,
-    // which left a document opened in the background unpaginated until the next edit.
-    const schedulePagination = () => {
-      if (paginationTimer) return
-      paginationTimer = window.setTimeout(() => {
-        paginationTimer = 0
-        paginate()
-      }, Math.min(800, Math.max(100, Math.round(paginationCost * 4))))
-    }
-    paginationRefreshRef.current = schedulePagination
-    // Measuring pages forces a full layout of the document twice (with and
-    // without the page spacers). While the user types, wait for a short pause
-    // like a word processor instead of re-measuring every ~100 ms; a long
-    // burst still repaginates at least every 1.2 seconds.
-    let typingStarted = 0
-    const scheduleAfterEdit = () => {
-      if (paginationTimer === -1) return
-      const now = performance.now()
-      if (!paginationTimer) typingStarted = now
-      window.clearTimeout(paginationTimer)
-      const wait = Math.min(800, Math.max(300, Math.round(paginationCost * 4)))
-      paginationTimer = window.setTimeout(() => {
-        paginationTimer = 0
-        paginate()
-      }, Math.max(0, Math.min(wait, typingStarted + 1200 - now)))
-    }
-
-    editor.on('update', scheduleAfterEdit)
-    const resizeObserver = new ResizeObserver(schedulePagination)
-    resizeObserver.observe(paperRef.current)
-    resizeObserver.observe(view.dom)
-    window.addEventListener('resize', schedulePagination)
-    // KaTeX and web fonts change block heights after the first layout.
-    document.fonts?.ready.then(schedulePagination)
-    schedulePagination()
-
-    return () => {
-      editor.off('update', scheduleAfterEdit)
-      resizeObserver.disconnect()
-      window.removeEventListener('resize', schedulePagination)
-      window.clearTimeout(paginationTimer)
-      paginationTimer = -1
-      if (paginationRefreshRef.current === schedulePagination) paginationRefreshRef.current = null
-      if (!editor.isDestroyed) editor.unregisterPlugin(pagePaginationKey)
-    }
-  // Re-measure when zoom changes; block rects scale with it.
-  }, [editor, zoom])
-
-  useEffect(() => { paginationRefreshRef.current?.() }, [documentId, title, settings.abstractEnabled, settings.abstract, settings.abstractTitle, settings.author, settings.date])
-
-  const goToPage = page => {
-    const nextPage = Math.max(0, Math.min(pageCount - 1, page))
-    stageRef.current?.scrollTo({ top: nextPage * PAGE_STEP * zoom, behavior: 'smooth' })
-    setActivePage(nextPage)
-  }
   // Menus in the title bar and the split-view jump buttons drive the pane through this handle.
   useLayoutEffect(() => {
     if (!apiRef) return undefined

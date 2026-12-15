@@ -85,7 +85,10 @@ class GoBackendClient {
       body: JSON.stringify({ latex, images, assets, fresh, id }),
       signal,
     })
-    return new Uint8Array(await response.arrayBuffer())
+    const pdf = new Uint8Array(await response.arrayBuffer())
+    const layout = response.headers?.get?.('X-Vietlatex-Layout')
+    if (layout) Object.defineProperty(pdf, 'layout', {value:layout})
+    return pdf
   }
 
   async convertWord(direction, input) {

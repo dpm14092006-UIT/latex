@@ -1,7 +1,6 @@
 package service
 
 import (
-	"container/list"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -59,6 +58,7 @@ type encodedAsset struct {
 }
 
 type compileRequest struct {
+	layout *string
 	Latex  string         `json:"latex"`
 	Images []encodedAsset `json:"images"`
 	Assets []encodedAsset `json:"assets"`
@@ -70,76 +70,10 @@ type fileAsset struct {
 	data     []byte
 }
 
-type cacheEntry struct {
-	key  string
-	data []byte
-}
-
-type pdfCache struct {
-	mu    sync.Mutex
-	items map[string]*list.Element
-	order *list.List
-	bytes int
-	hits  int
-}
-
-func newPDFCache() *pdfCache {
-	return &pdfCache{items: make(map[string]*list.Element), order: list.New()}
-}
-
-func (c *pdfCache) get(key string) []byte {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	element := c.items[key]
-	if element == nil {
-		return nil
-	}
-	c.order.MoveToBack(element)
-	return element.Value.(*cacheEntry).data
-}
-
-func (c *pdfCache) hit() {
-	c.mu.Lock()
-	c.hits++
-	c.mu.Unlock()
-}
-
-func (c *pdfCache) put(key string, data []byte) {
-	if len(data) > maxCacheBytes {
-		return
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if previous := c.items[key]; previous != nil {
-		c.bytes -= len(previous.Value.(*cacheEntry).data)
-		c.order.Remove(previous)
-		delete(c.items, key)
-	}
-	for c.bytes+len(data) > maxCacheBytes || c.order.Len() >= maxCacheEntries {
-		oldest := c.order.Front()
-		if oldest == nil {
-			break
-		}
-		entry := oldest.Value.(*cacheEntry)
-		c.bytes -= len(entry.data)
-		delete(c.items, entry.key)
-		c.order.Remove(oldest)
-	}
-	copyOfData := append([]byte(nil), data...)
-	element := c.order.PushBack(&cacheEntry{key: key, data: copyOfData})
-	c.items[key] = element
-	c.bytes += len(copyOfData)
-}
-
-func (c *pdfCache) stats() (int, int, int) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.bytes, c.order.Len(), c.hits
-}
-
 // compileFlight is one XeLaTeX run shared by every request for identical
 // input. It is cancelled only when the last interested request goes away.
 type compileFlight struct {
+	layout  string
 	done    chan struct{}
 	pdf     []byte
 	err     error
@@ -352,7 +286,7 @@ func (s *latexService) compile(parent context.Context, input compileRequest) ([]
 		return nil, errClientCancelled
 	}
 	if !input.Fresh {
-		if cached := s.cache.get(cacheKey); cached != nil {
+		if cached := s.cache.getLayout(cacheKey, input.layout); cached != nil {
 			s.cache.hit()
 			return cached, nil
 		}
@@ -390,7 +324,7 @@ func (s *latexService) compile(parent context.Context, input compileRequest) ([]
 	} else {
 		// A previous flight may have filled the cache since the first lookup.
 		if !input.Fresh {
-			if cached := s.cache.get(cacheKey); cached != nil {
+			if cached := s.cache.getLayout(cacheKey, input.layout); cached != nil {
 				s.cache.hit()
 				s.mu.Unlock()
 				return cached, nil
@@ -403,6 +337,9 @@ func (s *latexService) compile(parent context.Context, input compileRequest) ([]
 
 	select {
 	case <-flight.done:
+		if input.layout != nil {
+			*input.layout = flight.layout
+		}
 		return flight.pdf, flight.err
 	case <-parent.Done():
 		s.mu.Lock()
@@ -429,7 +366,7 @@ func (s *latexService) startFlight(key, latex string, files []fileAsset) *compil
 	s.flightWG.Add(1)
 	go func() {
 		defer s.flightWG.Done()
-		flight.pdf, flight.err = s.runFlight(ctx, key, latex, files)
+		flight.pdf, flight.err = s.runFlight(context.WithValue(ctx, layoutKey{}, &flight.layout), key, latex, files)
 		s.mu.Lock()
 		if s.flights[key] == flight {
 			delete(s.flights, key)
@@ -468,7 +405,7 @@ func (s *latexService) runFlight(ctx context.Context, key, latex string, files [
 	if err != nil {
 		return nil, err
 	}
-	s.cache.put(key, pdf)
+	s.cache.putLayout(key, pdf, layoutValue(ctx))
 	return pdf, nil
 }
 
@@ -692,8 +629,12 @@ func (s *latexService) compileDocument(ctx context.Context, latex string, files 
 	if compileErr != nil {
 		return nil, latexError(compileErr)
 	}
-	if log, err := os.ReadFile(filepath.Join(directory, "document.log")); err == nil && unresolvedCitationsPattern.Match(log) {
+	log, logErr := os.ReadFile(filepath.Join(directory, "document.log"))
+	if logErr == nil && unresolvedCitationsPattern.Match(log) {
 		return nil, &serviceError{status: http.StatusUnprocessableEntity, message: "Trích dẫn chưa được giải quyết trong PDF. Kiểm tra khóa REF và danh mục BibTeX; không thể xuất bản có trích dẫn [?].", log: logTail(string(log))}
+	}
+	if out, ok := ctx.Value(layoutKey{}).(*string); ok && logErr == nil {
+		*out = layoutWarnings(log, latex)
 	}
 	return readCompiledPDF(pdf)
 }

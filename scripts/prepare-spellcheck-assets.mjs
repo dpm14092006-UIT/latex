@@ -6,7 +6,7 @@ export function prepareSpellcheckAssets(root = process.cwd()) {
   const target = resolve(root, 'public/spellcheck')
   mkdirSync(target, { recursive: true })
   const manifest = { dictionaries: [] }
-  for (const [locale, name] of [['en-US', 'dictionary-en'], ['en-GB', 'dictionary-en-gb']]) {
+  for (const [locale, name] of [['en-US', 'dictionary-en'], ['en-GB', 'dictionary-en-gb'], ['vi-VN', 'dictionary-vi']]) {
     const source = resolve(root, 'node_modules', name)
     const { version } = JSON.parse(readFileSync(resolve(source, 'package.json'), 'utf8'))
     const files = {}

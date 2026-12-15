@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -31,6 +32,7 @@ const (
 
 var (
 	wordImageSourcePattern = regexp.MustCompile(`^data:image/(png|jpeg);base64,`)
+	wordBookmarkLabel      = regexp.MustCompile(`^[A-Za-z0-9:._-]{1,100}$`)
 	unsafeSchemePattern    = regexp.MustCompile(`(?i)^[a-z]+:`)
 )
 
@@ -156,11 +158,199 @@ func (s *wordService) importDocument(ctx context.Context, input []byte) ([]byte,
 	if err := attachWordImages(ast, directory, &imageBytes); err != nil {
 		return nil, appError(http.StatusBadRequest, err.Error())
 	}
+	applyWordDocumentMetadata(ast, input)
 	result, err := json.Marshal(ast)
 	if err != nil {
 		return nil, appError(http.StatusInternalServerError, "Không đóng gói được dữ liệu Word.")
 	}
 	return result, nil
+}
+
+type wordBookmark struct {
+	name         string
+	style        string
+	headingIndex int
+	tableIndex   int
+}
+
+type wordDocumentMetadata struct {
+	bookmarks  []wordBookmark
+	pageBreaks int
+	headings   int
+	tables     int
+}
+
+// Pandoc preserves heading/table structure but drops Word bookmark names and
+// explicit page breaks. Restore supported labels and report the lossy break.
+func applyWordDocumentMetadata(ast any, data []byte) {
+	metadata, err := readWordDocumentMetadata(data)
+	if err != nil {
+		return
+	}
+	restoreWordBookmarkLabels(ast, metadata.bookmarks)
+	missingBreaks := metadata.pageBreaks - wordASTPageBreakCount(ast)
+	if missingBreaks > 0 {
+		root, ok := ast.(map[string]any)
+		if !ok {
+			return
+		}
+		warnings, _ := root["_vietlatexWarnings"].([]any)
+		root["_vietlatexWarnings"] = append(warnings, fmt.Sprintf("%d ngắt trang Word chưa được giữ khi nhập; hãy kiểm tra lại bố cục trang.", missingBreaks))
+	}
+}
+
+func readWordDocumentMetadata(data []byte) (wordDocumentMetadata, error) {
+	archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return wordDocumentMetadata{}, err
+	}
+	var document *zip.File
+	for _, file := range archive.File {
+		if file.Name == "word/document.xml" {
+			document = file
+			break
+		}
+	}
+	if document == nil {
+		return wordDocumentMetadata{}, fmt.Errorf("DOCX document.xml missing")
+	}
+	reader, err := document.Open()
+	if err != nil {
+		return wordDocumentMetadata{}, err
+	}
+	defer reader.Close()
+	decoder := xml.NewDecoder(io.LimitReader(reader, maxWordArchiveBytes+1))
+	metadata := wordDocumentMetadata{}
+	var waiting, current []wordBookmark
+	var paragraphDepth int
+	var style string
+	for {
+		token, err := decoder.Token()
+		if err == io.EOF {
+			return metadata, nil
+		}
+		if err != nil {
+			return wordDocumentMetadata{}, err
+		}
+		switch element := token.(type) {
+		case xml.StartElement:
+			switch element.Name.Local {
+			case "tbl":
+				metadata.tables++
+			case "p":
+				paragraphDepth++
+				if paragraphDepth == 1 {
+					current, waiting = waiting, nil
+					style = ""
+				}
+			case "pStyle":
+				if paragraphDepth == 1 {
+					for _, attr := range element.Attr {
+						if attr.Name.Local == "val" {
+							style = attr.Value
+						}
+					}
+				}
+			case "bookmarkStart":
+				for _, attr := range element.Attr {
+					if attr.Name.Local == "name" && attr.Value != "" {
+						bookmark := wordBookmark{name: attr.Value, headingIndex: metadata.headings, tableIndex: metadata.tables}
+						if paragraphDepth > 0 {
+							current = append(current, bookmark)
+						} else {
+							waiting = append(waiting, bookmark)
+						}
+					}
+				}
+			case "br":
+				for _, attr := range element.Attr {
+					if attr.Name.Local == "type" && attr.Value == "page" {
+						metadata.pageBreaks++
+					}
+				}
+			}
+		case xml.EndElement:
+			if element.Name.Local == "p" && paragraphDepth > 0 {
+				paragraphDepth--
+				if paragraphDepth == 0 {
+					if strings.HasPrefix(style, "Heading") {
+						metadata.headings++
+					}
+					for _, bookmark := range current {
+						bookmark.style = style
+						metadata.bookmarks = append(metadata.bookmarks, bookmark)
+					}
+					current = nil
+					style = ""
+				}
+			}
+		}
+	}
+}
+
+func restoreWordBookmarkLabels(ast any, bookmarks []wordBookmark) {
+	var headings, tables []map[string]any
+	var visit func(any)
+	visit = func(value any) {
+		switch item := value.(type) {
+		case map[string]any:
+			switch item["t"] {
+			case "Header":
+				headings = append(headings, item)
+			case "Table":
+				tables = append(tables, item)
+			}
+			for _, child := range item {
+				visit(child)
+			}
+		case []any:
+			for _, child := range item {
+				visit(child)
+			}
+		}
+	}
+	visit(ast)
+	for _, bookmark := range bookmarks {
+		if !wordBookmarkLabel.MatchString(bookmark.name) {
+			continue
+		}
+		if strings.HasPrefix(bookmark.style, "Heading") && bookmark.headingIndex < len(headings) {
+			if content, ok := headings[bookmark.headingIndex]["c"].([]any); ok && len(content) > 1 {
+				if attrs, ok := content[1].([]any); ok && len(attrs) > 0 {
+					attrs[0] = bookmark.name
+				}
+			}
+		} else if strings.Contains(bookmark.style, "TableCaption") && bookmark.tableIndex < len(tables) {
+			if content, ok := tables[bookmark.tableIndex]["c"].([]any); ok && len(content) > 0 {
+				if attrs, ok := content[0].([]any); ok && len(attrs) > 0 {
+					attrs[0] = bookmark.name
+				}
+			}
+		}
+	}
+}
+
+func wordASTPageBreakCount(value any) int {
+	switch item := value.(type) {
+	case map[string]any:
+		count := 0
+		if item["t"] == "RawBlock" {
+			if content, ok := item["c"].([]any); ok && len(content) == 2 && content[0] == "openxml" && content[1] == wordPageBreak {
+				count++
+			}
+		}
+		for _, child := range item {
+			count += wordASTPageBreakCount(child)
+		}
+		return count
+	case []any:
+		count := 0
+		for _, child := range item {
+			count += wordASTPageBreakCount(child)
+		}
+		return count
+	}
+	return 0
 }
 
 func (s *wordService) parseLatex(ctx context.Context, input []byte) ([]byte, error) {

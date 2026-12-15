@@ -10,6 +10,7 @@ import {
 import { importReferences } from '../services/ReferenceImport.js'
 import { citationEditTransaction } from '../services/CitationEditing.js'
 import CitationScanPanel from './CitationScanPanel.jsx'
+import ZoteroPicker from './ZoteroPicker.jsx'
 import { closeHistory } from '@tiptap/pm/history'
 import { removeAllCitationTransaction } from '../services/CitationLinker.js'
 
@@ -117,7 +118,7 @@ export default function ReferencesDialog({ open, initialTab = 'cite', editing = 
     } catch (error) { setMessage(error.message) }
   }
 
-  const runImport = async text => {
+  const runImport = async (text, fromZotero = false) => {
     if (!text.trim()) return
     setBusy(true); setMessage('')
     try {
@@ -141,8 +142,10 @@ export default function ReferencesDialog({ open, initialTab = 'cite', editing = 
       if (Object.keys(result.sourceNumbers).length) maps.push({ id: crypto.randomUUID(), label: sourceImportLabel.trim() || `Danh mục nhập ${maps.length + 1}`, numbers: result.sourceNumbers })
       onSettings({ ...latestSettingsRef.current, bibliography: result.text, citationSourceMaps: maps.slice(-50) })
       if (tab === 'cite') setSelected(value => [...new Set([...value.map(key => result.keyRenames[key] || key), ...result.addedKeys])])
-      setImportText('')
-      setSourceImportLabel('')
+      if (!fromZotero) {
+        setImportText('')
+        setSourceImportLabel('')
+      }
       setAddOpen(false)
       setMessage([
         result.added ? `Đã thêm ${result.added} tài liệu.` : result.updated ? `Đã cập nhật ${result.updated} tài liệu trùng DOI.` : result.addedKeys.length ? 'Tài liệu đã có sẵn trong danh mục.' : '',
@@ -174,6 +177,7 @@ export default function ReferencesDialog({ open, initialTab = 'cite', editing = 
     </select>
   </label>
   const addPanel = <div className="cite-dialog">
+    {window.desktopAPI?.searchZotero && <ZoteroPicker busy={busy} onImport={text => runImport(text, true)} />}
     <input className="field" aria-label="Tên danh mục số gốc khi nhập" placeholder="Tên danh mục số gốc (tùy chọn, ví dụ: Bài báo A)" maxLength={160} disabled={busy} value={sourceImportLabel} onChange={event => setSourceImportLabel(event.target.value)} />
     <label className="label" htmlFor="cite-import">Dán BibTeX, RIS, CSL JSON, DOI (mỗi dòng một) hoặc danh sách tài liệu dạng [1] …, [2] …</label>
     <textarea id="cite-import" className="field" rows={6} spellCheck={false} value={importText} onChange={event => setImportText(event.target.value)} placeholder={'10.1109/5.771073\n@article{key, author={…}, title={…}, year={2024}}\n[1] A. Nguyen and B. Tran, “Tiêu đề bài báo,” Tên tạp chí, vol. 3, pp. 1–9, 2024.'} />
