@@ -1,4 +1,4 @@
-import { normalizeDocumentHeadings, textIn } from '../services/DocumentSerializer.js'
+import { normalizeDocumentHeadings, textIn } from '../services/latex/DocumentSerializer.js'
 
 // Walk the deferred JSON once. A formatting change can split a single word
 // across several text nodes, whereas paragraphs and cells separate words.

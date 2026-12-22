@@ -4,6 +4,8 @@ let pendingCloseFlush = false
 const testImagePreviewMode = process.env.VIETLATEX_TEST_PACKAGED_RENDERER === 'true'
   ? process.argv.find(argument => argument.startsWith('--vietlatex-test-image-preview='))?.split('=')[1]
   : undefined
+// Sync is paused: the main process passes this flag only when VIETLATEX_ENABLE_SYNC=true.
+const syncEnabled = process.argv.includes('--vietlatex-sync')
 
 ipcRenderer.on('workspace:flush-before-close', () => {
   if (closeFlushCallback) closeFlushCallback()
@@ -36,6 +38,7 @@ contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
   }),
   loadWorkspace: () => ipcRenderer.invoke('workspace:load'),
   saveWorkspace: workspace => ipcRenderer.invoke('workspace:save', workspace),
+  ...(syncEnabled ? {
   syncStatus: () => ipcRenderer.invoke('sync:status'),
   onSyncTick: callback => {
     if (typeof callback !== 'function') return () => {}
@@ -62,6 +65,7 @@ contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
   resolveProjectSync: (id, conflict, choice, revision) => ipcRenderer.invoke('sync:project-resolve', id, conflict, choice, revision),
   keepProjectAwake: (id, enabled) => ipcRenderer.invoke('sync:project-keep-awake', id, enabled === true),
   syncFirewall: (address, refresh) => ipcRenderer.invoke('sync:firewall', address, refresh === true),
+  } : {}),
   updates: Object.freeze({
     status: () => ipcRenderer.invoke('update:status'),
     check: () => ipcRenderer.invoke('update:check'),
@@ -86,6 +90,16 @@ contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
   parseLatexSource: source => ipcRenderer.invoke('latex:parse-source', source),
   lookupDoi: doi => ipcRenderer.invoke('citation:doi', doi),
   convertWord: (direction, input) => ipcRenderer.invoke('word:convert', direction, input),
+  pdfEngine: Object.freeze({
+    read: (bytes, pages) => ipcRenderer.invoke('pdf-engine:read', bytes, pages),
+    cancel: () => ipcRenderer.invoke('pdf-engine:cancel'),
+    onProgress: callback => {
+      if (typeof callback !== 'function') return () => {}
+      const listener = (_event, text) => callback(text)
+      ipcRenderer.on('pdf-engine:progress', listener)
+      return () => ipcRenderer.removeListener('pdf-engine:progress', listener)
+    },
+  }),
   onFlushBeforeClose: callback => {
     if (typeof callback !== 'function') return () => {}
     closeFlushCallback = callback
@@ -96,6 +110,7 @@ contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
     return () => { if (closeFlushCallback === callback) closeFlushCallback = undefined }
   },
   completeClose: saved => ipcRenderer.send(saved ? 'workspace:close-ready' : 'workspace:close-failed'),
+  pdfPositions: digest => ipcRenderer.invoke('latex:positions', String(digest ?? '')),
   compileLatex: (latex, images, id, assets, fresh) => ipcRenderer.invoke('latex:compile', latex, images, id, assets, fresh),
   cancelCompile: id => ipcRenderer.send('latex:cancel', id),
   savePdf: (bytes, filename) => ipcRenderer.invoke('file:save-pdf', bytes, filename),

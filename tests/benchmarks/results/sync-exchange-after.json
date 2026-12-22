@@ -1,0 +1,19 @@
+{
+  "date": "2026-12-22T07:28:46.758Z",
+  "node": "v24.15.0",
+  "platform": "win32",
+  "tasks": 20,
+  "paragraphs": 1000,
+  "rounds": 9,
+  "workspaceBytes": 4132259,
+  "profileBytes": {
+    "host": 8265917,
+    "client": 8265902
+  },
+  "medianMs": {
+    "hostIdle": 10.3,
+    "clientIdle": 16.9,
+    "clientEdit": 378.4,
+    "hostReceive": 124.1
+  }
+}

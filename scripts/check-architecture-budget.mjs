@@ -6,10 +6,10 @@ const projectRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const sourceExtensions = new Set(['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx'])
 const budgets = {
   'src/main.jsx': { maxBytes: 95_000, maxLines: 1_450 },
-  'src/services/DocumentSerializer.js': { maxBytes: 30_000, maxLines: 540 },
-  'src/services/Bibliography.js': { maxBytes: 1_000, maxLines: 30 },
-  'src/components/PdfPreviewPane.jsx': { maxBytes: 10_000, maxLines: 160 },
-  'src/components/EditorPane.jsx': { maxBytes: 33_000, maxLines: 420 },
+  'src/services/latex/DocumentSerializer.js': { maxBytes: 30_000, maxLines: 540 },
+  'src/services/citations/Bibliography.js': { maxBytes: 1_000, maxLines: 30 },
+  'src/components/pdf/PdfPreviewPane.jsx': { maxBytes: 10_000, maxLines: 160 },
+  'src/components/editor/EditorPane.jsx': { maxBytes: 33_000, maxLines: 420 },
 }
 
 function walk(directory, files = []) {

@@ -2,7 +2,7 @@ name: Release
 
 # Push a tag created by `npm run release:patch` (or minor/major). The published
 # DMG (macOS) and Setup.exe (Windows) with their .sha256 files are what installed
-# apps download through the in-app updater (electron/updater.cjs).
+# apps download through the in-app updater (electron/app/updater.cjs).
 on:
   push:
     tags: ['v*.*.*']
@@ -139,6 +139,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${TAG#v}"
-          notes="docs/UPGRADE-$version.md"
+          notes="docs/releases/UPGRADE-$version.md"
           if [ -f "$notes" ]; then notes_args=(--notes-file "$notes"); else notes_args=(--generate-notes); fi
           gh release create "$TAG" dist-release/* --title "Viet Latex Studio $version" --verify-tag "${notes_args[@]}"

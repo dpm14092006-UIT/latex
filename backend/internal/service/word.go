@@ -482,10 +482,6 @@ func (s *wordService) exportDocument(ctx context.Context, input []byte) ([]byte,
 // "invalid structure" error from parsing the cut-off JSON.
 func astTruncated(output []byte) bool { return len(output) >= maxWordASTBytes }
 
-func validateWordZip(data []byte) error {
-	return validateWordZipContext(context.Background(), data)
-}
-
 type wordArchiveReader struct {
 	ctx    context.Context
 	reader io.Reader

@@ -1,0 +1,159 @@
+// The default interface: side column, block margin, the LaTeX lens, layers, start screen.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import { createServer } from 'vite'
+import { createProject, createTask } from '../../src/services/workspace/WorkspaceData.js'
+
+const text = value => ({ type: 'paragraph', content: [{ type: 'text', text: value }] })
+const heading = (level, value) => ({ type: 'heading', attrs: { level }, content: [{ type: 'text', text: value }] })
+const cell = value => ({ type: 'tableCell', content: [text(value)] })
+const filler = 'Kết quả ổn định khi số mẫu tăng và sai số giảm dần. '.repeat(4)
+const document = { type: 'doc', content: [
+  heading(1, 'Giới thiệu'), text('Đoạn mở đầu.'), heading(2, 'Mô hình'), text(filler),
+  { type: 'table', content: [{ type: 'tableRow', content: [cell('Một'), cell('Hai')] }] },
+  ...Array.from({ length: 12 }, (_, index) => text(`Mục ${index + 1}. ${filler}`)), heading(1, 'Kết luận'), text('Đoạn kết.'),
+] }
+const project = createProject('Luận văn', {
+  ...createTask('Ước lượng sai số', document),
+  notes: [{ id: 'n1', text: 'Nêu rõ cỡ mẫu', todo: false, done: false, anchor: { quote: 'Đoạn mở đầu.', before: '', after: '' } }],
+})
+project.tasks.push(createTask('Chương hai', { type: 'doc', content: [text('Nội dung khác.')] }))
+
+const server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: null, hmr: false } })
+await server.listen()
+let browser
+try {
+  browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 1500, height: 900 } })
+  page.setDefaultTimeout(15_000)
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.addInitScript(value => {
+    if (sessionStorage.getItem('seeded')) return
+    sessionStorage.setItem('seeded', '1')
+    localStorage.setItem('latex-workspace-v1', JSON.stringify({ version: 1, projects: [value], activeProjectId: value.id }))
+    localStorage.setItem('latex-pdf-batch-mode', 'manual')
+  }, project)
+  await page.goto(server.resolvedUrls.local[0])
+  await page.locator('.tiptap').waitFor()
+  assert.equal(await page.locator('html').getAttribute('data-ui'), 'sheet', 'the new interface is the default')
+
+  // White in light, black in dark.
+  const surface = () => page.locator('.studio-app').evaluate(node => globalThis.getComputedStyle(node).backgroundColor)
+  const themeToggle = page.locator('.sheet-side').getByTestId('theme-toggle')
+  if (await page.locator('html').getAttribute('data-theme') === 'dark') await themeToggle.click()
+  assert.equal(await surface(), 'rgb(255, 255, 255)')
+  await themeToggle.click()
+  assert.equal(await surface(), 'rgb(0, 0, 0)')
+  await themeToggle.click()
+
+  // The margin follows the selected block.
+  const card = page.locator('.block-card')
+  await page.locator('.tiptap p', { hasText: 'Đoạn mở đầu.' }).click()
+  await card.getByText('Nêu rõ cỡ mẫu').waitFor()
+  await card.getByRole('button', { name: 'Tiêu đề 2' }).click()
+  assert.equal(await page.locator('.tiptap h2').count(), 2)
+  await card.getByRole('button', { name: 'Đoạn', exact: true }).click()
+  assert.equal(await page.locator('.tiptap h2').count(), 1)
+  await card.getByRole('button', { name: 'Đã giải quyết' }).click()
+  await card.getByText('Nêu rõ cỡ mẫu').waitFor({ state: 'detached' })
+  await page.locator('.tiptap td').first().click()
+  await card.getByRole('button', { name: 'Thêm hàng dưới' }).click()
+  assert.equal(await page.locator('.tiptap tr').count(), 2)
+  await page.keyboard.press('Control+z')
+
+  // The lens keeps the LaTeX of the selected block level with it.
+  await page.locator('.tiptap h2', { hasText: 'Mô hình' }).click()
+  await page.getByTestId('lens').click()
+  const gap = () => page.evaluate(() => {
+    const line = [...globalThis.document.querySelectorAll('.lens .cm-line')].find(node => node.textContent.includes('{Mô hình}'))
+    return line ? Math.abs(line.getBoundingClientRect().top - globalThis.document.querySelector('.is-current-block').getBoundingClientRect().top) : Infinity
+  })
+  const level = async message => {
+    for (let attempt = 0; attempt < 40; attempt += 1) { if (await gap() < 3) return; await page.waitForTimeout(100) }
+    assert.fail(`${message}: ${await gap()} px`)
+  }
+  await level('the code is level with the block')
+  await page.mouse.move(950, 500)
+  await page.mouse.wheel(0, -120)
+  await level('and stays level while scrolling')
+  const slider = page.getByRole('slider', { name: 'Vị trí thanh soi' })
+  const before = Number(await slider.getAttribute('aria-valuenow'))
+  await slider.press('ArrowLeft')
+  assert.ok(Number(await slider.getAttribute('aria-valuenow')) < before)
+  await page.locator('.lens .cm-line', { hasText: 'Mục 1.' }).first().click()
+  await page.waitForFunction(() => globalThis.document.querySelector('.is-current-block')?.textContent.startsWith('Mục 1.'))
+  await page.getByRole('button', { name: 'Đóng Soi' }).click()
+
+  // The place is kept between the draft and the code.
+  await page.getByTestId('kind-source').click()
+  await page.locator('.cm-line', { hasText: 'Mục 3.' }).first().click()
+  await page.getByTestId('kind-draft').click()
+  await page.waitForFunction(() => globalThis.document.querySelector('.is-current-block')?.textContent.startsWith('Mục 3.'))
+
+  // Outline, menus and export dialog.
+  const side = page.locator('.sheet-side')
+  await side.getByRole('button', { name: 'Kết luận' }).click()
+  await page.waitForFunction(() => globalThis.document.querySelector('.is-current-block')?.textContent === 'Kết luận')
+  await page.getByTestId('sheet-menu').click()
+  await page.getByTestId('menu-insert').click()
+  await page.getByText('Ngắt trang').waitFor()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await page.getByTestId('export-pdf').click()
+  await page.getByRole('dialog', { name: 'Xuất PDF' }).getByRole('button', { name: 'Letter' }).click()
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+
+  // Nothing leaves the window at any supported width.
+  for (const width of [1920, 1366, 1100, 760]) {
+    await page.setViewportSize({ width, height: 760 })
+    await page.waitForTimeout(150)
+    const outside = await page.evaluate(() => [...globalThis.document.querySelectorAll('.sheet-top :is(button,input), .block-card, .card-open, .sheet-side')]
+      .filter(node => node.getClientRects().length).filter(node => { const box = node.getBoundingClientRect(); return box.right > globalThis.innerWidth + 1 || box.left < 0 }).map(node => node.className))
+    assert.deepEqual(outside, [], `controls outside a ${width}px window`)
+  }
+  await page.setViewportSize({ width: 1500, height: 900 })
+
+  // Start screen: open another document, then name a new one.
+  await page.getByRole('button', { name: 'Về màn hình chính' }).click()
+  await page.getByRole('button', { name: 'Chương hai', exact: true }).click()
+  assert.equal(await page.getByTestId('doc-title').inputValue(), 'Chương hai')
+  await page.getByRole('button', { name: 'Về màn hình chính' }).click()
+  // Several documents can be chosen, copied and deleted together.
+  const covers = page.locator('.cover')
+  const count = await covers.count()
+  await page.getByTestId('home-select').click()
+  await covers.nth(0).locator('.cover-open').click()
+  await covers.nth(1).locator('.cover-open').click()
+  const bar = page.getByRole('toolbar', { name: 'Thao tác với các tài liệu đã chọn' })
+  await bar.getByText('Đã chọn 2').waitFor()
+  await bar.getByRole('button', { name: 'Tạo bản sao' }).click()
+  await bar.waitFor({ state: 'detached' })
+  assert.equal(await covers.count(), count + 2)
+  const copies = page.locator('.cover-open', { hasText: 'bản sao' })
+  await copies.nth(0).click({ modifiers: ['ControlOrMeta'] })
+  await copies.nth(1).click()
+  await bar.getByRole('button', { name: 'Xóa', exact: true }).click()
+  assert.equal(await covers.count(), count + 2, 'deleting asks first')
+  await bar.getByRole('button', { name: 'Xóa 2 tài liệu' }).click()
+  await page.waitForFunction(value => globalThis.document.querySelectorAll('.cover').length === value, count)
+  assert.equal(await copies.count(), 0)
+  await page.getByTestId('home-select').click()
+  await page.keyboard.press('Escape')
+  await bar.waitFor({ state: 'detached' })
+  assert.equal(await page.locator('.sheet-home').count(), 1, 'Escape leaves the selection before the start screen')
+
+  await page.getByLabel('Tên tài liệu mới').fill('Báo cáo tháng')
+  await page.getByRole('button', { name: 'Bắt đầu viết' }).click()
+  await page.waitForFunction(() => globalThis.document.querySelector('[data-testid="doc-title"]')?.value === 'Báo cáo tháng')
+  await page.keyboard.type('Viết ngay')
+  await page.locator('.tiptap', { hasText: 'Viết ngay' }).waitFor()
+
+  // The previous interface stays one setting away.
+  await page.locator('.sheet-side').getByRole('button', { name: 'Cài đặt' }).click()
+  await page.getByRole('button', { name: 'Giao diện', exact: true }).last().click()
+  assert.equal(await page.locator('html').getAttribute('data-ui'), 'classic')
+  assert.deepEqual(errors, [])
+  console.log('Sheet interface passed')
+} finally { await browser?.close(); await server.close() }

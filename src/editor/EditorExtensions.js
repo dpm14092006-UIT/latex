@@ -6,10 +6,10 @@ import { spreadsheetTransaction } from './SpreadsheetPaste.js'
 import { EditorState, Plugin, Selection } from '@tiptap/pm/state'
 import { isHistoryTransaction } from '@tiptap/pm/history'
 import Heading from '@tiptap/extension-heading'
-import { convertUnicodeScriptMath } from '../services/UnicodeScriptMath.js'
-import { normalizeFormulaInput, standaloneLatexPaste, unicodeScriptFormulas } from '../math-input.js'
-import { isClipboardPasteTransaction, UNTRUSTED_LATEX_PASTE_META } from '../services/UntrustedLatex.js'
-import { delimitedMathReplacements, normalizeHeadingBlocks } from '../services/DocumentSerializer.js'
+import { convertUnicodeScriptMath } from '../services/math/UnicodeScriptMath.js'
+import { normalizeFormulaInput, standaloneLatexPaste, unicodeScriptFormulas } from '../services/math/MathInput.js'
+import { isClipboardPasteTransaction, UNTRUSTED_LATEX_PASTE_META } from '../services/latex/UntrustedLatex.js'
+import { delimitedMathReplacements, normalizeHeadingBlocks } from '../services/latex/DocumentSerializer.js'
 
 // LaTeX và bộ kiểm tra workspace chỉ có ba cấp tiêu đề; h4–h6 dán từ web/Word hạ về cấp 3.
 export const ThreeLevelHeading = Heading.extend({

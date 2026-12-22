@@ -1,4 +1,4 @@
-import { locateInDocument } from '../services/PdfTextSync.js'
+import { locateInDocument } from '../services/pdf/PdfTextSync.js'
 
 export function createPdfNavigation({
   editor, editorApiRef, pdfApiRef, sourceShown, spellingSourceView, layout, changeLayout, changeKind, setWorkspaceNotice,

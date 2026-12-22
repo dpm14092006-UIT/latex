@@ -1,4 +1,4 @@
-import { planReplacement } from '../services/ProjectReview.js'
+import { planReplacement } from '../services/review/ProjectReview.js'
 
 self.onmessage = ({data:{tasks,args}}) => {
   try {

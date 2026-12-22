@@ -45,7 +45,6 @@ export default defineConfig({
         '**/user-data/**',
         '**/artifacts/**',
         '**/build/**',
-        '**/sandbox/**',
       ],
     },
     proxy: {

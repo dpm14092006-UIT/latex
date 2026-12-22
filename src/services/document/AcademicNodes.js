@@ -1,0 +1,290 @@
+import { Node, Extension } from '@tiptap/core'
+import { Table, TableView, updateColumns } from '@tiptap/extension-table'
+import { Selection } from '@tiptap/pm/state'
+import { closeHistory, redo, undo } from '@tiptap/pm/history'
+import { CellSelection } from '@tiptap/pm/tables'
+import { isValidTableStyleAttribute, normalizeTableStyle, tableHeaderRowCount, TABLE_STYLE_DEFAULTS } from '../tables/TableStyles.js'
+import { tableCaptionParts } from '../tables/TableCaptions.js'
+import { TableNoteEditor } from '../tables/TableNoteEditor.js'
+export const AcademicAttributes = Extension.create({
+  name: 'academicAttributes',
+  addGlobalAttributes() { return [{ types: ['heading', 'blockMath'], attributes: { label: { default: '', parseHTML: element => element.getAttribute('data-label') || '', renderHTML: attrs => attrs.label ? { 'data-label': attrs.label } : {} } } }] },
+})
+function referenceNode(name, attribute, prefix) {
+  return Node.create({
+    name, group: 'inline', inline: true, atom: true,
+    addAttributes() { return { [attribute]: { default: '', parseHTML: element => element.getAttribute(`data-${attribute}`) || '' } } },
+    parseHTML() { return [{ tag: `span[data-type="${name}"]` }] },
+    renderHTML({ node }) { return ['span', { 'data-type': name, [`data-${attribute}`]: node.attrs[attribute], class: 'academic-reference', title: node.attrs[attribute] }, `${prefix}${node.attrs[attribute]}]`] },
+    renderText({ node }) { return `${prefix}${node.attrs[attribute]}]` },
+  })
+}
+export const CrossReference = referenceNode('crossReference', 'target', '[↗ ')
+export const Footnote = referenceNode('footnote', 'text', '[Chú thích: ')
+
+// Table style attributes default to null so documents saved before the table
+// library keep their JSON; missing styles use the academic layout in both views.
+const tableStyleAttributes = Object.fromEntries(Object.keys(TABLE_STYLE_DEFAULTS).map(name => {
+  const attribute = `data-${name.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)}`
+  return [name, {
+    default: null,
+    parseHTML: element => {
+      const raw = element.getAttribute(attribute)
+      const value = name === 'headerBold' ? (raw === 'true' ? true : raw === 'false' ? false : null) : raw
+      return value !== null && isValidTableStyleAttribute(name, value) ? value : null
+    },
+    renderHTML: attributes => attributes[name] === null || attributes[name] === undefined ? {} : { [attribute]: String(attributes[name]) },
+  }]
+}))
+
+function applyTableStyle(table, node) {
+  const style = normalizeTableStyle(node.attrs)
+  table.dataset.tableStyle = style.tableStyle
+  table.dataset.tableFont = style.fontSize
+  table.dataset.tableSpacing = style.rowSpacing
+  table.dataset.tableWidth = style.tableWidth
+  table.dataset.headerBold = String(style.headerBold)
+}
+
+const NUMERIC_CELL = /^[+−-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+−-]?\d+)?\s*%?$/u
+let styledTableCount = 0
+
+// Columns holding only numbers are right-aligned in the PDF; the draft mirrors
+// that for tables without merged cells, where a column is an nth-child.
+function tablePresentationCss(node, id) {
+  const rows = []
+  let merged = false
+  node.forEach(row => {
+    const cells = []
+    row.forEach(cell => {
+      if (cell.attrs.colspan > 1 || cell.attrs.rowspan > 1) merged = true
+      cells.push(cell)
+    })
+    rows.push(cells)
+  })
+  const headerRows = tableHeaderRowCount(node)
+  const headerCss = headerRows ? `.ProseMirror .tableWrapper table[data-styled-table="${id}"]:is([data-table-style="academic"], [data-table-style="striped"], [data-table-style="shaded"], [data-table-style="minimal"]) > tbody > tr:nth-child(${headerRows}) > :is(th, td) { border-bottom: 1px solid var(--table-rule); }` : ''
+  if (merged) return headerCss
+  const body = rows.slice(headerRows)
+  const columns = Math.max(0, ...rows.map(cells => cells.length))
+  const selectors = []
+  for (let column = 0; column < columns; column += 1) {
+    const values = body.map(cells => cells[column]?.textContent.trim()).filter(Boolean)
+    if (values.length && values.every(value => NUMERIC_CELL.test(value))) selectors.push(`table[data-styled-table="${id}"] > tbody > tr > :nth-child(${column + 1})`)
+  }
+  return `${headerCss}\n${selectors.length ? `${selectors.join(',\n')} { text-align: right; }` : ''}`
+}
+
+function tableTextField(className, label, placeholder, multiline, ariaLabel = label) {
+  const field = document.createElement('label')
+  field.className = `table-text-field ${className}`
+  field.contentEditable = 'false'
+  const tag = document.createElement('span')
+  tag.className = 'table-text-field-tag'
+  tag.textContent = label
+  const input = document.createElement(multiline ? 'textarea' : 'input')
+  if (multiline) input.rows = 1
+  else input.type = 'text'
+  input.placeholder = placeholder
+  input.spellcheck = false
+  input.setAttribute('aria-label', ariaLabel)
+  field.append(tag, input)
+  return { field, input }
+}
+
+// The resizable table view builds its own <table> and never re-applies
+// attributes, so the style is mirrored on every update for the draft preview.
+// The caption and the note are typed where they appear in the PDF: above or
+// below the table, outside the cells ProseMirror edits.
+export class StyledTableView extends TableView {
+  constructor(node, cellMinWidth, view, HTMLAttributes) {
+    super(node, cellMinWidth, view, HTMLAttributes)
+    this.view = view
+    this.id = String(++styledTableCount)
+    this.table.dataset.styledTable = this.id
+    this.alignStyle = document.createElement('style')
+    this.number = tableTextField('table-number-field', 'Số bảng', '', false, 'Số bảng trong bản thảo')
+    this.number.input.maxLength = 50
+    this.caption = tableTextField('table-caption-field', 'Tên bảng', 'Tên bảng…', false, 'Tên bảng trong bản thảo')
+    this.caption.input.maxLength = 500
+    this.captionRow = document.createElement('div')
+    this.captionRow.className = 'table-caption-row'
+    this.captionRow.contentEditable = 'false'
+    this.captionRow.append(this.number.field, this.caption.field)
+    this.note = new TableNoteEditor(this)
+    this.dom.classList.add('styled-table')
+    this.dom.prepend(this.alignStyle)
+    this.listeners = []
+    for (const [name, { input }] of [['tableNumber', this.number], ['caption', this.caption]]) {
+      const listen = (type, handler) => {
+        input.addEventListener(type, handler)
+        this.listeners.push(() => input.removeEventListener(type, handler))
+      }
+      listen('input', event => {
+        if (!event.isComposing) this.commit(name, input.value)
+      })
+      listen('compositionend', () => this.commit(name, input.value))
+      listen('focus', () => { if (this.editable()) this.view.dispatch(closeHistory(this.view.state.tr)) })
+      listen('keydown', event => this.onFieldKeyDown(event))
+    }
+    this.render(node)
+  }
+
+  editable() { return Boolean(this.view?.editable) }
+
+  position() {
+    try {
+      const position = this.view.posAtDOM(this.contentDOM, 0) - 1
+      return this.view.state.doc.nodeAt(position)?.type.name === 'table' ? position : null
+    } catch {
+      return null
+    }
+  }
+
+  commit(name, value, meta = null) {
+    const position = this.position()
+    const attrs = { ...this.node.attrs, ...tableCaptionParts(this.node.attrs) }
+    if (!this.editable() || position === null || (attrs[name] || '') === value) return
+    const transaction = this.view.state.tr.setNodeMarkup(position, undefined, { ...attrs, [name]: value })
+    if (meta) transaction.setMeta(meta, true)
+    this.view.dispatch(transaction)
+  }
+
+  onFieldKeyDown(event) {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && ['z', 'y'].includes(event.key.toLowerCase())) {
+      event.preventDefault()
+      const command = event.key.toLowerCase() === 'y' || event.shiftKey ? redo : undo
+      command(this.view.state, this.view.dispatch)
+      // Undo changes the text under the cursor, so the focused field follows it.
+      this.render(this.node, true)
+      return
+    }
+    // Enter leaves the field: the caption goes into the first cell, the note
+    // after the table, as a writer reading top to bottom would expect.
+    if (event.key === 'Enter' && !event.isComposing && !event.shiftKey) {
+      event.preventDefault()
+      if (event.currentTarget === this.number.input) { this.caption.input.focus(); return }
+      const position = this.position()
+      if (position === null) return
+      const target = event.currentTarget === this.caption.input ? position + 3 : position + this.node.nodeSize
+      const { state } = this.view
+      this.view.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(Math.min(target, state.doc.content.size)))).scrollIntoView())
+      this.view.focus()
+    }
+  }
+
+  render(node, force = false) {
+    applyTableStyle(this.table, node)
+    const style = normalizeTableStyle(node.attrs)
+    // Keep what the writer is typing; the node catches up on the next input.
+    const attrs = { ...node.attrs, ...tableCaptionParts(node.attrs) }
+    for (const [name, { input }] of [['tableNumber', this.number], ['caption', this.caption]]) {
+      if ((force || document.activeElement !== input) && input.value !== (attrs[name] || '')) input.value = attrs[name] || ''
+      input.readOnly = !this.editable()
+    }
+    this.dom.classList.toggle('has-table-note', Boolean(node.attrs.note))
+    this.note.render(node.attrs.note || '', this.editable())
+    // The order the PDF prints them in: caption, table, note or table,
+    // caption, note. Moving the table itself would disturb the selection in
+    // its cells, so only the two fields are placed around it.
+    if (style.captionPosition === 'bottom') {
+      if (this.table.nextSibling !== this.captionRow) this.table.after(this.captionRow)
+    } else if (this.table.previousSibling !== this.captionRow) this.table.before(this.captionRow)
+    if (this.dom.lastChild !== this.note.field) this.dom.append(this.note.field)
+    const css = tablePresentationCss(node, this.id)
+    if (this.alignStyle.textContent !== css) this.alignStyle.textContent = css
+  }
+
+  // TipTap's TableView rebuilds itself whenever any attribute changes. Caption,
+  // note and style are drawn here, so only a new type or inline style (read
+  // once by the base constructor) needs a new view. Rebuilding on every note
+  // edit destroyed the note editor while it was inserting an equation.
+  update(node) {
+    if (node.type !== this.node.type || node.attrs.style !== this.node.attrs.style) return false
+    this.node = node
+    updateColumns(node, this.colgroup, this.table, this.cellMinWidth)
+    this.render(node)
+    return true
+  }
+
+  stopEvent(event) {
+    return this.captionRow.contains(event.target) || this.note.field.contains(event.target)
+  }
+
+  ignoreMutation(mutation) {
+    if (this.captionRow.contains(mutation.target) || this.note.field.contains(mutation.target) || mutation.target === this.dom) return true
+    return super.ignoreMutation(mutation)
+  }
+
+  destroy() {
+    for (const remove of this.listeners) remove()
+    this.note.destroy()
+  }
+}
+
+export const AcademicTable = Table.extend({
+  addOptions() {
+    return { ...this.parent?.(), View: StyledTableView }
+  },
+  // TipTap installs the resizable table view through the column-resizing
+  // plugin. Plugins are added after the editor view is created, so ProseMirror
+  // saw a new node view and rebuilt the entire document a second time on open,
+  // even without tables. The same view is installed here instead, where it is
+  // present from the start; column dragging is handled by the plugin either way.
+  addProseMirrorPlugins() {
+    // columnResizing() registers `View` as a plugin node view when its state
+    // initialises; without a View it only handles the column handles.
+    const View = this.options.View
+    this.options.View = null
+    try { return this.parent?.() ?? [] } finally { this.options.View = View }
+  },
+  addNodeView() {
+    if (!(this.options.resizable && this.editor.isEditable)) return this.parent?.() ?? null
+    const View = this.options.View
+    return ({ node, view }) => new View(node, this.options.cellMinWidth, view)
+  },
+  addKeyboardShortcuts() {
+    const removeSelectedStructure = () => {
+      const { selection } = this.editor.state
+      if (!(selection instanceof CellSelection)) return false
+      const rows = selection.isRowSelection()
+      const columns = selection.isColSelection()
+      if (rows && columns) return this.editor.commands.deleteTable()
+      if (rows) return this.editor.commands.deleteRow()
+      if (columns) return this.editor.commands.deleteColumn()
+      return false
+    }
+    return { ...this.parent?.(), Backspace: removeSelectedStructure, Delete: removeSelectedStructure }
+  },
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      ...tableStyleAttributes,
+      tableNumber: {
+        default: null,
+        parseHTML: element => element.getAttribute('data-table-number'),
+        renderHTML: attributes => attributes.tableNumber == null ? {} : { 'data-table-number': attributes.tableNumber },
+      },
+      caption: {
+        default: '',
+        parseHTML: element => element.getAttribute('data-caption') || '',
+        renderHTML: attributes => attributes.caption ? { 'data-caption': attributes.caption } : {},
+      },
+      note: {
+        default: '',
+        parseHTML: element => element.getAttribute('data-note') || '',
+        renderHTML: attributes => attributes.note ? { 'data-note': attributes.note } : {},
+      },
+      label: {
+        default: '',
+        parseHTML: element => element.getAttribute('data-label') || '',
+        renderHTML: attributes => attributes.label ? { 'data-label': attributes.label } : {},
+      },
+    }
+  },
+})
+
+// Citation numbers depend on the whole document and reference list. Manually
+// inserted citations show their styled label; automatically linked citations
+// keep their original source wording in the editor.
+export { Citation, CITATION_REFRESH, citationPluginKey } from '../citations/CitationNode.js'

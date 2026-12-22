@@ -84,6 +84,20 @@ export function pageBlocks(view) {
   return blocks
 }
 
+// Range of top-level blocks of `after` that differ from `before`; unchanged nodes keep their
+// identity. `restyled` is false when the same blocks, with the same markup, only hold new content.
+export function changedBlocks(before, after) {
+  const shared = Math.min(before.childCount, after.childCount)
+  let start = 0
+  while (start < shared && before.child(start) === after.child(start)) start++
+  let tail = 0
+  while (tail < shared - start && before.child(before.childCount - 1 - tail) === after.child(after.childCount - 1 - tail)) tail++
+  const end = after.childCount - tail
+  let restyled = before.childCount !== after.childCount
+  for (let index = start; index < end && !restyled; index++) restyled = !before.child(index).sameMarkup(after.child(index))
+  return { start, end, restyled }
+}
+
 // Word-style flow over the unspaced layout: paragraphs split between lines, other blocks move whole,
 // a heading at the bottom of a page moves with the block that follows it, and blocks that cannot move
 // (taller than a page) get paper painted across the gaps they cross.
@@ -91,6 +105,7 @@ export function layoutPages(view, paper, zoom) {
   const paperTop = paper.getBoundingClientRect().top
   const blocks = pageBlocks(view)
   const spacers = []
+  const heights = []
   const bridges = new Set()
   let inserted = 0
   let contentBottom = PAGE_TOP_INSET
@@ -106,6 +121,7 @@ export function layoutPages(view, paper, zoom) {
     const rect = dom.getBoundingClientRect()
     const naturalTop = (rect.top - paperTop) / zoom
     const height = rect.height / zoom
+    heights[index] = rect.height
     const insertedBefore = inserted
     const spacerCount = spacers.length
     let top = naturalTop + inserted
@@ -128,7 +144,7 @@ export function layoutPages(view, paper, zoom) {
           if (position === null || position <= from || position >= to - 1) break
           const space = roundSpace(pageTextStart(linePage + 1) - lineTop)
           if (space <= 1) continue
-          spacers.push({ kind: 'line', from: position, space })
+          spacers.push({ kind: 'line', from: position, space, block: { from, to } })
           inserted += space
         }
       } else if (afterPageBreak || top > pageTextEnd(page) || height <= USABLE_PAGE_HEIGHT) {
@@ -166,5 +182,5 @@ export function layoutPages(view, paper, zoom) {
       ? { from, to, naturalTop, insertedBefore, spacerCount, page: pageOf(top) }
       : null
   }
-  return { spacers, bridges: Array.from(bridges).sort((a, b) => a - b), contentBottom }
+  return { heights, spacers, bridges: Array.from(bridges).sort((a, b) => a - b), contentBottom }
 }

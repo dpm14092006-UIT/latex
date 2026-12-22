@@ -1,4 +1,4 @@
-import { tableCaptionParts } from '../services/TableCaptions.js'
+import { tableCaptionParts } from '../services/tables/TableCaptions.js'
 
 const markNames = ['bold', 'italic', 'underline', 'superscript', 'subscript']
 const alignments = ['left', 'center', 'right', 'justify']

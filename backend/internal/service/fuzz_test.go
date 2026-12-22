@@ -3,6 +3,7 @@ package service
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/base64"
 	"path/filepath"
 	"strconv"
@@ -89,7 +90,7 @@ func FuzzValidateWordZip(f *testing.F) {
 			return
 		}
 		// Must reject or accept without panicking or reading past the declared sizes.
-		_ = validateWordZip(data)
+		_ = validateWordZipContext(context.Background(), data)
 	})
 }
 

@@ -2,21 +2,27 @@ const { app, BrowserWindow, dialog, ipcMain, Menu, net, powerMonitor, powerSaveB
 const { existsSync, mkdirSync, readFileSync } = require('node:fs')
 const { basename, isAbsolute, join, resolve } = require('node:path')
 const { pathToFileURL } = require('node:url')
-const { APP_HOST, APP_SCHEME, createRendererProtocolHandler, isTrustedDevRendererUrl } = require('./app-protocol.cjs')
-const { createWorkspaceStore } = require('./workspace-store.cjs')
-const { createRecoveryJournal, hasTransientWorkspaceReadFailure } = require('./recovery-journal.cjs')
-const { writePdfFile } = require('./pdf-file.cjs')
-const { createSpellcheckStore } = require('./spellcheck-store.cjs')
-const { createGemini } = require('./gemini.cjs')
-const { searchZotero } = require('./zotero.cjs')
-const { safeExternalUrl } = require('./external-links.cjs')
-const { startGoBackend } = require('./backend-client.cjs')
-const { lanAddresses } = require('./lan-sync.cjs')
-const { createProjectSync } = require('./project-sync.cjs')
-const { createUpdater } = require('./updater.cjs')
-const { createPdfTempStore, createPdfWindowController, sweepStalePdfTempDirs } = require('./pdf-window.cjs')
-const { createPdfCache } = require('./pdf-cache.cjs')
-const { detectScreenReader, readAccessibilityEnabled, writeAccessibilityEnabled } = require('./accessibility.cjs')
+const { APP_HOST, APP_SCHEME, createRendererProtocolHandler, isTrustedDevRendererUrl } = require('./app/app-protocol.cjs')
+const { createWorkspaceStore } = require('./storage/workspace-store.cjs')
+const { createRecoveryJournal, hasTransientWorkspaceReadFailure } = require('./storage/recovery-journal.cjs')
+const { writePdfFile } = require('./documents/pdf-file.cjs')
+const { createSpellcheckStore } = require('./storage/spellcheck-store.cjs')
+const { createGemini } = require('./integrations/gemini.cjs')
+const { searchZotero } = require('./integrations/zotero.cjs')
+const { safeExternalUrl } = require('./app/external-links.cjs')
+const { startGoBackend } = require('./app/backend-client.cjs')
+const { lanAddresses } = require('./sync/lan-sync.cjs')
+const { createProjectSync } = require('./sync/project-sync.cjs')
+// Sync is paused: no service, no listening port and no sync controls unless this is set.
+const syncEnabled = process.env.VIETLATEX_ENABLE_SYNC === 'true'
+const { createUpdater } = require('./app/updater.cjs')
+const { createPdfTempStore, createPdfWindowController, sweepStalePdfTempDirs } = require('./documents/pdf-window.cjs')
+const { createPdfCache } = require('./documents/pdf-cache.cjs')
+const { createPdfEngine } = require('./documents/pdf-engine.cjs')
+const { detectScreenReader, readAccessibilityEnabled, writeAccessibilityEnabled } = require('./app/accessibility.cjs')
+const { ignoreClosedLogOutput } = require('./app/log-output.cjs')
+
+ignoreClosedLogOutput()
 
 protocol.registerSchemesAsPrivileged([{
   scheme: APP_SCHEME.slice(0, -1),
@@ -40,10 +46,11 @@ let quitRequested = false
 let lanSync
 let syncTickTimer
 let keepAwakeBlocker = null
-const inspectFirewall = process.platform === 'win32' ? require('./win/firewall.cjs').createFirewallInspector() : null
+const inspectFirewall = process.platform === 'win32' ? require('./platform/win/firewall.cjs').createFirewallInspector() : null
 let updater
 let pdfWindow
 let pdfCache
+let pdfEngine
 const requestSyncTick = () => {
   if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('sync:tick')
 }
@@ -193,10 +200,11 @@ async function shutdownApplication() {
   if (keepAwakeBlocker !== null) { powerSaveBlocker.stop(keepAwakeBlocker); keepAwakeBlocker = null }
   for (const controller of compileControllers.values()) controller.abort()
   gemini?.cancel()
+  pdfEngine?.cancel()
   backendShutdownPromise = Promise.resolve(backendRestartPromise).catch(() => {}).then(async () => {
     // Wait for queued workspace writes (a save can arrive after the close flush)
     // and stop every service even if one of them fails.
-    const results = await Promise.allSettled([workspaceStore?.whenIdle(), recoveryJournal?.whenIdle(), spellcheckStore?.whenIdle(), gemini?.whenIdle(), lanSync?.stop(), backend?.stop()])
+    const results = await Promise.allSettled([workspaceStore?.whenIdle(), recoveryJournal?.whenIdle(), spellcheckStore?.whenIdle(), gemini?.whenIdle(), pdfEngine?.whenIdle(), lanSync?.stop(), backend?.stop()])
     for (const result of results) if (result.status === 'rejected') console.error('Không thể dừng dịch vụ sạch sẽ:', result.reason)
   }).finally(() => {
     allowApplicationQuit = true
@@ -263,6 +271,8 @@ function registerNativeActions() {
   ipcMain.handle('latex:parse-source', (event, source) => { assertTrustedSender(event); return getBackend().then(client => client.parseLatexSource(source)) })
   ipcMain.handle('citation:doi', (event, doi) => { assertTrustedSender(event); return getBackend().then(client => client.lookupDoi(doi)) })
   ipcMain.handle('word:convert', (event, direction, input) => { assertTrustedSender(event); return getBackend().then(client => client.convertWord(direction, input)) })
+  ipcMain.handle('pdf-engine:read', (event, bytes, pages) => { assertTrustedSender(event); return pdfEngine.read(bytes, pages) })
+  ipcMain.handle('pdf-engine:cancel', event => { assertTrustedSender(event); pdfEngine.cancel() })
   ipcMain.handle('accessibility:toggle', async event => {
     assertTrustedSender(event)
     await offerAccessibility(!accessibilityEnabled, accessibilityEnabled ? 'Tắt hỗ trợ trình đọc màn hình?' : 'Bật hỗ trợ trình đọc màn hình?')
@@ -312,6 +322,10 @@ function registerNativeActions() {
     }
   })
 
+  ipcMain.handle('latex:positions', async (event, digest) => {
+    assertTrustedSender(event)
+    return (await getBackend()).pdfPositions(String(digest))
+  })
   ipcMain.handle('pdf-window:show', async (event, bytes, title) => {
     assertTrustedSender(event)
     if (!pdfWindow || backendShutdownPromise) throw new Error('Cửa sổ PDF chưa sẵn sàng.')
@@ -379,6 +393,7 @@ async function createMainWindow() {
       webSecurity: true,
       additionalArguments: [
         ...(accessibilityEnabled ? [] : ['--vietlatex-no-accessibility']),
+        ...(syncEnabled ? ['--vietlatex-sync'] : []),
         ...(process.env.VIETLATEX_TEST_PACKAGED_RENDERER === 'true' && ['original', 'thumbnail'].includes(process.env.VIETLATEX_TEST_IMAGE_PREVIEW_MODE)
           ? [`--vietlatex-test-image-preview=${process.env.VIETLATEX_TEST_IMAGE_PREVIEW_MODE}`]
           : []),
@@ -517,9 +532,9 @@ Bạn vẫn có thể soạn thảo; biên dịch PDF sẽ thử khởi động 
       // Desktop tests point the assistant at a local mock; packaged builds always use Google.
       const testGeminiApi = !app.isPackaged && /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.VIETLATEX_TEST_GEMINI_API || '') ? process.env.VIETLATEX_TEST_GEMINI_API : undefined
       gemini = createGemini({ directory: app.getPath('userData'), safeStorage, fetch: (url, init) => net.fetch(url, init), api: testGeminiApi })
-      lanSync = createProjectSync({ directory: app.getPath('userData'), appPath: app.getAppPath(), defaultRelayUrl: process.env.VIETLATEX_SYNC_RELAY_URL || '', preferLan: app.isPackaged || process.env.VIETLATEX_TEST_SYNC_RELAY_ONLY !== 'true' })
+      if (syncEnabled) lanSync = createProjectSync({ directory: app.getPath('userData'), appPath: app.getAppPath(), defaultRelayUrl: process.env.VIETLATEX_SYNC_RELAY_URL || '', preferLan: app.isPackaged || process.env.VIETLATEX_TEST_SYNC_RELAY_ONLY !== 'true' })
       traceStartup('stores')
-      try { await lanSync.init() } catch (error) {
+      if (lanSync) try { await lanSync.init() } catch (error) {
         console.error('Không mở được hồ sơ đồng bộ:', error)
         await lanSync?.stop().catch(() => {})
         lanSync = null
@@ -540,6 +555,13 @@ Bạn vẫn có thể soạn thảo; biên dịch PDF sẽ thử khởi động 
       const pdfTempStore = createPdfTempStore({ root: app.getPath('temp') })
       sweepStalePdfTempDirs(app.getPath('temp'), { keep: pdfTempStore.directory })
       pdfCache = createPdfCache({ directory: join(app.getPath('userData'), 'pdf-cache') })
+      pdfEngine = createPdfEngine({
+        directory: join(app.getPath('userData'), 'pdf-engine'),
+        temporary: app.getPath('temp'),
+        fetch: (url, init) => net.fetch(url, init),
+        ask: async options => (await dialog.showMessageBox(mainWindow, { type: 'question', title: 'Nhập PDF', noLink: true, defaultId: 0, cancelId: options.buttons.length - 1, ...options })).response,
+        onProgress: text => { if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('pdf-engine:progress', text) },
+      })
       pdfWindow = createPdfWindowController({
         BrowserWindow, screen, tempStore: pdfTempStore,
         onClosed: () => { if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('pdf-window:closed') },
@@ -553,10 +575,12 @@ Bạn vẫn có thể soạn thảo; biên dịch PDF sẽ thử khởi động 
       if (!accessibilityEnabled) void detectScreenReader().then(active => active && offerAccessibility(true, 'Phát hiện trình đọc màn hình đang chạy. Khởi động lại để ứng dụng đọc được nội dung tài liệu?')).catch(error => console.error('Không bật được hỗ trợ trình đọc màn hình:', error))
       // Chromium throttles renderer timers in hidden/minimized windows. LAN
       // polling must keep running while either machine's app is in the background.
-      syncTickTimer = setInterval(requestSyncTick, 5000)
-      syncTickTimer.unref()
-      powerMonitor.on('resume', syncAfterResume)
-      powerMonitor.on('suspend', interruptSync)
+      if (lanSync) {
+        syncTickTimer = setInterval(requestSyncTick, 5000)
+        syncTickTimer.unref()
+        powerMonitor.on('resume', syncAfterResume)
+        powerMonitor.on('suspend', interruptSync)
+      }
       applyKeepAwake()
     } catch (error) {
       dialog.showErrorBox('Không thể mở Viết & Công Thức', error.message || 'Lỗi khởi động ứng dụng.')

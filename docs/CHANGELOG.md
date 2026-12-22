@@ -4,17 +4,28 @@ Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua m
 
 ## Chưa phát hành
 
+- Giao diện mới, nền trắng khi sáng và nền đen khi tối: mục lục có số mục ở cột trái, công cụ một hàng, thuộc tính và gợi ý nằm cạnh đoạn đang chọn, thanh đáy cho biết dòng LaTeX và trang PDF của đoạn đó. **Soi** xem mã LaTeX hoặc bản in ngay trên trang. Giao diện cũ còn trong Cài đặt → Giao diện → Bản cũ.
+- Màn hình chính có **Chọn nhiều**: xóa, chuyển thư mục hoặc tạo bản sao nhiều tài liệu cùng lúc. Giữ Ctrl hoặc Shift khi bấm bìa cũng chọn được. Xóa nhiều vẫn hỏi lại và sao lưu trước.
+- Sửa bảng lệnh: nhấn Enter mở hộp thoại rồi đóng ngay (công thức, mẫu tài liệu, phím tắt).
+- Khu CV riêng: một CV gốc bằng LaTeX, nhiều bản theo vị trí, ẩn hiện từng mục và so với bản gốc. Xem [hướng dẫn](guides/CV.md).
+- Bảng lệnh không còn hiện một thao tác hai lần.
+- Bỏ hai mục “Bản thảo: cuộn liên tục” và “Bản thảo: từng trang” trong menu Xem vì chọn mục nào cũng như nhau. Cuộn và Từng trang ở khung PDF vẫn dùng như cũ.
+- Xem bạn hay dùng tính năng nào và chưa dùng tính năng nào: Trợ giúp → Mức sử dụng tính năng. Số liệu chỉ nằm trên máy. Xem [hướng dẫn](guides/USAGE-METER.md).
+- Sửa lỗi “A JavaScript error occurred in the main process … EPIPE” khi chương trình đã mở ứng dụng (cửa sổ lệnh, công cụ kiểm thử) đóng trước ứng dụng.
 - Cửa sổ không còn bị “Not Responding” với tài liệu dài khi phần mềm khác đọc nội dung ứng dụng qua cơ chế trợ năng. Người dùng trình đọc màn hình bật lại trong menu Trợ giúp.
-- Công cụ dự án (Ctrl + K): kiểm tra trước khi xuất, tìm và thay thế toàn dự án, dàn ý nhiều chương, ghi chú cục bộ. Xem [hướng dẫn](PROJECT-TOOLS.md).
+- Công cụ dự án (Ctrl + K): kiểm tra trước khi xuất, tìm và thay thế toàn dự án, dàn ý nhiều chương, ghi chú cục bộ. Xem [hướng dẫn](guides/PROJECT-TOOLS.md).
 - Nhập và xuất Markdown (kèm tiêu đề, tác giả, ngày), nhập CSL JSON từ Zotero, dán bảng từ Excel, so sánh hai phiên bản bất kỳ.
 - Nhận diện giới hạn, tổng và tích phân có cận.
 - Xuất Word chờ chuyển đổi LaTeX hoàn tất; khôi phục mã LaTeX mở thành bản sao riêng.
 - Biber trên Windows có 120 giây cho lần khởi động đầu của MiKTeX.
 - `app.asar` giảm từ 127 MB xuống 7 MB.
-- Gõ trong tài liệu dài nhanh hơn: 3.000 đoạn có công thức lặp, độ trễ gõ trung vị 88 → 34 ms. Xem [số đo](PERFORMANCE-0.8.0.md).
-- Nhật ký khôi phục, khôi phục theo chương hoặc đoạn, ghim bản lưu, danh mục từ viết tắt và ký hiệu. Xem [0.8.0](UPGRADE-0.8.0.md).
+- Gõ trong tài liệu dài nhanh hơn: 3.000 đoạn có công thức lặp, độ trễ gõ trung vị 88 → 34 ms. Xem [số đo](development/PERFORMANCE-0.8.0.md).
+- Nhật ký khôi phục, khôi phục theo chương hoặc đoạn, ghim bản lưu, danh mục từ viết tắt và ký hiệu. Xem [0.8.0](releases/UPGRADE-0.8.0.md).
+- Nhập PDF thành bản thảo, giữ công thức, bảng và hình khi cài thêm bộ đọc MinerU (khoảng 1,3 GB, chạy trên máy). Xem [hướng dẫn](guides/PDF-IMPORT.md).
 - Chính tả tiếng Việt ngoại tuyến, nhập Excel và Zotero, bấm cảnh báo tràn lề PDF để mở dòng LaTeX.
 - Sửa mất chữ khi nhảy về đầu tài liệu bắt đầu bằng bảng.
+- Bôi đen và gõ trong tài liệu dài bớt giật: đoạn văn ngoài màn hình không còn bị tính lại ở mỗi thao tác, và gõ trong cùng một dòng không còn chia trang lại cả bài. Xem [số đo](development/PERFORMANCE-0.8.0.md#độ-mượt-khi-bôi-đen-gõ-và-cuộn).
+- Mã nguồn: sắp xếp lại thư mục theo chức năng, không thay đổi gì với người dùng. Xem [kiến trúc](development/ARCHITECTURE.md#cấu-trúc-thư-mục).
 
 ## 0.7.3 — soạn tài liệu dài mượt hơn
 
@@ -48,7 +59,7 @@ Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua m
 - Lịch sử phiên bản theo từng tài liệu, có so sánh khác biệt và khôi phục thành bản sao.
 - Gộp chỗ trùng: một thanh trạng thái, một nhãn “Đã lưu”, Cài đặt tách thành Cài đặt / Thiết lập tài liệu / Lịch sử phiên bản, nhập/xuất gom về menu Tệp; bỏ logo, dòng “Writing Studio”, thanh quy trình và thẻ “Thư mục & tài liệu”.
 - Sửa lỗi: gõ rất nhanh có thể làm trình soạn thảo báo lỗi “vòng cập nhật” (có từ 0.6.x, do bộ kiểm tra chính tả cập nhật trạng thái sau mỗi phím); đang chờ Gemini trả lời thì các nút ở dải công cụ bị khóa để không đóng mất ngăn AI; khung PDF báo “Có thay đổi chưa cập nhật” giống thanh trạng thái; biên dịch lỗi xong không còn chọn đè lên đoạn mã LaTeX bạn đang bôi đen.
-- Chi tiết: [UPGRADE-0.7.0](UPGRADE-0.7.0.md).
+- Chi tiết: [UPGRADE-0.7.0](releases/UPGRADE-0.7.0.md).
 
 ## 0.6.16 — thư mục và tài liệu kiểu Google Drive
 
@@ -56,7 +67,7 @@ Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua m
 - Menu “⋯” cho thư mục và tài liệu: đổi tên, tạo bản sao, chuyển sang thư mục khác, xóa (xác nhận ngay trong menu, vẫn tự sao lưu trước khi xóa). Nhấp đúp để đổi tên tại chỗ.
 - Nút “+ Mới” và menu “Tệp” trên thanh tiêu đề gom tạo mới, mở thư mục, nhập, tải xuống (PDF/Word/.vls), lưu ngay và lịch sử phiên bản.
 - Nhập Word/LaTeX vào thư mục đang mở thay vì tạo dự án mới mỗi lần; tên thư mục tự thêm “(2)” khi trùng; thư mục rỗng sau khi chuyển tài liệu tự được xóa. Tài liệu được chuyển nhận mã mới để đồng bộ coi như xóa ở thư mục cũ và tạo ở thư mục mới.
-- Chi tiết: [UPGRADE-0.6.16](UPGRADE-0.6.16.md).
+- Chi tiết: [UPGRADE-0.6.16](releases/UPGRADE-0.6.16.md).
 
 ## 0.6.15 — xem PDF mượt, tài liệu dài nhanh hơn
 
@@ -66,7 +77,7 @@ Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua m
 - Tìm tài liệu ở thanh điều hướng không cần gõ dấu (“tai lieu” tìm thấy “Tài liệu”), giống Bảng lệnh.
 - Quản lý tài liệu: thời điểm “sửa lần cuối” chỉ đổi khi nội dung hoặc tên tài liệu thay đổi; mở tài liệu, chuyển tab hay đổi giao diện không còn ghi đè.
 - Xuất PDF: báo “Đã lưu …” khi xong; lỗi hiện thành thông báo trong ứng dụng thay cho hộp `alert`; ghi qua tệp tạm nên tệp cũ không bị hỏng khi ghi lỗi, và báo rõ khi tệp đang mở trong trình đọc PDF (Windows).
-- Chi tiết: [UPGRADE-0.6.15](UPGRADE-0.6.15.md).
+- Chi tiết: [UPGRADE-0.6.15](releases/UPGRADE-0.6.15.md).
 
 ## 0.6.14 — rà soát toàn hệ thống
 
@@ -76,38 +87,38 @@ Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua m
 - Backend: nhớ đường dẫn XeLaTeX, dọn tiến trình XeLaTeX ấm an toàn, giới hạn ảnh 30 ảnh/12 MiB, `openout_any=p`, cấu hình Biber riêng và chặn nguồn từ xa; tìm TeX Live/TinyTeX trên Windows.
 - Electron: lưu khi Windows đăng xuất/tắt máy, workspace chịu được tệp bị khóa tạm thời, ghi thiết lập cập nhật nguyên tử, sửa nhận diện bản cài NSIS.
 - Tài liệu cũ chuyển vào [docs/archive](archive/README.md).
-- Chi tiết: [UPGRADE-0.6.14](UPGRADE-0.6.14.md).
+- Chi tiết: [UPGRADE-0.6.14](releases/UPGRADE-0.6.14.md).
 
 ## 0.6.6–0.6.13 — bảng Word, Abstract và đóng gói macOS
 
 - Sửa hàng tiêu đề bảng bị lặp khi nhập Word; căn giữa tiêu đề Abstract trong PDF.
 - 0.6.7–0.6.13 chỉ sửa quy trình chuẩn bị TeX Live và chữ ký khi tạo bộ cài macOS.
-- Chi tiết: [UPGRADE-0.6.6](archive/UPGRADE-0.6.6.md), [UPGRADE-0.6.13](UPGRADE-0.6.13.md).
+- Chi tiết: [UPGRADE-0.6.6](releases/UPGRADE-0.6.6.md), [UPGRADE-0.6.13](releases/UPGRADE-0.6.13.md).
 
 ## 0.6.5 — công thức trong ghi chú bảng
 
 - Soạn công thức ngay trong ghi chú bằng cùng hộp thoại công thức của bản thảo; chèn đúng vị trí, bấm sửa và hoàn tác/làm lại.
 - Giữ công thức trong PDF và công thức Office chỉnh sửa được khi xuất Word.
-- Chi tiết: [UPGRADE-0.6.5](archive/UPGRADE-0.6.5.md).
+- Chi tiết: [UPGRADE-0.6.5](releases/UPGRADE-0.6.5.md).
 
 ## 0.6.4 — khôi phục form bảng học thuật
 
 - Trả mặc định về booktabs ba đường kẻ như trước lần đổi lưới; giữ đường kẻ PDF đủ rộng.
 - Nhận diện hàng đầu in đậm từ Word để bản thảo/PDF/Word có đúng hàng tiêu đề.
-- Chi tiết: [UPGRADE-0.6.4](archive/UPGRADE-0.6.4.md).
+- Chi tiết: [UPGRADE-0.6.4](releases/UPGRADE-0.6.4.md).
 
 ## 0.6.3 — sửa đường kẻ bảng và công thức có số
 
 - Biên dịch lại longtable để đường kẻ đủ độ rộng; bảng chưa chọn kiểu mặc định kẻ lưới.
 - Render riêng công thức display/inline, giữ `\tag{1}` ở bản thảo thay vì hiện mã nguồn.
-- Chi tiết: [UPGRADE-0.6.3](archive/UPGRADE-0.6.3.md).
+- Chi tiết: [UPGRADE-0.6.3](releases/UPGRADE-0.6.3.md).
 
 ## 0.6.2 — tối ưu backend và sửa lỗi vòng tiếp theo
 
 - Tra PDF cache trước giải mã tệp đính kèm; không lưu kết quả của tác vụ đã hủy. Đưa xử lý AST xuất Word vào worker và bỏ bản sao thừa đầu ra Pandoc.
 - Giữ văn bản khi phục hồi định dạng lỗi; sửa text rỗng, danh sách Word và mark code lồng liên kết/in đậm.
 - Chặn AI áp kết quả source cũ; tháo DMG khi mount thất bại hoặc bị hủy.
-- Chi tiết và phạm vi đo hiệu năng: [UPGRADE-0.6.2](archive/UPGRADE-0.6.2.md).
+- Chi tiết và phạm vi đo hiệu năng: [UPGRADE-0.6.2](releases/UPGRADE-0.6.2.md).
 
 ## 0.6.1 — rà soát hệ thống và bảo toàn dữ liệu
 
@@ -115,7 +126,7 @@ Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua m
 - Chặn nhập sao lưu bị mất dữ liệu do chuẩn hóa; giữ nội dung Word trong chú thích, ảnh trùng tên khác thư mục và các ô gộp bảng lớn.
 - Sửa trạng thái cập nhật khi kiểm tra lại/tải/cài đồng thời; sao lưu nguyên tử và khôi phục app cũ khi xác minh bản thay thế thất bại.
 - Đưa kiểm tra DOCX vào worker có hỗ trợ hủy; tăng kiểm tra dữ liệu gốc trước nâng cấp.
-- Chi tiết: [UPGRADE-0.6.1](archive/UPGRADE-0.6.1.md).
+- Chi tiết: [UPGRADE-0.6.1](releases/UPGRADE-0.6.1.md).
 
 - **Khung tài liệu trực quan**: mở từ biểu tượng cấu trúc trên thanh trên hoặc bảng lệnh; sơ đồ các tiêu đề, đoạn văn, bảng, ảnh và công thức cập nhật theo bản thảo, đánh dấu khối đang chọn và cho phép bấm để đến đúng vị trí. Màn hình rộng dùng khung bên cạnh, màn hình nhỏ dùng ngăn có hỗ trợ bàn phím.
 - **Trang & lề**: sơ đồ khổ giấy và vùng in với tiêu đề, tác giả, Abstract, mục lục; chỉnh A4/A5/Letter, lề, cỡ chữ, giãn dòng ngay trong khung. Lưu cùng thiết lập tài liệu; khóa chỉnh khi xem Tổng hợp hoặc PDF đang lấy source LaTeX riêng. Sơ đồ chỉ minh họa bố cục, phân trang thật vẫn xem ở Bản in.
@@ -127,7 +138,7 @@ Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua m
 - Nút **Đồng bộ** trên thanh công cụ và trong bảng lệnh. Bỏ khối thống kê/thời gian đọc lặp ở thanh bên.
 - Sửa PATH Windows khi kiểm tra/chạy khác nền tảng; chống đường dẫn MiKTeX trùng do khác cách viết.
 - Kiểm tra gói ứng dụng có đầy đủ dịch vụ mới và chạy ghép hai app đóng gói, tránh trường hợp mã nguồn đã cập nhật nhưng ứng dụng đã cài vẫn thiếu tính năng.
-- Chi tiết: [UPGRADE-0.6.0](archive/UPGRADE-0.6.0.md).
+- Chi tiết: [UPGRADE-0.6.0](releases/UPGRADE-0.6.0.md).
 
 ### Các cải tiến đã tích lũy trước 0.6.0
 
@@ -135,9 +146,9 @@ Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua m
 - **PDF**: **Cập nhật PDF** và **Thử lại** biên dịch mới tài liệu hiện tại; bỏ nút xóa toàn bộ cache trong Hệ thống cùng API/IPC riêng. Biên dịch tự động vẫn dùng cache. Bảng Hệ thống đọc đúng môi trường web và chỉ hiện hướng dẫn cài công cụ đang thiếu.
 - **Điều hướng**: giữ một nhóm chọn chế độ Soạn thảo / Soạn + PDF / LaTeX / Bản in; thanh quy trình chỉ báo trạng thái source và PDF. Bỏ tùy chọn thử nghiệm đổi vị trí thanh chế độ trên/dưới.
 
-- **Chính tả tiếng Anh**: hai từ điển Anh Mỹ/Anh Anh cục bộ, quét bản thảo và source LaTeX trong worker, gạch chân và tối đa 5 gợi ý, sửa/undo, bỏ qua, từ điển cá nhân có nhập/xuất. Có kiểm tra title, Abstract, caption ảnh/bảng và footnote; bảo vệ công thức/citation/code và cấu trúc source. Thiết lập lưu theo tài liệu; từ cá nhân ghi nguyên tử riêng trong userData. Xem [ENGLISH-SPELLCHECK.md](ENGLISH-SPELLCHECK.md).
+- **Chính tả tiếng Anh**: hai từ điển Anh Mỹ/Anh Anh cục bộ, quét bản thảo và source LaTeX trong worker, gạch chân và tối đa 5 gợi ý, sửa/undo, bỏ qua, từ điển cá nhân có nhập/xuất. Có kiểm tra title, Abstract, caption ảnh/bảng và footnote; bảo vệ công thức/citation/code và cấu trúc source. Thiết lập lưu theo tài liệu; từ cá nhân ghi nguyên tử riêng trong userData. Xem [ENGLISH-SPELLCHECK.md](guides/ENGLISH-SPELLCHECK.md).
 
-- **Trợ lý AI Gemini**: nhập API key Google AI Studio trong **Quản lý → Trợ lý AI**; key mã hóa bằng Keychain/DPAPI, chỉ tiến trình chính giữ. Viết lại học thuật, sửa ngữ pháp, dịch Anh/Việt, tạo Abstract, giải thích lỗi XeLaTeX. Xem trước nội dung gửi đi; khi thay giữ nguyên công thức, trích dẫn, tham chiếu và hoàn tác được một bước. Xem [AI-GEMINI.md](AI-GEMINI.md).
+- **Trợ lý AI Gemini**: nhập API key Google AI Studio trong **Quản lý → Trợ lý AI**; key mã hóa bằng Keychain/DPAPI, chỉ tiến trình chính giữ. Viết lại học thuật, sửa ngữ pháp, dịch Anh/Việt, tạo Abstract, giải thích lỗi XeLaTeX. Xem trước nội dung gửi đi; khi thay giữ nguyên công thức, trích dẫn, tham chiếu và hoàn tác được một bước. Xem [AI-GEMINI.md](guides/AI-GEMINI.md).
 - **Backend**: thêm fuzz test cho đường dẫn tài nguyên, base64, gói Word, năm in Crossref và cắt chuỗi UTF-8. Chặn thêm tên tệp Windows dành riêng `CONIN$`, `CONOUT$`, `COM¹–³`, `LPT¹–³` và dạng có dấu cách như `CON .png`.
 
 - **Chính tả — sửa lỗi**: từ cá nhân được chấp nhận ở dạng VIẾT HOA TOÀN BỘ (tiêu đề), giống từ điển chuẩn. Kết quả quét đến trễ so với nội dung đang gõ không còn tạo gạch chân sai vị trí hoặc gây lỗi trình soạn thảo; chỉ đánh dấu những vị trí còn đúng từ đã quét.
@@ -149,7 +160,7 @@ Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua m
 
 ## 0.5.7 — tự động cập nhật, quay lại Windows
 
-- Tự động cập nhật trên macOS và Windows: app kiểm tra GitHub Releases khi mở và mỗi 6 giờ, tải bộ cài của đúng hệ điều hành, kiểm tra SHA-256, lưu tài liệu và tạo điểm khôi phục rồi cài và mở lại. Quản lý trong **Quản lý → Hệ thống → Cập nhật ứng dụng**. Chi tiết: [AUTO-UPDATE.md](AUTO-UPDATE.md).
+- Tự động cập nhật trên macOS và Windows: app kiểm tra GitHub Releases khi mở và mỗi 6 giờ, tải bộ cài của đúng hệ điều hành, kiểm tra SHA-256, lưu tài liệu và tạo điểm khôi phục rồi cài và mở lại. Quản lý trong **Quản lý → Hệ thống → Cập nhật ứng dụng**. Chi tiết: [AUTO-UPDATE.md](guides/AUTO-UPDATE.md).
 - Windows: bộ cài NSIS x64 cài cho người dùng hiện tại (không cần admin), kèm Pandoc; dùng MiKTeX/TeX Live trên máy. Dữ liệu dùng chung với bản Portable cũ ở `%APPDATA%\latex-word-studio`.
 - macOS: build hoạt động với Xcode 26 (`lipo -verify_arch` từng kiến trúc). Bộ cài DMG không đổi.
 - Mã nguồn chia theo nền tảng: `mac/`, `win/`, `electron/mac`, `electron/win`.
@@ -193,7 +204,7 @@ Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua m
 
 ## 0.5.0 — đồng bộ LAN Windows/macOS
 
-- Bảng Đồng bộ LAN: làm máy chủ, ghép bằng mã dùng một lần, tự đồng bộ mỗi 5 giây, đồng bộ ngay và ngắt quyền từng máy. Hướng dẫn: [LAN-SYNC.md](LAN-SYNC.md).
+- Bảng Đồng bộ LAN: làm máy chủ, ghép bằng mã dùng một lần, tự đồng bộ mỗi 5 giây, đồng bộ ngay và ngắt quyền từng máy. Hướng dẫn: [LAN-SYNC.md](guides/LAN-SYNC.md).
 - Giữ ID, sửa offline, tài nguyên/mẫu, dấu xóa, xem trước xung đột và giữ cả hai bản. Dữ liệu mã hóa AES-256-GCM bằng khóa riêng từng máy; không truyền quyền tin cậy LaTeX.
 - Thoát ứng dụng chỉ dừng backend sau khi lưu thành công; lỗi ghi hủy thoát.
 - Menu native macOS, dò Pandoc Homebrew, kiểm tra universal backend/Pandoc, checksum DMG.

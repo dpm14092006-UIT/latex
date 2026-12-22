@@ -1,7 +1,9 @@
-import { SpellcheckEngine } from '../services/SpellcheckEngine.js'
-import { latexSpellcheckSegments } from '../services/LatexSpellcheckScanner.js'
+import { SpellcheckEngine } from '../services/spellcheck/SpellcheckEngine.js'
+import { latexSpellcheckSegments } from '../services/spellcheck/LatexSpellcheckScanner.js'
 
-let engine, signature = '', generation = 0
+// Each lane cancels only its own older work (see SpellcheckClient).
+const generations = { scan: 0, suggest: 0 }
+let engine, signature = ''
 async function load(message) {
   const next = JSON.stringify([message.locale, message.words])
   if (engine && next === signature) return engine
@@ -17,11 +19,13 @@ async function load(message) {
 }
 
 self.onmessage = async ({ data: message }) => {
-  const current = ++generation
+  const lane = message.type === 'cancel' ? (message.lane === 'suggest' ? 'suggest' : 'scan') : message.type === 'suggest' ? 'suggest' : 'scan'
+  const current = ++generations[lane]
+  const isCurrent = () => current === generations[lane]
   if (message.type === 'cancel') return
   try {
     const checker = await load(message)
-    if (current !== generation) return
+    if (!isCurrent()) return
     if (message.type === 'suggest') {
       self.postMessage({ id: message.id, suggestions: checker.suggest(message.word) })
       return
@@ -47,7 +51,7 @@ self.onmessage = async ({ data: message }) => {
         offset = end
         if (batchBytes >= 8000 || performance.now() - lastYield >= 8) {
           await new Promise(resolve => setTimeout(resolve, 0))
-          if (current !== generation) return
+          if (!isCurrent()) return
           batchBytes = 0; lastYield = performance.now()
         }
       }
@@ -55,6 +59,6 @@ self.onmessage = async ({ data: message }) => {
     }
     self.postMessage({ id: message.id, errors, truncated })
   } catch (error) {
-    if (current === generation) self.postMessage({ id: message.id, error: error.message || 'Không thể kiểm tra chính tả.' })
+    if (isCurrent()) self.postMessage({ id: message.id, error: error.message || 'Không thể kiểm tra chính tả.' })
   }
 }

@@ -80,7 +80,7 @@ func spawnWarmXeLatex(directory string) (*warmTeX, error) {
 	if err != nil {
 		return nil, err
 	}
-	args := []string{"-interaction=nonstopmode", "-halt-on-error", "-file-line-error", "-no-shell-escape", "-no-pdf", "-output-directory", directory}
+	args := []string{"-interaction=nonstopmode", "-halt-on-error", "-file-line-error", "-no-shell-escape", "-synctex=1", "-no-pdf", "-output-directory", directory}
 	command := exec.Command(executable, args...)
 	command.Dir = directory
 	command.WaitDelay = 2 * time.Second
