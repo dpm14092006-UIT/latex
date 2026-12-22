@@ -96,7 +96,7 @@ Giao diện mới chạy đủ các màn hình trên Windows và là mặc đị
 - Đã chạy: `test:unit` 631 đạt, 3 bỏ qua, 0 lỗi; `go vet` và `go test` đạt; ESLint 0 lỗi; `check:architecture` đạt; `npm run build` đạt.
 - `tests/ui`: mọi bài đạt. Khi chạy ba bài cùng lúc, 14 bài hỏng vì dùng chung bộ đệm Vite; chạy lần lượt thì đạt. `tests/ui/sheet-ui.mjs` kiểm tra giao diện mới; các bài viết cho bản cũ gọi `useClassicUi`.
 - `tests/desktop` trên app Electron thật: AI, PDF nền tối, đánh số mục, phím tắt, khôi phục PDF, bố cục xem trước, chính tả, thoát khi lưu lỗi và bài tổng hợp đều đạt.
-- Kiểm tra trên bản gộp với phần CV và bộ đếm sử dụng: `test:upgrade` 23/23, đồng bộ LAN và đồng bộ dự án trên app Electron, các bài biên dịch PDF, Word, bảng và Excel đều đạt. Cả 34 bài `tests/ui` đạt; bài nào trượt lúc máy quá tải thì đạt khi chạy riêng. `audit:ci` còn báo lỗ hổng ở công cụ đóng gói (`plist` qua `electron-builder`, `semver`), không nằm trong app.
+- Kiểm tra trên bản gộp với phần CV và bộ đếm sử dụng: `test:upgrade` 23/23, đồng bộ LAN và đồng bộ dự án trên app Electron, các bài biên dịch PDF, Word, bảng và Excel đều đạt. Cả 34 bài `tests/ui` đạt; bài nào trượt lúc máy quá tải thì đạt khi chạy riêng. `audit:ci` đạt sau khi nâng `semver` lên 7.8.6 và tạm bỏ qua cảnh báo `plist` (chỉ dùng khi đóng gói, chờ `electron-builder` nâng cấp).
 - Đã chụp và xem lại ở hai chế độ: viết, bảng, Soi mã, Soi bản in, đối chiếu, xuất PDF, bảng lệnh, cài đặt, khung tài liệu, lịch sử, chính tả, menu, các hộp thoại, màn hình chính, chọn nhiều; cửa sổ 760, 1000, 1240, 1440 và 1920 px không tràn ngang.
 - Chưa làm: đo lại độ trễ gõ và thời gian biên dịch với giao diện mới; kiểm tra trên macOS, Docker và trình đọc màn hình; thử màn hình chính với 200 tài liệu.
 
