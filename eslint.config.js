@@ -28,19 +28,19 @@ export default defineConfig([
     },
   },
   {
-    files: ['electron/**/*.{js,cjs,mjs}', 'scripts/**/*.{js,cjs,mjs}', 'mac/**/*.{js,cjs,mjs}', 'win/**/*.{js,cjs,mjs}', 'vite.config.js'],
+    files: ['{electron,packaging,scripts,tests}/**/*.{js,cjs,mjs}', 'vite.config.js'],
     languageOptions: { globals: globals.node },
   },
   {
-    files: ['scripts/desktop-smoke.mjs', 'scripts/monochrome-ui-smoke.mjs', 'scripts/lan-sync-desktop.mjs', 'scripts/quit-failure-desktop.mjs', 'scripts/spellcheck-ui.mjs', 'scripts/spellcheck-desktop.mjs'],
+    files: ['tests/desktop/desktop-smoke.mjs', 'tests/ui/monochrome-ui-smoke.mjs', 'tests/desktop/lan-sync-desktop.mjs', 'tests/desktop/quit-failure-desktop.mjs', 'tests/ui/spellcheck-ui.mjs', 'tests/desktop/spellcheck-desktop.mjs'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {
-    files: ['src/services/ArchiveService.js', 'src/services/ProjectAssets.js', 'src/services/WordDocument.js'],
+    files: ['src/services/workspace/ArchiveService.js', 'src/services/workspace/ProjectAssets.js', 'src/services/exchange/WordDocument.js'],
     rules: { 'no-control-regex': 'off' },
   },
   {
-    files: ['electron/**/*.cjs', 'mac/**/*.cjs', 'win/**/*.cjs'],
+    files: ['{electron,packaging,tests}/**/*.cjs'],
     languageOptions: { sourceType: 'commonjs' },
   },
 ])

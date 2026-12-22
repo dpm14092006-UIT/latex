@@ -75,6 +75,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("GET /api/environment", s.environment)
 	mux.HandleFunc("POST /api/compile", s.compile)
+	mux.HandleFunc("GET /api/positions/{digest}", s.positions)
 	mux.HandleFunc("POST /api/word/import", s.importWord)
 	mux.HandleFunc("POST /api/word/export", s.exportWord)
 	mux.HandleFunc("POST /api/markdown/import", s.markdown(false))

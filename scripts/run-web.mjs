@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { access } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import backendClient from '../electron/backend-client.cjs'
+import backendClient from '../electron/app/backend-client.cjs'
 
 const { startGoBackend } = backendClient
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)))

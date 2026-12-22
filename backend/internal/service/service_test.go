@@ -482,16 +482,16 @@ func buildZip(t *testing.T, names ...string) []byte {
 }
 
 func TestValidateWordZip(t *testing.T) {
-	if err := validateWordZip(buildZip(t, "[Content_Types].xml", "word/document.xml")); err != nil {
+	if err := validateWordZipContext(context.Background(), buildZip(t, "[Content_Types].xml", "word/document.xml")); err != nil {
 		t.Fatalf("valid zip rejected: %v", err)
 	}
-	if err := validateWordZip(buildZip(t, "word/document.xml", "WORD/Document.xml")); err == nil {
+	if err := validateWordZipContext(context.Background(), buildZip(t, "word/document.xml", "WORD/Document.xml")); err == nil {
 		t.Error("duplicate (case-insensitive) names should be rejected")
 	}
-	if err := validateWordZip(buildZip(t, "../evil.xml")); err == nil {
+	if err := validateWordZipContext(context.Background(), buildZip(t, "../evil.xml")); err == nil {
 		t.Error("unsafe path should be rejected")
 	}
-	if err := validateWordZip([]byte("not a zip")); err == nil {
+	if err := validateWordZipContext(context.Background(), []byte("not a zip")); err == nil {
 		t.Error("garbage should be rejected")
 	}
 }

@@ -1,6 +1,0 @@
-export * from './bibliography/citation-style.js'
-export * from './bibliography/bibtex-parser.js'
-export * from './bibliography/reference-display.js'
-export * from './bibliography/citation-analysis.js'
-export * from './bibliography/bibtex-edit.js'
-export * from './bibliography/reference-import.js'

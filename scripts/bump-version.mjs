@@ -1,7 +1,7 @@
 // Bumps the app version everywhere the build reads it, then optionally commits and tags.
 //   node scripts/bump-version.mjs patch|minor|major|X.Y.Z [--commit] [--dry-run]
 // Pushing the resulting vX.Y.Z tag runs .github/workflows/release.yml, which publishes
-// the DMG that installed apps pick up through electron/updater.cjs.
+// the DMG that installed apps pick up through electron/app/updater.cjs.
 import { execFileSync } from 'node:child_process'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -53,7 +53,7 @@ async function main() {
   const next = applyVersion(pkgText, lockText, version)
   await writeFile(pkgPath, next.pkgText)
   if (next.lockText) await writeFile(lockPath, next.lockText)
-  const notes = join('docs', `UPGRADE-${version}.md`)
+  const notes = join('docs', 'releases', `UPGRADE-${version}.md`)
   const hasNotes = await access(join(root, notes)).then(() => true, () => false)
   if (!hasNotes) console.log(`Gợi ý: viết ${notes}; workflow phát hành dùng tệp này làm ghi chú hiển thị trong app.`)
   if (!commit) {

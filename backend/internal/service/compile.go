@@ -84,6 +84,7 @@ type compileFlight struct {
 type latexService struct {
 	queue          *compileQueue
 	cache          *pdfCache
+	positions      *positionStore
 	controllers    map[uint64]context.CancelFunc
 	nextController uint64
 	flights        map[string]*compileFlight
@@ -106,7 +107,7 @@ func newLatexService() *latexService {
 	restrictTexFileAccess()
 	preferTexOnPath()
 	workers := newWorkerController()
-	s := &latexService{queue: newCompileQueue(workers.initial, 8), cache: newPDFCache(), controllers: make(map[uint64]context.CancelFunc), flights: make(map[string]*compileFlight), workers: workers, compileTimes: newDurationStats(), stopMaintain: make(chan struct{})}
+	s := &latexService{queue: newCompileQueue(workers.initial, 8), cache: newPDFCache(), positions: newPositionStore(), controllers: make(map[uint64]context.CancelFunc), flights: make(map[string]*compileFlight), workers: workers, compileTimes: newDurationStats(), stopMaintain: make(chan struct{})}
 	s.warm = newWarmPool(currentWarmConfig())
 	s.warm.setWorkerLimit(workers.initial)
 	s.compileFn = s.compileDocument
@@ -388,7 +389,8 @@ func (s *latexService) runFlight(ctx context.Context, key, latex string, files [
 		return nil, errClientCancelled
 	}
 	started := time.Now()
-	pdf, err := s.compileFn(ctx, latex, files)
+	var positions []byte
+	pdf, err := s.compileFn(context.WithValue(ctx, positionsKey{}, &positions), latex, files)
 	// Cancellation can arrive after the final process exits, while its PDF is
 	// being read or cleaned up. Never publish a result from abandoned work.
 	if ctx.Err() != nil {
@@ -406,6 +408,7 @@ func (s *latexService) runFlight(ctx context.Context, key, latex string, files [
 		return nil, err
 	}
 	s.cache.putLayout(key, pdf, layoutValue(ctx))
+	s.positions.put(pdfDigest(pdf), positions)
 	return pdf, nil
 }
 
@@ -636,6 +639,7 @@ func (s *latexService) compileDocument(ctx context.Context, latex string, files 
 	if out, ok := ctx.Value(layoutKey{}).(*string); ok && logErr == nil {
 		*out = layoutWarnings(log, latex)
 	}
+	recordPositions(ctx, directory)
 	return readCompiledPDF(pdf)
 }
 
@@ -845,7 +849,7 @@ func readCompiledPDF(pdf string) ([]byte, error) {
 }
 
 func runXeLatex(ctx context.Context, source, directory string, noPDF bool) error {
-	args := []string{"-interaction=nonstopmode", "-halt-on-error", "-file-line-error", "-no-shell-escape"}
+	args := []string{"-interaction=nonstopmode", "-halt-on-error", "-file-line-error", "-no-shell-escape", "-synctex=1"}
 	if os.Getenv("VIETLATEX_SANDBOX") == "docker" {
 		if noPDF {
 			args = append(args, "-no-pdf")

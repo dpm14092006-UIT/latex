@@ -1,10 +1,13 @@
-import { FileUp, Upload } from 'lucide-react'
-import { MAX_LATEX_SOURCE_BYTES } from '../services/DocumentLimits.js'
-import { exportLatexProject, exportWorkspace, importWorkspace } from '../services/ArchiveService.js'
-import { writeWord } from '../services/WordDocument.js'
-import { checkWordExport, matchingConversion } from '../services/ConversionGuard.js'
-import { sanitizeSettings } from '../services/DocumentSettings.js'
-import { createTask } from '../services/WorkspaceData.js'
+import { FileUp, Upload, X } from 'lucide-react'
+import { MAX_LATEX_SOURCE_BYTES } from '../services/document/DocumentLimits.js'
+import { exportLatexProject, exportWorkspace, importWorkspace } from '../services/workspace/ArchiveService.js'
+import { writeWord } from '../services/exchange/WordDocument.js'
+import { checkWordExport, matchingConversion } from '../services/document/ConversionGuard.js'
+import { sanitizeSettings } from '../services/document/DocumentSettings.js'
+import { createTask } from '../services/workspace/WorkspaceData.js'
+
+// A PDF can take minutes; the import menu offers to stop it meanwhile.
+let readingPdf = false
 
 export function createFileActions({
   editor, editorTaskIdRef, activeTask, sourceEditedRef, sourceDraftRef, lastSourceSyncRef,
@@ -37,7 +40,7 @@ export function createFileActions({
     if (warning && !window.confirm(warning)) return
     if (format === 'Markdown') {
       const snapshot = editor.getJSON()
-      const { writeMarkdown } = await import('../services/MarkdownDocument.js')
+      const { writeMarkdown } = await import('../services/exchange/MarkdownDocument.js')
       await writeMarkdown(snapshot, title, settings, activeDocumentTemplate?.source)
       return 'Đã xuất Markdown. Tiêu đề, tác giả và ngày nằm ở đầu tệp; bố cục trang và kiểu chữ được giản lược. Hãy lưu thêm gói sao lưu để giữ nguyên dự án.'
     }
@@ -45,13 +48,31 @@ export function createFileActions({
     return 'Đã xuất Word. Trích dẫn và danh mục tài liệu theo kiểu đã chọn; tham chiếu chéo được giữ dưới dạng tên nhãn — hãy rà soát bố cục trong Word.'
   }
   const importExcelFile = async file => {
-    const { readExcel } = await import('../services/ExcelDocument.js')
+    const { readExcel } = await import('../services/exchange/ExcelDocument.js')
     const result = await readExcel(file)
     addImportedDocument({ ...createTask(file.name.replace(/\.xlsx$/i, '') || 'Excel', result.document), sourceTrusted: false })
     return 'Đã nhập ' + result.sheets + ' trang tính Excel thành bảng trong tài liệu mới. Chỉ lấy dữ liệu ô hiển thị. ' + result.warnings.join(' ')
   }
+  const importPdfFile = async file => {
+    const { readPdf } = await import('../services/exchange/PdfImport.js')
+    const engine = window.desktopAPI?.pdfEngine
+    if (readingPdf) throw new Error('Đang đọc một PDF khác. Hãy chờ xong hoặc hủy trong menu Tệp → Nhập.')
+    let shown = null
+    const stopProgress = engine?.onProgress(text => {
+      const previous = shown
+      shown = text
+      // Once dismissed or replaced by another message, progress stays out of the way.
+      setWorkspaceNotice(current => previous === null || current === previous ? text : current)
+    })
+    readingPdf = Boolean(engine)
+    let result
+    try { result = await readPdf(file, { engine }) } finally { readingPdf = false; stopProgress?.() }
+    if (!result) return 'Đã hủy nhập PDF.'
+    addImportedDocument({ ...createTask(result.title || file.name.replace(/\.pdf$/i, '') || 'PDF', result.document), sourceTrusted: false })
+    return 'Đã mở PDF thành bản thảo mới. ' + result.warnings.join(' ')
+  }
   const importMarkdownFile = async file => {
-    const { readMarkdown } = await import('../services/MarkdownDocument.js')
+    const { readMarkdown } = await import('../services/exchange/MarkdownDocument.js')
     const result = await readMarkdown(file)
     const { title: name, author, date } = result.metadata
     const task = createTask(name || file.name.replace(/\.(md|markdown)$/i, '') || 'Markdown', result.document)
@@ -74,7 +95,8 @@ export function createFileActions({
     return 'Đã tải gói LaTeX kèm ảnh (.zip).'
   }
   const importMenuItems = [
-    { label: 'Nhập tệp Word (.docx)…', Icon: FileUp, run: () => pickFile('.docx', importWord) },
+    { label: 'Nhập Word hoặc PDF (.docx, .pdf)…', Icon: FileUp, run: () => pickFile('.docx,.pdf,application/pdf', file => /\.pdf$/i.test(file.name) || file.type === 'application/pdf' ? importPdfFile(file) : importWord(file)) },
+    ...(readingPdf ? [{ label: 'Hủy đọc PDF đang chạy', Icon: X, run: () => window.desktopAPI.pdfEngine.cancel() }] : []),
     { label: 'Nhập Excel (.xlsx)…', Icon: FileUp, run: () => pickFile('.xlsx', importExcelFile) },
     { label: 'Nhập Markdown (.md)…', Icon: FileUp, run: () => pickFile('.md,.markdown,text/markdown', importMarkdownFile) },
     { label: 'Nhập dự án LaTeX (.zip)…', Icon: FileUp, run: () => pickFile('.zip', importLatex) },

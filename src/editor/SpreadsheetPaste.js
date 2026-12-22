@@ -1,4 +1,4 @@
-import { MAX_TABLE_COLUMNS } from '../services/DocumentData.js'
+import { MAX_TABLE_COLUMNS } from '../services/document/DocumentData.js'
 
 // Only infer rectangular, multi-row, multi-column grids. Ambiguous or very
 // large clipboard text stays with ProseMirror's normal paste path, untruncated.

@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -123,8 +122,4 @@ func joinOutput(stdout, stderr []byte) string {
 		return string(stdout)
 	}
 	return string(stdout) + "\n" + string(stderr)
-}
-
-func copyLimited(destination io.Writer, source io.Reader, limit int64) (int64, error) {
-	return io.Copy(destination, io.LimitReader(source, limit+1))
 }

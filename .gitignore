@@ -1,5 +1,5 @@
 node_modules/
-build/backend/
+build/
 user-data/
 dist/
 release/
@@ -12,12 +12,9 @@ references/*
 tools/pandoc/
 test-results/
 design-preview/
-artifacts/*
-!artifacts/perf06-image-preview-controlled-clean.json
-!artifacts/perf06-image-preview-large-controlled.json
+artifacts/
 public/mathlive/
 public/spellcheck/
-build/.mac-preflight/
 docs/cleanup-*.json
 docs/cleanup-*.log
 docs/mac-preflight.json

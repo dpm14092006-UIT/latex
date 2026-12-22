@@ -1,13 +1,13 @@
 import { Extension } from '@tiptap/core'
-import { ImageBlock } from '../services/ImageBlock.js'
+import { ImageBlock } from '../services/images/ImageBlock.js'
 import { Plugin, Selection } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
-import { CachedBlockMath as BlockMath, CachedInlineMath as InlineMath } from '../services/CachedMath.js'
+import { CachedBlockMath as BlockMath, CachedInlineMath as InlineMath } from '../services/math/CachedMath.js'
 import { TableRow, TableCell, TableHeader } from '@tiptap/extension-table'
 import TextAlign from '@tiptap/extension-text-align'
-import { AcademicAttributes, AcademicTable, Citation, CrossReference, Footnote } from '../services/AcademicNodes.js'
-import { richTextExtensions } from '../services/RichTextExtensions.js'
+import { AcademicAttributes, AcademicTable, Citation, CrossReference, Footnote } from '../services/document/AcademicNodes.js'
+import { richTextExtensions } from '../services/document/RichTextExtensions.js'
 import { FormulaDelimiters, HeadingRecognition, StableNodeViews, ThreeLevelHeading, UnicodeScriptRecognition } from './EditorExtensions.js'
 
 // The browser puts the caret in a table's or image's non-editable controls when

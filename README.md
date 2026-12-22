@@ -2,7 +2,7 @@
 
 Ứng dụng desktop soạn tài liệu tiếng Việt, nhập công thức trực quan, chỉnh LaTeX và xem PDF. Bản thảo, tài nguyên, sao lưu và chuyển đổi Word được xử lý trên máy. Tra DOI gửi DOI tới doi.org và các dịch vụ metadata liên quan; đồng bộ chỉ hoạt động khi người dùng bật và ghép máy.
 
-Thay đổi từng phiên bản: [nhật ký thay đổi](docs/CHANGELOG.md). Xem [hướng dẫn công cụ dự án](docs/PROJECT-TOOLS.md) và [tối ưu dung lượng desktop](docs/DESKTOP-SIZE.md). Tài liệu khác: [trích dẫn](docs/CITATION-GUIDE.md), [thư viện bảng](docs/TABLE-LIBRARY.md), [nhận diện công thức](docs/MATH-SUGGESTION-RECOGNITION.md), [giao diện](docs/UI-MONOCHROME.md), [repo tham khảo thiết kế](docs/DESIGN-REFERENCES.md).
+Thay đổi từng phiên bản: [nhật ký thay đổi](docs/CHANGELOG.md). Xem [hướng dẫn công cụ dự án](docs/guides/PROJECT-TOOLS.md), [nhập PDF](docs/guides/PDF-IMPORT.md) và [tối ưu dung lượng desktop](docs/development/DESKTOP-SIZE.md). Tài liệu khác: [trích dẫn](docs/guides/CITATION-GUIDE.md), [thư viện bảng](docs/guides/TABLE-LIBRARY.md), [nhận diện công thức](docs/guides/MATH-SUGGESTION-RECOGNITION.md), [giao diện](docs/development/UI-MONOCHROME.md), [repo tham khảo thiết kế](docs/development/DESIGN-REFERENCES.md).
 
 ## Mã nguồn và cấu hình hệ thống
 
@@ -26,44 +26,53 @@ Cấu hình tổng quan:
 | Biên dịch | XeLaTeX, BibTeX/Biber (TeX Live gọn trên Mac; MiKTeX/TeX Live có sẵn trên Windows) | Shell escape tắt, tùy chọn sandbox Docker |
 | Word | Pandoc 3.11 đóng gói, CSL APA cục bộ | Nhập/xuất `.docx` |
 | Môi trường phát triển | Node.js 24 LTS, npm 11, Go 1.26.8+ | Xem mục *Phát triển và đóng gói* |
-| Cập nhật | GitHub Releases | Xem [docs/AUTO-UPDATE.md](docs/AUTO-UPDATE.md) |
+| Cập nhật | GitHub Releases | Xem [docs/guides/AUTO-UPDATE.md](docs/guides/AUTO-UPDATE.md) |
 
-Kiến trúc chi tiết: [ARCHITECTURE.md](ARCHITECTURE.md).
+Kiến trúc chi tiết: [docs/development/ARCHITECTURE.md](docs/development/ARCHITECTURE.md).
 
 ## Cài trên MacBook
 
 Mở `release-desktop/mac/Viet-Latex-Studio-<phiên bản>-universal.dmg`, kéo **Viet Latex Studio.app** vào **Applications** rồi mở app. Bộ cài universal dành cho macOS 26+, gồm Electron, backend Go, Pandoc và TeX Live gọn. Không cần Node/Go/MacTeX riêng để sử dụng các mẫu có sẵn, PDF và Word. Bản cục bộ có chữ ký ad-hoc, chưa notarize bằng Apple Developer ID.
 
-Chi tiết build/cài và giới hạn: [Bộ cài MacBook](mac/docs/MAC-INSTALLER.md).
+Chi tiết build/cài và giới hạn: [Bộ cài MacBook](docs/guides/MAC-INSTALLER.md).
 
 ## Cài trên Windows
 
-Chạy `release-desktop/win/Viet-Latex-Studio-<phiên bản>-Setup.exe` (x64, cài cho người dùng hiện tại, không cần quyền admin). Bản Windows có sẵn Pandoc; XeLaTeX dùng MiKTeX hoặc TeX Live đã cài trên máy. Dữ liệu ở `%APPDATA%\latex-word-studio`, dùng chung với các bản Portable trước. Xem [Bộ cài Windows](win/docs/WINDOWS-INSTALLER.md).
+Chạy `release-desktop/win/Viet-Latex-Studio-<phiên bản>-Setup.exe` (x64, cài cho người dùng hiện tại, không cần quyền admin). Bản Windows có sẵn Pandoc; XeLaTeX dùng MiKTeX hoặc TeX Live đã cài trên máy. Dữ liệu ở `%APPDATA%\latex-word-studio`, dùng chung với các bản Portable trước. Xem [Bộ cài Windows](docs/guides/WINDOWS-INSTALLER.md).
 
 ## Tự động cập nhật
 
-Từ 0.5.7, app tự kiểm tra GitHub Releases và cài bản mới sau khi lưu tài liệu, trên cả macOS và Windows. Quy trình phát hành và cách hoạt động: [docs/AUTO-UPDATE.md](docs/AUTO-UPDATE.md).
+Từ 0.5.7, app tự kiểm tra GitHub Releases và cài bản mới sau khi lưu tài liệu, trên cả macOS và Windows. Quy trình phát hành và cách hoạt động: [docs/guides/AUTO-UPDATE.md](docs/guides/AUTO-UPDATE.md).
 
-## Cấu trúc thư mục theo nền tảng
+## Cấu trúc thư mục
 
-- `mac/`: script build/ký/kiểm tra DMG, cấu hình electron-builder, icon `.icns`, entitlements và tài liệu Mac.
-- `win/`: script build/kiểm tra bộ cài NSIS, cấu hình electron-builder, icon `.ico`, tải Pandoc Windows và tài liệu Windows.
-- `electron/mac`, `electron/win`: môi trường chạy backend riêng từng hệ điều hành. Mã Go riêng nền tảng nằm cạnh mã chung theo quy ước `*_unix.go` / `*_windows.go`.
-- Bộ cài: `release-desktop/mac` và `release-desktop/win`.
+| Thư mục | Nội dung |
+| --- | --- |
+| `backend/` | Dịch vụ Go: biên dịch PDF, Word, DOI. Mã riêng nền tảng đặt theo quy ước `*_unix.go` / `*_windows.go` |
+| `electron/` | Tiến trình desktop; phần riêng từng hệ điều hành ở `electron/platform/mac` và `electron/platform/win` |
+| `src/` | Giao diện React: `components`, `hooks`, `editor`, `services`, `styles`, `workers` |
+| `packaging/` | Đóng gói macOS và Windows (`packaging/mac`, `packaging/win`), biểu tượng và font, máy chủ chuyển tiếp (`packaging/relay`), image Docker cho TeX (`packaging/tex-sandbox`) |
+| `scripts/` | Lệnh build, chạy và phát hành |
+| `tests/` | Kiểm thử đơn vị, Electron, tích hợp, giao diện, desktop và benchmark |
+| `docs/` | Hướng dẫn (`docs/guides`), tài liệu phát triển (`docs/development`), ghi chú phiên bản (`docs/releases`), báo cáo cũ (`docs/archive`) |
+
+`build/`, `dist/`, `artifacts/`, `release-desktop/`, `tools/` và `public/` được tạo khi build hoặc kiểm thử, không đưa vào git. Quy tắc phân lớp và chỗ đặt mã mới: [ARCHITECTURE.md](docs/development/ARCHITECTURE.md#cấu-trúc-thư-mục).
+
+## Dữ liệu ứng dụng
 
 Dữ liệu nằm trong hồ sơ `userData` của Electron, ngoài thư mục cài ứng dụng. Trước khi chuyển máy, dùng **Quản lý tài liệu → Sao lưu** để xuất gói `.vls`. Đóng cửa sổ giữ app chạy; **Cmd+Q** lưu tài liệu rồi thoát.
 
 ## Đồng bộ project qua Internet hoặc LAN
 
-Mở **Quản lý tài liệu → Đồng bộ**, chọn project, cấu hình máy chủ HTTPS rồi **Bật đồng bộ project → Thêm thiết bị**. Máy nhận nhập mã, máy giữ project xác nhận. Dữ liệu mã hóa được trao đổi qua Internet khi các máy cùng trực tuyến; ưu tiên LAN nếu kết nối trực tiếp được. Chỉ project đã chọn được chia sẻ, giữ các project riêng trên máy nhận. Xem [hướng dẫn và triển khai máy chủ chuyển tiếp](docs/INTERNET-SYNC.md). Kho mã chưa có máy chủ công khai mặc định.
+Mở **Quản lý tài liệu → Đồng bộ**, chọn project, cấu hình máy chủ HTTPS rồi **Bật đồng bộ project → Thêm thiết bị**. Máy nhận nhập mã, máy giữ project xác nhận. Dữ liệu mã hóa được trao đổi qua Internet khi các máy cùng trực tuyến; ưu tiên LAN nếu kết nối trực tiếp được. Chỉ project đã chọn được chia sẻ, giữ các project riêng trên máy nhận. Xem [hướng dẫn và triển khai máy chủ chuyển tiếp](docs/guides/INTERNET-SYNC.md). Kho mã chưa có máy chủ công khai mặc định.
 
-Chế độ **Đồng bộ LAN toàn workspace** ở phần mở rộng cuối bảng vẫn dùng được mà không cần Internet. Dữ liệu tự kiểm tra mỗi 5 giây, tiếp tục lưu khi offline, giữ cả hai phiên bản khi cùng sửa. Không tự bật chia sẻ khi cài app. Hai chế độ không chạy đồng thời. Xem [hướng dẫn LAN và xung đột](docs/LAN-SYNC.md).
+Chế độ **Đồng bộ LAN toàn workspace** ở phần mở rộng cuối bảng vẫn dùng được mà không cần Internet. Dữ liệu tự kiểm tra mỗi 5 giây, tiếp tục lưu khi offline, giữ cả hai phiên bản khi cùng sửa. Không tự bật chia sẻ khi cài app. Hai chế độ không chạy đồng thời. Xem [hướng dẫn LAN và xung đột](docs/guides/LAN-SYNC.md).
 
 ## Chức năng
 
 - **Khung tài liệu**: nút biểu tượng cấu trúc trên thanh trên mở sơ đồ các khối trong bản thảo; bấm để đến tiêu đề, đoạn, bảng, ảnh hoặc công thức. Thẻ **Trang & lề** minh họa khổ giấy/vùng in và cho chỉnh nhanh lề, cỡ chữ, giãn dòng, Abstract, mục lục. Màn hình rộng có khung cạnh vùng viết; màn hình nhỏ mở ngăn riêng. Kiểm tra phân trang cuối cùng ở **Bản in**.
 
-- Kiểm tra chính tả tiếng Anh cục bộ (Anh Mỹ/Anh Anh) trong bản thảo và source LaTeX: gạch chân, gợi ý sửa, bỏ qua, từ điển cá nhân có nhập/xuất. Kiểm tra cả Abstract, caption và footnote; bảo vệ công thức và khóa tham chiếu. Bật trên thanh **Chính tả tiếng Anh** theo từng tài liệu. Xem [hướng dẫn và phạm vi](docs/ENGLISH-SPELLCHECK.md).
+- Kiểm tra chính tả tiếng Anh cục bộ (Anh Mỹ/Anh Anh) trong bản thảo và source LaTeX: gạch chân, gợi ý sửa, bỏ qua, từ điển cá nhân có nhập/xuất. Kiểm tra cả Abstract, caption và footnote; bảo vệ công thức và khóa tham chiếu. Bật trên thanh **Chính tả tiếng Anh** theo từng tài liệu. Xem [hướng dẫn và phạm vi](docs/guides/ENGLISH-SPELLCHECK.md).
 
 - Soạn tiêu đề, đậm/nghiêng/gạch chân/gạch bỏ, liên kết, danh sách, trích dẫn, khối mã, ảnh; undo/redo, tìm/thay thế, căn lề.
 - Công thức trong dòng/căn giữa, MathLive có font cục bộ, nhập LaTeX, thư viện mẫu; nhấp công thức để sửa. Nhận dấu `$...$`, `$$...$$`, `\(...\)`, `\[...\]` khi dán, giữ công thức hiện có và định dạng văn bản.
@@ -109,11 +118,11 @@ npm run test:go:race
 npm run desktop:build:mac
 ```
 
-`desktop:build` tạo bộ cài cho hệ điều hành đang chạy (`desktop:build:mac` hoặc `desktop:build:win`). `desktop:build:dir` tạo app universal trong `artifacts/mac-package/mac-universal`; `desktop:verify:mac` kiểm tra app đã đóng gói. DMG và SHA-256 đã qua kiểm tra nằm trong `release-desktop/mac`, Setup.exe Windows trong `release-desktop/win`. Xem [MAC-INSTALLER.md](mac/docs/MAC-INSTALLER.md) và [WINDOWS-INSTALLER.md](win/docs/WINDOWS-INSTALLER.md).
+`desktop:build` tạo bộ cài cho hệ điều hành đang chạy (`desktop:build:mac` hoặc `desktop:build:win`). `desktop:build:dir` tạo app universal trong `artifacts/mac-package/mac-universal`; `desktop:verify:mac` kiểm tra app đã đóng gói. DMG và SHA-256 đã qua kiểm tra nằm trong `release-desktop/mac`, Setup.exe Windows trong `release-desktop/win`. Xem [MAC-INSTALLER.md](docs/guides/MAC-INSTALLER.md) và [WINDOWS-INSTALLER.md](docs/guides/WINDOWS-INSTALLER.md).
 
 Electron chạy backend trên cổng loopback ngẫu nhiên với token riêng. Backend tự tìm bộ TeX/Pandoc trong Resources; PATH được chuẩn bị cho Finder. Huỷ biên dịch dừng cả cây tiến trình (process group trên macOS, Job Object trên Windows). Font Latin Modern đi kèm nạp theo tên file, cache sinh ra nằm ngoài app có chữ ký.
 
-Định dạng HTTP/ready/token, PDF, Word AST và DOI: [giao thức backend](docs/BACKEND-HTTP.md). Để cập nhật app đang dùng sau khi build, chạy `npm run desktop:update:local`; script kiểm tra bản sao hồ sơ, chờ app lưu/thoát rồi giữ lại toàn bộ hồ sơ và app cũ trước khi thay bản mới. Xem [hướng dẫn cập nhật giữ dữ liệu](mac/docs/MAC-INSTALLER.md).
+Định dạng HTTP/ready/token, PDF, Word AST và DOI: [giao thức backend](docs/development/BACKEND-HTTP.md). Để cập nhật app đang dùng sau khi build, chạy `npm run desktop:update:local`; script kiểm tra bản sao hồ sơ, chờ app lưu/thoát rồi giữ lại toàn bộ hồ sơ và app cũ trước khi thay bản mới. Xem [hướng dẫn cập nhật giữ dữ liệu](docs/guides/MAC-INSTALLER.md).
 
 Bộ TeX gồm XeLaTeX, BibTeX, Biber, biblatex-apa, csquotes và các gói phục vụ mẫu có sẵn. Mẫu LaTeX tự nhập có thể cần gói/font bổ sung. Word dùng Pandoc 3.11 và CSL APA cục bộ. Giấy phép và provenance đi kèm runtime.
 
@@ -126,7 +135,7 @@ Vite 8 dùng Rolldown; MathLive và PDF.js tải lười. Giao diện đóng gó
 Mặc định gọi XeLaTeX trên máy với shell escape tắt; **không phải sandbox hệ điều hành**. Chỉ biên dịch nguồn tin cậy ở chế độ này. Để dùng container, cài/chạy Docker Linux engine:
 
 ```bash
-docker build -t vietlatex-tex:local sandbox
+docker build -t vietlatex-tex:local packaging/tex-sandbox
 export VIETLATEX_SANDBOX=docker
 npm run desktop:dev
 ```
@@ -139,7 +148,7 @@ Với bản cài, khởi động app từ môi trường có biến trên. Conta
 npm run lint
 npm run check
 npm run check:full
-npm run test:backend
+npm run test:unit
 npm run test:go
 npm run test:ui
 npm run smoke:math-paste
@@ -151,9 +160,9 @@ npm run test:desktop
 npm run test:desktop:dist
 ```
 
-`npm run check` chạy lint, Go vet/unit, backend, LAN sync, XeLaTeX/Word upgrade tests và production build. `npm run check:full` mở rộng sang các smoke/UI/Electron tests, đồng bộ hai cửa sổ desktop, lỗi ghi khi thoát, PDF batching, tải đột biến, stress 64 client × 8 yêu cầu, benchmark có ngưỡng và dependency audit. Các suite chạy tuần tự, lưu log và `report.json` trong `artifacts/full-check`; đặt `FULL_CHECK_OUTPUT` để đổi nơi lưu. Go race detector chạy trên macOS/Linux với C compiler của môi trường phát triển. Có thể chạy riêng bằng `npm run test:go:race`; CI Linux chạy bước này. Upgrade tests có XeLaTeX/BibTeX thật và DOCX roundtrip kiểm tra OMML. Desktop smoke dùng Playwright với hồ sơ tạm riêng: công thức, cấu hình, backup, source/PDF, tin cậy ZIP, nhân bản, lưu khi đóng/mở lại. `test:desktop:dist` kiểm tra production renderer qua `vietlatex://`; đặt `DESKTOP_EXE` để kiểm tra executable đóng gói. Đặt `DESKTOP_SMOKE_SCREENSHOTS=1` để hiển thị cửa sổ và lưu ảnh trong `artifacts/desktop-smoke`.
+`npm run check` chạy kiểm tra ngân sách kích thước mã nguồn, lint, Go vet/unit, `test:unit`, kiểm thử nâng cấp với XeLaTeX/Word và production build. `test:unit` gồm mọi kiểm thử đơn vị, Electron và công cụ, không cần build backend. `npm run check:full` mở rộng sang các smoke/UI/Electron tests, đồng bộ hai cửa sổ desktop, lỗi ghi khi thoát, PDF batching, tải đột biến, stress 64 client × 8 yêu cầu, benchmark có ngưỡng và dependency audit. Các suite chạy tuần tự, lưu log và `report.json` trong `artifacts/full-check`; đặt `FULL_CHECK_OUTPUT` để đổi nơi lưu. Go race detector chạy trên macOS/Linux với C compiler của môi trường phát triển. Có thể chạy riêng bằng `npm run test:go:race`; CI Linux chạy bước này. Upgrade tests có XeLaTeX/BibTeX thật và DOCX roundtrip kiểm tra OMML. Desktop smoke dùng Playwright với hồ sơ tạm riêng: công thức, cấu hình, backup, source/PDF, tin cậy ZIP, nhân bản, lưu khi đóng/mở lại. `test:desktop:dist` kiểm tra production renderer qua `vietlatex://`; đặt `DESKTOP_EXE` để kiểm tra executable đóng gói. Đặt `DESKTOP_SMOKE_SCREENSHOTS=1` để hiển thị cửa sổ và lưu ảnh trong `artifacts/desktop-smoke`.
 
-`test:ui` dùng Chromium do Playwright quản lý; cài bằng `npx playwright install chromium`. GitHub Actions chạy Go vet/unit, lint/backend, UI smoke trên Chromium, production build và audit dependency; Dependabot kiểm tra npm và GitHub Actions hằng tuần.
+`test:ui` dùng Chromium do Playwright quản lý; cài bằng `npx playwright install chromium`. GitHub Actions chạy Go vet/unit, lint, `test:unit`, UI smoke trên Chromium, production build và audit dependency; Dependabot kiểm tra npm và GitHub Actions hằng tuần.
 
 Sau khi sửa một suite lỗi, có thể chạy lại riêng và cập nhật báo cáo chung bằng `npm run check:full -- --only=test:pdf-batching,test:desktop`; các log và kết quả lần trước được giữ trong `previousAttempts`. Nhánh `@electron/get → global-agent` được ghim override `4.1.3` để bỏ dependency `sprintf-js` có cảnh báo DoS GHSA-hp3w-g68c-fv3c; test proxy loopback xác minh API downloader vẫn hoạt động. Đây là dependency của công cụ đóng gói Electron.
 
@@ -161,7 +170,7 @@ Sau khi sửa một suite lỗi, có thể chạy lại riêng và cập nhật 
 
 Biên dịch: tự chọn 1–8 worker theo CPU/RAM + 8 chờ; dưới 256 MiB RAM trống giảm về 1 worker sau hai lần đo liên tiếp, kể cả khi nhiều worker đang chạy; mỗi lượt chương trình tối đa 30 giây, riêng Biber chạy trực tiếp trên Windows tối đa 120 giây để MiKTeX khởi tạo lần đầu; cache 32 bản/32 MiB; PDF tối đa 75 MiB. Tra DOI có hàng đợi riêng 4 chạy + 8 chờ; chẩn đoán môi trường 1 chạy + 2 chờ, quá tải trả 503 kèm Retry-After. Shutdown chặn yêu cầu mới, đánh thức hàng đợi, hủy tác vụ và đợi biên dịch/Word cùng tiến trình khởi động sẵn dọn tài nguyên. Source 800 KiB; tài nguyên 100 tệp, 10 MiB/tệp, tổng 24 MiB; bản thảo tối đa 30 ảnh đã tối ưu (450 KiB/ảnh, tổng 12 MiB). Workspace 128 MiB; Word nhập 25 MiB. Tắt cưỡng bức/mất điện có thể mất phần chưa lưu; backup cùng ổ không thay thế sao lưu sang ổ khác.
 
-Có đồng bộ phiên bản qua LAN và đồng bộ từng project qua máy chủ chuyển tiếp Internet; chưa có lưu trữ project trên cloud để nhận khi máy giữ project đã tắt, cộng tác gõ đồng thời, tracked changes và tự cập nhật có chữ ký. Chạy trực tiếp trên Intel, Apple Developer ID/notarization và Docker runtime cần kiểm tra riêng. Xem [ARCHITECTURE.md](ARCHITECTURE.md).
+Có đồng bộ phiên bản qua LAN và đồng bộ từng project qua máy chủ chuyển tiếp Internet; chưa có lưu trữ project trên cloud để nhận khi máy giữ project đã tắt, cộng tác gõ đồng thời, tracked changes và tự cập nhật có chữ ký. Chạy trực tiếp trên Intel, Apple Developer ID/notarization và Docker runtime cần kiểm tra riêng. Xem [docs/development/ARCHITECTURE.md](docs/development/ARCHITECTURE.md).
 
 
 ### Tab tài liệu và bản tổng hợp
@@ -172,4 +181,4 @@ Tab **Tổng hợp** ghép nội dung theo thứ tự tab và lấy nội dung m
 
 Nếu một tab đang dùng source LaTeX riêng, hãy kiểm tra bản thảo đồng bộ rồi chọn **Dùng lại bản thảo** trước khi tổng hợp. Ứng dụng chặn xuất bản tổng hợp khi có tài nguyên cùng tên nhưng khác nội dung, khóa trích dẫn hoặc nhãn tham chiếu bị trùng, hoặc vượt giới hạn tài liệu.
 
-Kiểm thử tính năng: `node --test scripts/project-compilation.test.mjs` và `npm run test:project-tabs`.
+Kiểm thử tính năng: `node --test tests/unit/workspace/project-compilation.test.mjs` và `npm run test:project-tabs`.

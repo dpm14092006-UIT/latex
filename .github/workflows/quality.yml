@@ -31,11 +31,7 @@ jobs:
       - run: npm run test:go
       - run: npm run test:go:race
       - run: npm run lint
-      - run: npm run test:backend
-      - run: npm run test:sync
-      - run: npm run test:updater
-      - run: npm run test:spellcheck
-      - run: npm run test:ai
+      - run: npm run test:unit
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
       - name: Run UI smoke
@@ -45,7 +41,6 @@ jobs:
       - run: npm run test:document-frame
       - run: npm run test:shortcuts
       - run: npm run test:project-tools
-      - run: npm run test:perf
       - run: npm run check:architecture
       # The table deletion check compiles a real PDF to prove deleted rows leave no gap.
       - name: Install XeLaTeX
@@ -75,14 +70,11 @@ jobs:
       - run: npm ci
       - run: npm run test:go
       - run: npm run lint
-      - run: npm run test:backend
-      - run: npm run test:sync
+      - run: npm run test:unit
       - run: npx playwright install chromium
-      - run: npm run test:spellcheck
-      - run: npm run test:ai
       - run: node scripts/build-desktop.mjs
       - run: npm run test:spellcheck:desktop
-      - run: node scripts/ai-desktop.mjs
+      - run: node tests/desktop/ai-desktop.mjs
       - run: npm run test:shortcuts:desktop
       - run: npm run test:project-tabs
         env:
@@ -92,7 +84,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: tools/tex
-          key: macos-tinytex-${{ hashFiles('mac/setup-tex.mjs', 'build/fontspec/**') }}
+          key: macos-tinytex-${{ hashFiles('packaging/mac/setup-tex.mjs', 'packaging/assets/fontspec/**') }}
       - run: npm run setup:tex
       - run: npm run test:sync:desktop
       - run: npm run test:quit-failure
@@ -127,10 +119,7 @@ jobs:
       - run: npm ci
       - run: npm run test:go
       - run: npm run lint
-      - run: npm run test:updater
-      - run: node --test electron/win/environment.test.cjs electron/workspace-store.test.cjs electron/app-protocol.test.cjs
-      - run: npm run test:spellcheck
-      - run: npm run test:ai
+      - run: npm run test:unit
       - name: Build Windows installer
         run: npm run desktop:build:win
         env:

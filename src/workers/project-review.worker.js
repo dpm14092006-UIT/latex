@@ -1,4 +1,4 @@
-import { reviewProject } from '../services/ProjectReview.js'
+import { reviewProject } from '../services/review/ProjectReview.js'
 
 self.addEventListener('message', event => {
   const { requestId, project } = event.data || {}
