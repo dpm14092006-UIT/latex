@@ -78,7 +78,7 @@
     "test:win": "node --test tests/electron/platform/environment-win.test.cjs tests/electron/platform/firewall.test.cjs",
     "test:packaged:mac": "node packaging/mac/mac-packaged-smoke.mjs",
     "test:dark-text": "node scripts/build-desktop.mjs && node tests/desktop/dark-text-pdf-desktop.mjs",
-    "test:table-deletion:ui": "node tests/ui/table-deletion-ui.mjs",
+    "test:table-deletion:ui": "npm run backend:build && node tests/ui/table-deletion-ui.mjs",
     "test:pdf-restore": "node scripts/build-desktop.mjs && node tests/desktop/pdf-restore-desktop.mjs",
     "test:preview-layout": "node tests/desktop/preview-layout-desktop.mjs",
     "desktop:build:win": "node packaging/win/build-win.mjs",
