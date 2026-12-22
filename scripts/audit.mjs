@@ -3,12 +3,12 @@
 import { spawnSync } from 'node:child_process'
 
 const accepted = new Map([
-  // electron-builder 26 needs the glob 7 API; the fix is only in glob 15. glob
-  // runs on this repository's own files while packaging and is not shipped.
-  ['GHSA-c6wh-w8c3-cv3g', 'glob through electron-builder, packaging only'],
-  // Same toolchain: forcing minimatch 11 breaks dir-compare, which needs the 3.x API.
+  // electron-builder 26: forcing minimatch 11 breaks dir-compare, which needs the 3.x API.
   ['GHSA-g3hv-75wg-m249', 'minimatch through electron-builder, packaging only'],
   ['GHSA-c859-jr93-m5j4', 'minimatch through electron-builder, packaging only'],
+  // electron-builder 26.18 pins plist 3; the fix is in plist 5, an ES module it
+  // has not moved to. It parses the macOS property lists of our own build.
+  ['GHSA-rwwr-mcmf-whxp', 'plist through electron-builder, packaging only'],
 ])
 const npm = process.env.npm_execpath
 if (!npm) throw new Error('Chạy bằng npm run audit:ci.')
