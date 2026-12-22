@@ -44,7 +44,7 @@ jobs:
       - run: npm run check:architecture
       # The table deletion check compiles a real PDF to prove deleted rows leave no gap.
       - name: Install XeLaTeX
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends texlive-xetex texlive-latex-recommended texlive-fonts-recommended fonts-lmodern
+        run: bash scripts/ci-install-xelatex.sh
       - run: npm run test:table-deletion:ui
       - run: npm run build
       - run: npm run test:spellcheck:ui
@@ -151,7 +151,7 @@ jobs:
       - run: npm install --global npm@11.12.1
       - run: npm ci
       - name: Install XeLaTeX
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends texlive-xetex texlive-latex-recommended texlive-fonts-recommended fonts-lmodern
+        run: bash scripts/ci-install-xelatex.sh
       - name: Benchmark compile speed
         run: npm run test:bench
         env:
