@@ -25,7 +25,7 @@ Source retained \cite{smith2025}.
 \end{document}`
 const project = createProject('Review fixes', draft)
 project.tasks.push(manual)
-const server = await createServer({ server: { host: '127.0.0.1', port: 5192, strictPort: true } })
+const server = await createServer({ server: { host: '127.0.0.1', port: 5191, strictPort: true } })
 await server.listen()
 let browser
 try {
@@ -52,7 +52,7 @@ try {
     if (!localStorage.getItem('latex-workspace-v1')) localStorage.setItem('latex-workspace-v1', JSON.stringify(data))
     localStorage.setItem('latex-pdf-batch-mode', 'manual')
   }, { version: 1, projects: [project], activeProjectId: project.id, mode: 'write', activeTab: 'write' })
-  await page.goto('http://127.0.0.1:5192')
+  await page.goto('http://127.0.0.1:5191')
   const editor = page.locator('.tiptap')
   await editor.waitFor()
   await editor.click()

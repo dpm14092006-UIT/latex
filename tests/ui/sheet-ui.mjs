@@ -76,9 +76,15 @@ try {
   await page.keyboard.press('Control+z')
 
   // The lens keeps the LaTeX of the selected block level with it.
+  // On a slow computer the layer once measured the page before the draft was ready and stayed invisible.
+  const session = await page.context().newCDPSession(page)
+  await session.send('Emulation.setCPUThrottlingRate', { rate: 6 })
   await page.locator('.tiptap h2', { hasText: 'Mô hình' }).click()
   await openMenu(page, 'view')
   await page.getByRole('menuitem', { name: /^Soi mã LaTeX/ }).click()
+  const slider = page.getByRole('slider', { name: 'Vị trí thanh soi' })
+  await slider.waitFor()
+  await session.send('Emulation.setCPUThrottlingRate', { rate: 1 })
   const gap = () => page.evaluate(() => {
     const line = [...globalThis.document.querySelectorAll('.lens .cm-line')].find(node => node.textContent.includes('{Mô hình}'))
     return line ? Math.abs(line.getBoundingClientRect().top - globalThis.document.querySelector('.is-current-block').getBoundingClientRect().top) : Infinity
@@ -91,7 +97,6 @@ try {
   await page.mouse.move(950, 500)
   await page.mouse.wheel(0, -120)
   await level('and stays level while scrolling')
-  const slider = page.getByRole('slider', { name: 'Vị trí thanh soi' })
   const before = Number(await slider.getAttribute('aria-valuenow'))
   await slider.press('ArrowLeft')
   assert.ok(Number(await slider.getAttribute('aria-valuenow')) < before)
@@ -122,9 +127,11 @@ try {
   // Nothing leaves the window at any supported width.
   for (const width of [1920, 1366, 1100, 760]) {
     await page.setViewportSize({ width, height: 760 })
-    await page.waitForTimeout(150)
-    const outside = await page.evaluate(() => [...globalThis.document.querySelectorAll('.sheet-top :is(button,input), .block-card, .card-open, .sheet-side')]
+    const controlsOutside = () => page.evaluate(() => [...globalThis.document.querySelectorAll('.sheet-top :is(button,input), .block-card, .card-open, .sheet-side')]
       .filter(node => node.getClientRects().length).filter(node => { const box = node.getBoundingClientRect(); return box.right > globalThis.innerWidth + 1 || box.left < 0 }).map(node => node.className))
+    await page.waitForTimeout(150)
+    let outside = await controlsOutside()
+    for (let attempt = 0; outside.length && attempt < 30; attempt += 1) { await page.waitForTimeout(100); outside = await controlsOutside() }
     assert.deepEqual(outside, [], `controls outside a ${width}px window`)
   }
   await page.setViewportSize({ width: 1500, height: 900 })

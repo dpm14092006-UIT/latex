@@ -15,9 +15,9 @@ concurrency:
 jobs:
   quality:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: npm run test:go
       - run: npm run test:go:race
@@ -25,23 +25,13 @@ jobs:
       - run: npm run test:unit
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
-      - name: Run UI smoke
-        run: npm run test:ui
-        env:
-          UI_TEST_BROWSER: chromium
-      - run: npm run test:references
-      - run: npm run test:editing
-      - run: npm run test:shortcuts
-      - run: npm run test:project-tools
-      - run: npm run check:architecture
       # The table deletion check compiles a real PDF to prove deleted rows leave no gap.
       - name: Install XeLaTeX
         run: bash scripts/ci-install-xelatex.sh
-      - run: npm run test:table-deletion:ui
+      - run: npm run test:ui
+      - run: npm run test:excel
+      - run: npm run check:architecture
       - run: npm run build
-      - run: npm run test:spellcheck:ui
-        env:
-          UI_TEST_BROWSER: chromium
       - run: npm run test:spellcheck:bench
       - run: npm run audit:ci
       - run: npm run audit:go
@@ -50,7 +40,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: npm run test:go
       - run: npm run lint
@@ -60,9 +50,7 @@ jobs:
       - run: npm run test:spellcheck:desktop
       - run: node tests/desktop/ai-desktop.mjs
       - run: npm run test:shortcuts:desktop
-      - run: npm run test:project-tabs
-        env:
-          UI_TEST_BROWSER: chromium
+      - run: npm run test:ui -- project-tabs
       - run: npm run test:quit-failure
       - name: Build universal Mac test installer
         if: github.event_name == 'workflow_dispatch'
@@ -70,7 +58,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'workflow_dispatch'
         with:
           name: macos-universal-test-installer
@@ -82,7 +70,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: npm run test:go
       - run: npm run lint
@@ -94,7 +82,7 @@ jobs:
       - run: npm run test:spellcheck:desktop
         env:
           DESKTOP_EXE: artifacts/win-package/win-unpacked/Viet Latex Studio.exe
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'workflow_dispatch'
         with:
           name: windows-x64-test-installer
@@ -106,7 +94,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - name: Install XeLaTeX
         run: bash scripts/ci-install-xelatex.sh
@@ -116,7 +104,7 @@ jobs:
           BENCH_ROUNDS: '5'
           BENCH_ENFORCE: '1'
           BENCH_OUTPUT: bench-result.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: compile-benchmark

@@ -16,7 +16,7 @@ const server = await createServer({ server: { host: '127.0.0.1', port: 0 } })
 await server.listen()
 let browser
 try {
-  browser = await chromium.launch({ headless: true, ...(process.env.UI_TEST_BROWSER ? { channel: process.env.UI_TEST_BROWSER } : {}) })
+  browser = await chromium.launch()
   const page = await browser.newPage()
   const errors = []
   page.on('pageerror', error => errors.push(error.message))

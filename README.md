@@ -143,7 +143,6 @@ npm run check:full
 npm run test:unit
 npm run test:go
 npm run test:ui
-npm run smoke:math-paste
 npm run smoke:latex
 npm run test:stress
 npm run test:upgrade
@@ -154,7 +153,7 @@ npm run test:desktop:dist
 
 `npm run check` chạy kiểm tra ngân sách kích thước mã nguồn, lint, Go vet/unit, `test:unit`, kiểm thử nâng cấp với XeLaTeX/Word và production build. `test:unit` gồm mọi kiểm thử đơn vị, Electron và công cụ, không cần build backend. `npm run check:full` mở rộng sang các smoke/UI/Electron tests, lỗi ghi khi thoát, PDF batching, tải đột biến, stress 64 client × 8 yêu cầu, benchmark có ngưỡng và dependency audit. Các suite chạy tuần tự, lưu log và `report.json` trong `artifacts/full-check`; đặt `FULL_CHECK_OUTPUT` để đổi nơi lưu. Go race detector chạy trên macOS/Linux với C compiler của môi trường phát triển. Có thể chạy riêng bằng `npm run test:go:race`; CI Linux chạy bước này. Upgrade tests có XeLaTeX/BibTeX thật và DOCX roundtrip kiểm tra OMML. Desktop smoke dùng Playwright với hồ sơ tạm riêng: công thức, cấu hình, backup, source/PDF, tin cậy ZIP, nhân bản, lưu khi đóng/mở lại. `test:desktop:dist` kiểm tra production renderer qua `vietlatex://`; đặt `DESKTOP_EXE` để kiểm tra executable đóng gói. Đặt `DESKTOP_SMOKE_SCREENSHOTS=1` để hiển thị cửa sổ và lưu ảnh trong `artifacts/desktop-smoke`.
 
-`test:ui` dùng Chromium do Playwright quản lý; cài bằng `npx playwright install chromium`. GitHub Actions chạy Go vet/unit, lint, `test:unit`, UI smoke trên Chromium, production build và audit dependency; Dependabot kiểm tra npm và GitHub Actions hằng tuần.
+`test:ui` chạy mọi tệp trong `tests/ui`, hai đến bốn tệp một lúc tùy CPU (đặt `UI_TEST_JOBS` để đổi); thêm một phần tên để chạy riêng, ví dụ `npm run test:ui -- citation`. Lệnh dùng Chromium do Playwright quản lý; cài bằng `npx playwright install chromium`. GitHub Actions chạy Go vet/unit, lint, `test:unit`, `test:ui`, production build và audit dependency; Dependabot kiểm tra npm và GitHub Actions hằng tuần.
 
 Sau khi sửa một suite lỗi, có thể chạy lại riêng và cập nhật báo cáo chung bằng `npm run check:full -- --only=test:pdf-batching,test:desktop`; các log và kết quả lần trước được giữ trong `previousAttempts`. Nhánh `@electron/get → global-agent` được ghim override `4.1.3` để bỏ dependency `sprintf-js` có cảnh báo DoS GHSA-hp3w-g68c-fv3c; test proxy loopback xác minh API downloader vẫn hoạt động. Đây là dependency của công cụ đóng gói Electron.
 
@@ -173,4 +172,4 @@ Tab **Tổng hợp** ghép nội dung theo thứ tự tab và lấy nội dung m
 
 Nếu một tab đang dùng mã LaTeX riêng, hãy kiểm tra bản thảo đồng bộ rồi chọn **Dùng lại bản thảo** trước khi tổng hợp. Ứng dụng chặn xuất bản tổng hợp khi có tài nguyên cùng tên nhưng khác nội dung, khóa trích dẫn hoặc nhãn tham chiếu bị trùng, hoặc vượt giới hạn tài liệu.
 
-Kiểm thử tính năng: `node --test tests/unit/workspace/project-compilation.test.mjs` và `npm run test:project-tabs`.
+Kiểm thử tính năng: `node --test tests/unit/workspace/project-compilation.test.mjs` và `npm run test:ui -- project-tabs`.

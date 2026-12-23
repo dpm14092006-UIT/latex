@@ -300,7 +300,6 @@
   .sheet-tools:has(>.doc-toolbar-slot:empty) { display:none; }
 }
 @media (max-width:760px) {
-  { --column:176px; }
   .sheet-layers>.sheet-icon { display:none; }
   .sheet-faces { gap:12px; margin-right:4px; }
 }

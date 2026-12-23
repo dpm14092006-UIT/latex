@@ -11,36 +11,22 @@ const npmCli = process.env.npm_execpath
 if (!npmCli) throw new Error('Run this suite using npm run check:full.')
 await mkdir(output, { recursive: true })
 
-// Keep browser/Electron suites sequential: some use the same Vite port,
-// and performance budgets need an otherwise idle test machine.
+// Keep suites sequential: performance budgets need an otherwise idle test machine.
 const suites = [
   { name: 'check' },
-  { name: 'test:spellcheck:ui' },
   { name: 'test:spellcheck:desktop' },
   { name: 'ai-desktop', args: ['tests/desktop/ai-desktop.mjs'] },
   { name: 'test:spellcheck:bench' },
   { name: 'test:go:race' },
-  { name: 'smoke:math-paste' },
   { name: 'smoke:latex' },
   { name: 'smoke:serializer' },
   { name: 'test:word:roundtrip' },
   { name: 'test:table-math-rendering' },
-  { name: 'test:table-note-math' },
   { name: 'test:ui' },
-  { name: 'test:references' },
-  { name: 'test:editing' },
-  { name: 'test:project-tools' },
+  { name: 'test:excel' },
   { name: 'test:perf' },
-  { name: 'image-captions-ui', args: ['tests/ui/image-captions-ui.mjs'] },
-  { name: 'test:table-deletion:ui' },
-  { name: 'test:project-tabs' },
   { name: 'test:project-pdf' },
   { name: 'test:pdf-batching' },
-  { name: 'test:citation-scan' },
-  { name: 'test:review-fixes' },
-  { name: 'formula-recognition-ui', args: ['tests/ui/formula-recognition-ui.mjs'] },
-  { name: 'test:math-keyboard' },
-  { name: 'test:shortcuts' },
   { name: 'test:shortcuts:desktop' },
   { name: 'test:desktop' },
   { name: 'test:quit-failure' },

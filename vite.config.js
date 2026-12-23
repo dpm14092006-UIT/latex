@@ -27,6 +27,8 @@ const desktopContentSecurityPolicy = {
 
 export default defineConfig({
   base: './',
+  // UI tests that run side by side each prepare their own copy of the dependencies.
+  cacheDir: process.env.VIETLATEX_VITE_CACHE || 'node_modules/.vite',
   plugins: [{ name: 'spellcheck-local-assets', buildStart() { prepareSpellcheckAssets() } }, woff2Only, tailwindcss(), react(), desktopContentSecurityPolicy, rendererEntryBudget],
   server: {
     watch: {
