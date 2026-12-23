@@ -31,30 +31,27 @@ export default function MathSymbolCatalog({ project, locked, apply, open }) {
 
   return <section className="math-symbol-catalog" aria-labelledby="math-symbol-catalog-title">
     <h4 id="math-symbol-catalog-title">Danh mục ký hiệu toán học · {catalog.rows.length}</h4>
-    <p>Nhận diện ký hiệu, toán tử và biến trong công thức thuộc các chương được tổng hợp. Gán ý nghĩa để lưu cùng thư mục; chọn vị trí để mở công thức.</p>
-    <p>{catalog.rows.length} ký hiệu trong {catalog.formulas} công thức · {assigned} ý nghĩa đã gán</p>
-    <button type="button" className="btn" disabled={!assigned} onClick={() => downloadCatalog(catalog.rows.map(row => ({ ...row, meaning: drafts[row.symbol] ?? row.meaning })))}>Tải danh mục ký hiệu (LaTeX)</button>
+    <p>Lấy từ {catalog.formulas} công thức trong các chương được tổng hợp · {assigned} ký hiệu đã có ý nghĩa</p>
+    <button type="button" className="sheet-outline" disabled={!assigned} onClick={() => downloadCatalog(catalog.rows.map(row => ({ ...row, meaning: drafts[row.symbol] ?? row.meaning })))}>Tải danh mục ký hiệu (LaTeX)</button>
     {catalog.truncated && <p role="status">Đã đạt giới hạn quét 8 MiB, 20.000 công thức, 20.000 vị trí hoặc 500 ký hiệu. Hãy chia nhỏ tài liệu để xem thêm.</p>}
     {!catalog.rows.length ? <p>Chưa tìm thấy ký hiệu toán học trong các chương được tổng hợp.</p> : <ul className="math-symbol-list">
       {catalog.rows.map(row => <li key={row.symbol}>
-        <strong><code>{row.symbol}</code></strong>
-        <label>Ý nghĩa
-          <input
-            aria-label={`Ý nghĩa cho ${row.symbol}`}
-            maxLength={300}
-            value={drafts[row.symbol] ?? row.meaning}
-            disabled={locked}
-            onChange={event => setDrafts(current => ({ ...current, [row.symbol]: event.target.value }))}
-            onFocus={() => { editing.current = row.symbol }}
-            onBlur={() => { editing.current = null; saveMeaning(row.symbol) }}
-          />
-        </label>
+        <code>{row.symbol}</code>
+        <input
+          aria-label={`Ý nghĩa cho ${row.symbol}`}
+          placeholder="Ý nghĩa"
+          maxLength={300}
+          value={drafts[row.symbol] ?? row.meaning}
+          disabled={locked}
+          onChange={event => setDrafts(current => ({ ...current, [row.symbol]: event.target.value }))}
+          onFocus={() => { editing.current = row.symbol }}
+          onBlur={() => { editing.current = null; saveMeaning(row.symbol) }}
+        />
         <span>{row.count} vị trí</span>
         <div className="math-symbol-locations" aria-label={`Vị trí của ${row.symbol}`}>
           {row.occurrences.slice(0, 5).map((location, index) => <button
             key={`${location.id}/${location.formula}/${location.index}/${index}`}
             type="button"
-            className="btn btn--sm"
             disabled={!location.id}
             onClick={() => open(project.id, location)}
           >{location.title} · công thức {location.formula}</button>)}

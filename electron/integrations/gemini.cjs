@@ -22,7 +22,7 @@ const ACTIONS = {
   'to-english': { label: 'Dịch sang tiếng Anh', prompt: `Dịch đoạn văn sau sang tiếng Anh học thuật. ${KEEP_LATEX}` },
   'to-vietnamese': { label: 'Dịch sang tiếng Việt', prompt: `Dịch đoạn văn sau sang tiếng Việt học thuật, tự nhiên. ${KEEP_LATEX}` },
   abstract: { label: 'Tóm tắt thành Abstract', prompt: `Viết một đoạn Abstract (150–250 từ) cho nội dung sau, cùng ngôn ngữ với nội dung. ${KEEP_LATEX}` },
-  'explain-error': { label: 'Giải thích lỗi biên dịch', prompt: 'Giải thích ngắn gọn bằng tiếng Việt nguyên nhân lỗi XeLaTeX sau và cách sửa cụ thể. Nếu có đoạn source kèm theo, chỉ ra dòng hoặc lệnh cần sửa.' },
+  'explain-error': { label: 'Giải thích lỗi biên dịch', prompt: 'Giải thích ngắn gọn bằng tiếng Việt nguyên nhân lỗi XeLaTeX sau và cách sửa cụ thể. Nếu có đoạn mã kèm theo, chỉ ra dòng hoặc lệnh cần sửa.' },
 }
 
 class GeminiError extends Error {}

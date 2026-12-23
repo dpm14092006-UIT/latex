@@ -98,10 +98,10 @@ export function createFileActions({
     return 'Đã mở Markdown thành tài liệu mới. ' + result.warnings.join(' ')
   }
   const importTexFile = async file => {
-    if (file.size > MAX_LATEX_SOURCE_BYTES) throw new Error('Source LaTeX vượt quá giới hạn 800 KB.')
+    if (file.size > MAX_LATEX_SOURCE_BYTES) throw new Error('Mã LaTeX vượt quá giới hạn 800 KB.')
     const value = (await file.text()).replace(/^\uFEFF/u, '')
     if (!value.trim()) throw new Error('Tệp LaTeX đang trống.')
-    if (new TextEncoder().encode(value).length > MAX_LATEX_SOURCE_BYTES) throw new Error('Source LaTeX vượt quá giới hạn 800 KB.')
+    if (new TextEncoder().encode(value).length > MAX_LATEX_SOURCE_BYTES) throw new Error('Mã LaTeX vượt quá giới hạn 800 KB.')
     addImportedDocument({ ...createTask(file.name.replace(/\.tex$/i, '') || 'Source nhập'), sourceDraft: value, sourceEdited: true, sourceTrusted: false })
     return `Đã mở ${file.name} thành tài liệu mới.`
   }

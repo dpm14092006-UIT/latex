@@ -25,7 +25,6 @@
 :root[data-ui='sheet'][data-ui] .mono-root .btn--solid:hover:not(:disabled) { background:var(--button-hover); color:var(--on-button); box-shadow:none; }
 :root[data-ui='sheet'][data-ui] .mono-root .btn:not(.btn--ghost):not(.btn--solid):not([aria-pressed='true']):not([aria-expanded='true']):not(.is-active) { background:var(--bg); border-color:var(--line-strong); box-shadow:none; }
 :root[data-ui='sheet'][data-ui] :is(.studio-dialog,.studio-manager,.mono-command,.studio-menu,.popover-menu) { background:var(--bg); color:var(--fg); border:0; border-radius:12px; box-shadow:var(--shadow); }
-:root[data-ui='sheet'][data-ui] .studio-dialog-head { background:var(--bg); border-color:var(--line); }
 :root[data-ui='sheet'][data-ui] .mono-root :is(button,input,select,textarea,[role='slider']):focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 
 @keyframes sheet-arrive { from { opacity:0; transform:translateY(6px); } }
@@ -70,15 +69,6 @@
 :root[data-ui='sheet'][data-ui] .mono-root .studio-empty>strong { font:600 20px/28px var(--font-sans); letter-spacing:-.01em; }
 :root[data-ui='sheet'][data-ui] .mono-root .studio-empty>span { font-size:13px; }
 :root[data-ui='sheet'][data-ui] .version-badge { background:var(--soft); color:var(--fg); }
-:root[data-ui='sheet'][data-ui] .math-suggestion-dialog { width:min(760px,calc(100vw - 32px)); }
-:root[data-ui='sheet'][data-ui] .modal-close { border:0; border-radius:6px; background:transparent; }
-:root[data-ui='sheet'][data-ui] .modal-close:hover { background:var(--hover); }
-:root[data-ui='sheet'][data-ui] .cite-preview { display:flex; align-items:center; gap:10px; }
-:root[data-ui='sheet'][data-ui] .cite-preview select { min-height:32px; padding:0 8px; border:1px solid var(--line-strong); border-radius:6px; background:var(--bg); color:var(--fg); font:inherit; }
-:root[data-ui='sheet'][data-ui] .studio-dialog .seg { display:flex; gap:2px; border:0; border-radius:0; }
-:root[data-ui='sheet'][data-ui] .studio-dialog .seg>button { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:0 12px; border:0; border-radius:6px; background:transparent; color:var(--muted); font:500 13px/20px var(--font-sans); }
-:root[data-ui='sheet'][data-ui] .studio-dialog .seg>button:hover { background:var(--hover); }
-:root[data-ui='sheet'][data-ui] :is(.studio-dialog .seg,.studio-choice-row)>button:is([aria-selected='true'],[aria-pressed='true']) { background:transparent; color:var(--fg); box-shadow:inset 0 0 0 1px var(--fg); }
 
 :root[data-ui='sheet'][data-ui] .mono-root .document-frame { margin:0; border:0; border-left:1px solid var(--line); border-radius:0; background:var(--bg); box-shadow:none; }
 :root[data-ui='sheet'][data-ui] .document-frame-head h2 { margin:0; font:600 16px/24px var(--font-sans); letter-spacing:-.01em; }
@@ -265,12 +255,7 @@
 .version-timeline li b { flex:none; width:36px; font-weight:600; }
 .version-timeline li[data-type='del'] { color:var(--muted); }
 .version-timeline li span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.timeline-actions,.sheet-dialog-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
-.studio-dialog.sheet-export { display:grid; gap:18px; width:min(420px,calc(100vw - 32px)); padding:24px; }
-.sheet-export h2 { margin:0; font:600 20px/28px var(--font-sans); }
-.sheet-export p { margin:0; color:var(--muted); }
-.sheet-export .studio-checkbox { display:flex; align-items:center; gap:8px; }
-.sheet-export .is-error { color:var(--bad); }
+.timeline-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
 
 /* Start screen */
 .sheet-home { position:fixed; inset:0; z-index:60; background:var(--bg); color:var(--fg); font:13px/20px var(--font-sans); }

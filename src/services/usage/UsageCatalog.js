@@ -42,7 +42,7 @@ export const USAGE_FEATURES = [
 
   { id: 'citation', group: 'Trích dẫn', label: 'Chèn trích dẫn', names: ['Chèn trích dẫn', 'Trích dẫn'], shortcuts: ['citation'] },
   { id: 'references', group: 'Trích dẫn', label: 'Danh mục tài liệu tham khảo', names: ['Tài liệu tham khảo'] },
-  { id: 'reference-import', group: 'Trích dẫn', label: 'Thêm nguồn từ DOI, BibTeX hoặc tệp', names: ['Thêm vào danh mục', 'Nhập tệp .bib / .txt / .ris / .json'] },
+  { id: 'reference-import', group: 'Trích dẫn', label: 'Thêm nguồn từ DOI, BibTeX hoặc tệp', names: ['Thêm vào danh mục', 'Chọn tệp'] },
   { id: 'zotero', group: 'Trích dẫn', label: 'Nhập từ Zotero', names: ['Nhập từ Zotero trên máy'] },
   { id: 'scan-citations', group: 'Trích dẫn', label: 'Quét trích dẫn chưa liên kết', names: ['Quét trích dẫn chưa liên kết', 'Quét trích dẫn'] },
   { id: 'cross-reference', group: 'Trích dẫn', label: 'Nhãn và tham chiếu chéo', names: ['Gắn nhãn', 'Chèn tham chiếu'] },

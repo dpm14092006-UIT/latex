@@ -64,7 +64,7 @@ export default function SourceEditor({ readOnly = false, value, onChange, onLimi
       lineNumbers(), highlightActiveLine(), drawSelection(), history(), bracketMatching(), highlightSelectionMatches(), sourceSpellingField,
       EditorState.transactionFilter.of(transaction => {
         if (!transaction.docChanged || external.current || acceptsSourceEdit(transaction.startState.doc.toString(), transaction.newDoc.toString())) return transaction
-        rejected.current?.('Source LaTeX vượt giới hạn 800 KB. Thao tác vừa nhập chưa được áp dụng; hãy giảm nội dung trước khi biên dịch.')
+        rejected.current?.('Mã LaTeX vượt giới hạn 800 KB. Thao tác vừa nhập chưa được áp dụng; hãy giảm nội dung trước khi biên dịch.')
         return []
       }),
       syntaxHighlighting(monochromeHighlight), StreamLanguage.define(stex),

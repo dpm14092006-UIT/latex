@@ -140,8 +140,8 @@ export default function AiTools({ editor, sourceView, sourceMode, compileError, 
       {configured === false ? <p>Chưa kết nối Gemini. <button type="button" className="sheet-outline" onClick={() => { setOpen(false); onOpenSettings() }}>Nhập API key</button></p> : <>
         <label className="ai-row">Thao tác<select value={action} disabled={busy} onChange={event => { setAction(event.target.value); capture(event.target.value) }}>{ACTION_LABELS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
         {request
-          ? <details className="ai-preview"><summary>Sẽ gửi {request.text.length.toLocaleString('vi-VN')} ký tự{request.context ? ' kèm đoạn source quanh lỗi' : ''}{request.whole ? ' (toàn bộ bản thảo)' : ''} tới Google</summary><pre>{request.text.slice(0, 4000)}{request.text.length > 4000 ? '\n…' : ''}</pre></details>
-          : <p>{action === 'explain-error' ? 'Chưa có lỗi biên dịch để giải thích.' : sourceMode ? 'Chọn đoạn source cần xử lý rồi mở lại.' : 'Đặt con trỏ vào đoạn văn hoặc chọn nội dung cần xử lý.'}</p>}
+          ? <details className="ai-preview"><summary>Sẽ gửi {request.text.length.toLocaleString('vi-VN')} ký tự{request.context ? ' kèm đoạn mã quanh lỗi' : ''}{request.whole ? ' (toàn bộ bản thảo)' : ''} tới Google</summary><pre>{request.text.slice(0, 4000)}{request.text.length > 4000 ? '\n…' : ''}</pre></details>
+          : <p>{action === 'explain-error' ? 'Chưa có lỗi biên dịch để giải thích.' : sourceMode ? 'Chọn đoạn mã cần xử lý rồi mở lại.' : 'Đặt con trỏ vào đoạn văn hoặc chọn nội dung cần xử lý.'}</p>}
         {request?.tooLong && <p role="status">Nội dung vượt 20.000 ký tự; hãy chọn đoạn ngắn hơn.</p>}
         <div className="ai-actions">
           <button type="button" className="sheet-primary" disabled={busy || !request || request.tooLong} onClick={send}>Gửi tới Gemini</button>

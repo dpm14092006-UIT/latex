@@ -16,7 +16,7 @@ export function useSourceEditing({ initialTask, summaryModeRef, setImageError })
   const updateSource = (value, effectiveLatex) => {
     if (summaryModeRef.current) return
     if (!acceptsSourceEdit(effectiveLatex, value)) {
-      setImageError('Source LaTeX vượt giới hạn 800 KB. Hãy giảm nội dung trước khi biên dịch.')
+      setImageError('Mã LaTeX vượt giới hạn 800 KB. Hãy giảm nội dung trước khi biên dịch.')
       return
     }
     sourceSyncRequestRef.current += 1

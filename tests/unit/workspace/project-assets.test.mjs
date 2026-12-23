@@ -183,7 +183,7 @@ test('backup imports reject damaged content and assets instead of silently salva
 
   const invalidSource = snapshot()
   invalidSource.projects[0].tasks[0].sourceDraft = { text: 'Must not become empty' }
-  await assert.rejects(importWorkspace(archive(invalidSource)), /source LaTeX không hợp lệ/)
+  await assert.rejects(importWorkspace(archive(invalidSource)), /mã LaTeX không hợp lệ/)
 
   const oversizedReferences = snapshot()
   oversizedReferences.projects[0].tasks[0].settings = { bibliography: 'x'.repeat(500_001) }
