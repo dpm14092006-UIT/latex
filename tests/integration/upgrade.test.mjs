@@ -327,9 +327,9 @@ test('the draft shows the numbers that XeLaTeX prints for references and footnot
   const heading = (level, value, label) => ({ type: 'heading', attrs: { level, label }, content: [text(value)] })
   const labels = ['sec:one', 'sec:sub', 'eq:one', 'sec:two', 'sec:deep', 'eq:two', 'fig:plan', 'tab:data']
   const document = { type: 'doc', content: [
-    heading(1, 'First', 'sec:one'), heading(2, 'Inside', 'sec:sub'), { type: 'blockMath', attrs: { latex: 'a=b', label: 'eq:one' } }, { type: 'blockMath', attrs: { latex: 'plain' } },
+    heading(1, '1 First', 'sec:one'), heading(2, '1.2 Inside', 'sec:sub'), { type: 'blockMath', attrs: { latex: 'a=b', label: 'eq:one' } }, { type: 'blockMath', attrs: { latex: 'plain' } },
     { type: 'paragraph', content: [text('Body'), { type: 'footnote', attrs: { text: 'Note one' } }] },
-    heading(1, 'Second', 'sec:two'), heading(2, 'Half', ''), heading(3, 'Deep', 'sec:deep'), { type: 'blockMath', attrs: { latex: 'c=d', label: 'eq:two' } },
+    heading(1, '4 Second', 'sec:two'), heading(2, 'Half', ''), heading(3, 'Deep', 'sec:deep'), { type: 'blockMath', attrs: { latex: 'c=d', label: 'eq:two' } },
     { type: 'imageBlock', attrs: { src: `data:image/png;base64,${png}`, caption: 'Figure 7. Plan', label: 'fig:plan' } },
     { type: 'table', attrs: { tableNumber: 'A.3', caption: 'Data', label: 'tab:data' }, content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [paragraph('x')] }] }] },
     { type: 'paragraph', content: [text('More'), { type: 'footnote', attrs: { text: 'Note two' } }] },
@@ -338,11 +338,11 @@ test('the draft shows the numbers that XeLaTeX prints for references and footnot
   assert.equal(isValidDocument(document), true)
   const draft = getSchema(manuscriptExtensions({ current: false }, () => {})).nodeFromJSON(document)
   const report = '\\documentclass{report}\n\\begin{document}\n{{content}}\n\\end{document}'
-  for (const [source, options] of [[undefined, {}], [builtInDocumentTemplates.find(item => item.id === 'ieee-conference').source, { ieee: true }], [report, { chaptered: true }]]) {
+  for (const [source, options] of [[undefined, {}], [builtInDocumentTemplates.find(item => item.id === 'ieee-conference').source, {}], [report, { chaptered: true }]]) {
     const { latex, images } = toLatex(document, 'References', source)
     const printed = (await pdfText(await goBackend.compileLatex(latex, images, { fresh: true }))).replace(/\s+/gu, '')
     const { targets, footnotes } = numberReferences(draft, options)
-    const shown = new Map(targets.map(target => [target.label, target.number]))
+    const shown = new Map(targets.map(target => [target.label, target.number || target.name]))
     labels.forEach((label, index) => assert.ok(printed.includes(`Q${index}<${shown.get(label)}>`), `${label} is ${shown.get(label)} in the draft; PDF: ${printed}`))
     for (const { node, number } of footnotes) assert.ok(printed.includes(`${number}${node.attrs.text.replace(' ', '')}`), `footnote ${number}; PDF: ${printed}`)
   }

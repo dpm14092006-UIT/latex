@@ -35,7 +35,7 @@ test('targets get the number LaTeX prints for \\ref', () => {
   // An unlabelled formula shows the number it would get once it is referred to.
   assert.deepEqual(numbers(document), ['1', '1.1', '1', '2', '2', '2', '4', 'II'])
   assert.deepEqual(numbers(document, { numberedEquations: true }), ['1', '1.1', '1', '2', '3', '2', '4', 'II'])
-  assert.deepEqual(numberReferences(document).targets.map(target => target.name), ['1 Mở đầu', '1.1 Phạm vi', 'a=b', 'c=d', 'e=f', '2 Kết quả', 'Sơ đồ', 'Số liệu'])
+  assert.deepEqual(numberReferences(document).targets.map(target => target.name), ['Mở đầu', 'Phạm vi', 'a=b', 'c=d', 'e=f', 'Kết quả', 'Sơ đồ', 'Số liệu'])
 })
 
 test('formulas and footnotes start again in each chapter of a report', () => {

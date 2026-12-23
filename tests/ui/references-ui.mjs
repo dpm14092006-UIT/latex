@@ -55,7 +55,7 @@ try {
   await page.keyboard.press('Control+y')
   await page.keyboard.press('Control+y')
   const label = await draft.locator('h2').getAttribute('data-label')
-  assert.match(label, /^sec:.*pham-vi$/)
+  assert.equal(label, 'sec:pham-vi', 'the number, which may change, stays out of the label')
 
   // Only an explicit change to the referenced heading changes its number.
   await draft.evaluate(dom => dom.editor.commands.insertContentAt(0, { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Mở đầu' }] }))
@@ -63,6 +63,13 @@ try {
   await setNumber('2.1')
   assert.equal(await draft.locator('h2').getAttribute('data-label'), label)
   assert.deepEqual(await shown(references), ['2.1'])
+
+  // Without a number the reference shows the title, as in the PDF.
+  await draft.locator('h2 .heading-number').click()
+  await page.getByRole('button', { name: 'Bỏ số' }).click()
+  assert.deepEqual(await shown(references), [(await draft.locator('h2').textContent()).trim()])
+  assert.equal(await references.first().getAttribute('data-missing'), null)
+  await setNumber('2.1')
 
   await references.first().click()
   await dialog.getByRole('heading', { name: 'Sửa tham chiếu' }).waitFor()

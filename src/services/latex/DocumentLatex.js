@@ -2,7 +2,7 @@ import { bibliographyStyleName, citationNumbers, citationOccurrences, isAuthorYe
 import { normalizeDocumentSpacing } from '../document/DocumentSpacing.js'
 import { sanitizeSettings } from '../document/DocumentSettings.js'
 import { defaultDocumentTemplate } from '../document/DocumentTemplates.js'
-import { textIn, normalizeDocumentHeadings } from '../document/DocumentHeadings.js'
+import { inferredHeading, textIn, normalizeDocumentHeadings } from '../document/DocumentHeadings.js'
 import { isChaptered } from '../document/References.js'
 import { latexEscape, ensureLatexPackage } from './LatexPrimitives.js'
 import { isBibliographyHeadingNode, manualTableLabelDefinition, nodeLatex, safeLabel, strikethroughDefinition, highlightDefinition } from './LatexNodeSerializer.js'
@@ -82,7 +82,7 @@ function removeRepeatedTemplateHeading(templateSource, doc) {
     : { 1: 'section', 2: 'subsection', 3: 'subsubsection' }
   const command = headingCommands[firstContent.attrs?.level]
   if (!command) return templateSource
-  const headingText = textIn(firstContent).trim()
+  const headingText = textIn(firstContent).slice(inferredHeading(firstContent)?.prefixLength || 0).trim()
   const signature = value => value
     .replace(/\\([#$%&_{}])/g, '$1')
     .replace(/\\textasciicircum\{\}/g, '^')
@@ -95,7 +95,7 @@ function removeRepeatedTemplateHeading(templateSource, doc) {
     .replace(/^giới thiệu$/u, 'introduction')
 
   const beforePlaceholder = templateSource.slice(0, placeholderAt)
-  const sectionLine = /(?:^|\r?\n)[ \t]*(\\(chapter|section|subsection|subsubsection)\*?\s*\{([^{}]+)\})[ \t]*(?:\r?\n[ \t]*)*$/.exec(beforePlaceholder)
+  const sectionLine = /(?:^|\r?\n)[ \t]*(\\(chapter|section|subsection|subsubsection)\*?\s*\{([^{}]+)\}(?:\\addcontentsline\{toc\}\{\2\}\{\3\})?)[ \t]*(?:\r?\n[ \t]*)*$/.exec(beforePlaceholder)
   if (!sectionLine || sectionLine[2] !== command || signature(sectionLine[3]) !== signature(headingText)) return templateSource
 
   const commandAt = beforePlaceholder.lastIndexOf(sectionLine[1])

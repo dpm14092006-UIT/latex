@@ -33,7 +33,9 @@ export function referenceName(type, attrs = {}, text = '') {
 
 /** A free label made from the target's own words, or numbered when it has none: sec:gioi-thieu, eq:1. */
 export function suggestLabel(kind, name, used = new Set()) {
-  const words = kind === 'equation' ? [] : foldSearchText(name).split(/[^a-z0-9]+/).filter(Boolean)
+  // The author may renumber a heading, so its number stays out of the label.
+  const title = kind === 'heading' ? name.replace(/^\s*\d{1,3}(?:\.\d{1,3}){0,2}[.)]?\s+/u, '') : name
+  const words = kind === 'equation' ? [] : foldSearchText(title).split(/[^a-z0-9]+/).filter(Boolean)
   let slug = words.shift()?.slice(0, 40) || ''
   for (const word of words) { if (slug.length + word.length >= 40) break; slug += `-${word}` }
   const base = `${PREFIX[kind]}:${slug}`

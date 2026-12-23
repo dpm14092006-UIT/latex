@@ -33,7 +33,7 @@ import {
 import { isValidDocument } from './services/document/DocumentData.js'
 import { isChaptered } from './services/document/References.js'
 import { LocalDocumentStore } from './services/workspace/LocalDocumentStore.js'
-import { createTask, loadWorkspace, updateWorkspaceTask, updateWorkspaceProject, editWorkspace, sanitizeWorkspace } from './services/workspace/WorkspaceData.js'
+import { createTask, loadWorkspace, updateWorkspaceTask, updateWorkspaceProject, editWorkspace, sanitizeWorkspace, documentTasks } from './services/workspace/WorkspaceData.js'
 import { editWorkspaceTasks } from './services/workspace/WorkspaceBulkEdit.js'
 import { LatexCompiler } from './services/latex/LatexCompiler.js'
 import { useDocumentAssets } from './hooks/editor/useDocumentAssets.js'
@@ -729,7 +729,7 @@ function App({ initialWorkspace }) {
   ]
   // Lists every document, so build it only while the palette shows it.
   const commandItems = commandOpen !== true ? [] : [
-    ...workspace.projects.flatMap(project => project.tasks.filter(task => task.id !== activeTask.id).map(task => ({
+    ...workspace.projects.flatMap(project => documentTasks(project).filter(task => task.id !== activeTask.id).map(task => ({
       id: `open-${task.id}`, label: task.title || 'Chưa đặt tên', detail: project.name, Icon: FileText, document: true, updatedAt: task.updatedAt, run: () => switchToTask(project.id, task.id),
     }))),
     ...menuCommands(menus, ChevronRight),

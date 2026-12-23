@@ -42,10 +42,12 @@ export function numberReferences(doc, { chaptered = false, numberedEquations = f
     const type = node.type.name
     if (type === 'crossReference') { references.push({ node, pos }); continue }
     if (type === 'footnote') { footnotes.push({ node, pos, number: ++footnote }); continue }
-    let number
+    let number, name = ''
     if (type === 'heading') {
       if (!node.attrs.label && isBibliographyHeadingNode(node.toJSON())) continue
-      number = headingPrefix(node).number
+      const prefix = headingPrefix(node)
+      number = prefix.number
+      name = headingText(node).slice(prefix.length)
       if (number && chaptered) {
         chapter = Number(number.split('.')[0])
         if (!number.includes('.')) equation = footnote = 0
@@ -57,7 +59,7 @@ export function numberReferences(doc, { chaptered = false, numberedEquations = f
       if (!tag && (numberedEquations || node.attrs.label)) equation = next
       number = tag ? tag[1] : `${chapter ? `${chapter}.` : ''}${next}`
     } else number = referenceNumber(type, node.attrs)
-    targets.push({ kind: REFERENCE_KINDS[type], pos, label: node.attrs.label || '', number, name: referenceName(type, node.attrs, type === 'heading' ? headingText(node) : '') })
+    targets.push({ kind: REFERENCE_KINDS[type], pos, label: node.attrs.label || '', number, name: referenceName(type, node.attrs, name) })
   }
   return { targets, references, footnotes }
 }
@@ -70,7 +72,9 @@ function referenceDecorations(doc, { numbering, labelElsewhere }) {
   const byLabel = new Map(targets.filter(target => target.label).map(target => [target.label, target]))
   const attributes = ({ target: label }) => {
     const target = byLabel.get(label)
-    if (target) return { 'data-reference-number': target.number || '??', title: target.name, ...(target.number ? {} : { 'data-missing': '' }) }
+    // Like the PDF, a heading without a number is referred to by its title.
+    const shown = target && (target.number || (target.kind === 'heading' && target.name))
+    if (target) return { 'data-reference-number': shown || '??', title: target.name, ...(shown ? {} : { 'data-missing': '' }) }
     const elsewhere = labelElsewhere?.(label)
     return elsewhere ? { title: `Ở tài liệu “${elsewhere}”. Số chỉ có trong bản tổng hợp.` } : { 'data-reference-number': '??', 'data-missing': '', title: `Không tìm thấy nhãn ${label} trong bản thảo` }
   }

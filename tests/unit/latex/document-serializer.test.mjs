@@ -117,6 +117,13 @@ test('built-in research templates preserve report chapters and journal heading a
   assert.equal((articleLatex.match(/\\section\*\{Introduction\}/g) || []).length, 1)
   assert.match(articleLatex, /\\subsection\*\{Phương pháp\}/)
 
+  for (const [template, command] of [[report, 'chapter'], [article, 'section']]) {
+    const opening = value => toLatex({ type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [text(value)] }] }, 'Mở đầu', template.source).latex
+    assert.equal(opening('1 Introduction').match(/\{Introduction\}/g).length, 1, 'a numbered opening replaces the one the template prints')
+    assert.match(opening('1 Introduction'), new RegExp(`\\\\${command}\\{Introduction\\}`))
+    assert.match(opening('Methods'), new RegExp(`\\\\${command}\\*\\{Introduction\\}\\\\addcontentsline`), 'the template numbers nothing by itself')
+  }
+
   for (const template of [ieeeJournal, ieeeConference]) {
     const manual = { type: 'heading', attrs: { level: 2, label: 'sec:data' }, content: [text('3.1 Satellite Observational Data')] }
     const numbered = toLatex({ type: 'doc', content: [manual] }, 'Survey', template.source).latex

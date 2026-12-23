@@ -4,6 +4,9 @@ Mới nhất ở trên. Workspace v1 được giữ qua mọi phiên bản dư�
 
 ## 0.9.0 — giao diện mới, tạo PDF nhanh hơn
 
+- **Số mục do tác giả đặt.** Bấm dấu # hay số ở lề, hoặc nút Số mục, để đặt, sửa và bỏ số (3, 3.1, 3.1.1). Tiêu đề chưa đặt số không còn tự tăng trong bản thảo, mục lục và PDF; tài liệu cũ cũng vậy. Tham chiếu tới mục không số hiện tên mục.
+- Mở đầu bằng “1 Introduction” không còn làm mẫu báo cáo và bài báo in hai lần tiêu đề này.
+- Thư mục đã xóa hết tài liệu hiện trống ở màn hình chính, thay vì còn một “Tài liệu mới”.
 - Thanh tìm mới: tô mọi chỗ khớp, cho biết đang ở chỗ thứ mấy, đi tới và lui, chọn phân biệt hoa thường hoặc nguyên từ. Nội dung thay thế được chèn đúng như đã gõ.
 - **Tham chiếu chéo** chọn từ danh sách mục, công thức, hình và bảng; app tự tạo nhãn khi cần. Bản thảo hiện số giống PDF. Bấm vào chú thích chân trang để sửa.
 - Cửa sổ trích dẫn dựng lại thành danh sách tìm được; mọi hộp thoại dùng chung một khung.
@@ -31,7 +34,7 @@ Mới nhất ở trên. Workspace v1 được giữ qua mọi phiên bản dư�
 - App nhẹ hơn: giao diện đóng gói giảm từ 7,6 MB xuống 6,8 MB (bỏ phông không dùng và bản phông MathLive trùng với KaTeX).
 - Bộ cài đã tải của phiên bản đang dùng hoặc cũ hơn được xóa khi mở app, thay vì nằm lại trong hồ sơ.
 - Mở app đỡ việc hơn: không xử lý lại hai bản lưu cũ khi tệp khôi phục đã mới nhất; việc dọn thư mục PDF tạm chạy sau khi cửa sổ hiện.
-- Giao diện mới, nền trắng khi sáng và nền đen khi tối: mục lục có số mục ở cột trái, công cụ một hàng, thuộc tính và gợi ý nằm cạnh đoạn đang chọn, thanh đáy cho biết dòng LaTeX và trang PDF của đoạn đó. **Soi** xem mã LaTeX hoặc bản in ngay trên trang.
+- Giao diện mới, nền trắng khi sáng và nền đen khi tối: mục lục ở cột trái, công cụ một hàng, thuộc tính và gợi ý nằm cạnh đoạn đang chọn, thanh đáy cho biết dòng LaTeX và trang PDF của đoạn đó. **Soi** xem mã LaTeX hoặc bản in ngay trên trang.
 - Màn hình chính có **Chọn nhiều**: xóa, chuyển thư mục hoặc tạo bản sao nhiều tài liệu cùng lúc. Giữ Ctrl hoặc Shift khi bấm bìa cũng chọn được. Xóa nhiều vẫn hỏi lại và sao lưu trước.
 - Sửa bảng lệnh: nhấn Enter mở hộp thoại rồi đóng ngay (công thức, mẫu tài liệu, phím tắt).
 - Khu CV riêng: một CV gốc bằng LaTeX, nhiều bản theo vị trí, ẩn hiện từng mục và so với bản gốc. Xem [hướng dẫn](guides/CV.md).

@@ -10,7 +10,7 @@ Cập nhật ngày 22/12/2026. Giao diện mới là giao diện duy nhất từ
 - Trắng chủ đạo khi sáng, đen chủ đạo khi tối. Bề mặt liền, ngăn bằng khoảng trống và đường kẻ mảnh; không có thẻ nổi hay bóng đổ. Mỗi màn hình chỉ có một nút đặc màu.
 - Cột trái như một trang bìa: tên tài liệu, mục lục có số mục, bản in thu nhỏ. Công cụ là một hàng phía trên.
 - Thuộc tính, gợi ý và cách sửa lỗi hiện ở lề, cạnh khối đang chọn.
-- Số mục treo ngoài lề trang viết và trong mục lục, tính theo cùng quy tắc với trình xuất LaTeX (IEEE dùng số La Mã và chữ cái).
+- Số mục treo ngoài lề trang viết và trong mục lục, tính theo cùng quy tắc với trình xuất LaTeX (IEEE dùng số La Mã và chữ cái). Từ 23/12/2026 số do tác giả tự đặt, app không tự đếm nữa.
 - Thanh đáy ghi vị trí của khối đang chọn: thứ tự khối, dòng LaTeX, trang PDF. Bấm dòng hoặc trang thì Soi mở tại đó.
 - Màn hình chính bắt đầu bằng ô gõ tên tài liệu; bên dưới là bìa in chữ thật của từng tài liệu. **Chọn nhiều** (hoặc Ctrl, Shift + bấm bìa) để xóa, chuyển thư mục, tạo bản sao cùng lúc.
 - Phông: Be Vietnam Pro cho giao diện, STIX Two Text cho bản thảo và tên tài liệu, IBM Plex Mono cho mã và số đo. Đóng gói kèm app.

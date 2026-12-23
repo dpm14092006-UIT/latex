@@ -40,6 +40,17 @@ export function numberButtons(open) {
   return new Plugin({
     key: numberKey,
     state: { init: (_, { doc }) => build(doc), apply: (tr, previous) => tr.docChanged ? build(tr.doc) : previous },
-    props: { decorations: state => numberKey.getState(state) },
+    props: {
+      decorations: state => numberKey.getState(state),
+      // Enter before the title opens a line above; the number is hidden there and must stay with its title.
+      handleKeyDown(view, event) {
+        const { selection: { empty, $from }, schema, tr } = view.state
+        if (event.key !== 'Enter' || event.shiftKey || event.isComposing || !empty || $from.depth !== 1 || $from.parent.type.name !== 'heading') return false
+        const { length } = headingPrefix($from.parent)
+        if (!length || $from.parentOffset > length || length === $from.parent.content.size) return false
+        view.dispatch(tr.insert($from.before(), schema.nodes.paragraph.create()).scrollIntoView())
+        return true
+      },
+    },
   })
 }

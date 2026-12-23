@@ -29,7 +29,7 @@ function CrossReferenceDialog({ editing, findTargets, onPick, onShow, onRemove, 
     {found.length > 0 && <ul className="dialog-list">
       {found.slice(0, SHOWN).map((target, index) => <li key={`${target.pos ?? target.from}-${index}`} className={target === current ? 'is-current' : undefined}>
         <button type="button" className="dialog-pick reference-pick" onClick={() => onPick(target)}>
-          <span className="reference-pick-number">{target.number || (target.from ? '' : '??')}</span>
+          <span className="reference-pick-number">{target.number || (target.from || target.kind === 'heading' ? '' : '??')}</span>
           {target.kind === 'equation'
             ? <span className="dialog-formula" dangerouslySetInnerHTML={{ __html: renderFormula(target.name, false) }} />
             : <span className="reference-pick-name">{target.name || 'Chưa có tên'}</span>}
