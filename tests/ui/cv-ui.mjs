@@ -52,13 +52,13 @@ try {
   await desk.getByRole('button', { name: 'Tạo CV gốc' }).click()
   await desk.getByRole('alert').waitFor()
   await desk.getByLabel('Tên CV').fill('CV tiếng Việt')
-  await desk.getByRole('textbox', { name: 'Code LaTeX' }).fill(latex)
+  await desk.getByRole('textbox', { name: 'Mã LaTeX' }).fill(latex)
   // Escape leaves the form, not what was typed in it.
   await page.keyboard.press('Escape')
   await desk.waitFor({ state: 'detached' })
   await openDesk()
   assert.equal(await desk.getByLabel('Tên CV').inputValue(), 'CV tiếng Việt')
-  assert.equal(await desk.getByRole('textbox', { name: 'Code LaTeX' }).inputValue(), latex)
+  assert.equal(await desk.getByRole('textbox', { name: 'Mã LaTeX' }).inputValue(), latex)
   await shot('new')
   await desk.getByRole('button', { name: 'Tạo CV gốc' }).click()
 

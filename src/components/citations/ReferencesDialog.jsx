@@ -108,7 +108,7 @@ export default function ReferencesDialog({ initialTab = 'cite', editing = null, 
     if (!editor || editor.isDestroyed) return
     const keys = keysToInsert.filter(key => byKey.has(key) || editing?.keys?.includes(key))
     try {
-      if (keys.some(key => diagnostics.duplicates.includes(key) || diagnostics.invalidKeys.includes(key))) throw Error('Khóa REF bị trùng hoặc không hợp lệ. Hãy sửa BibTeX trong Danh mục trước khi cite.')
+      if (keys.some(key => diagnostics.duplicates.includes(key) || diagnostics.invalidKeys.includes(key))) throw Error('Khóa REF bị trùng hoặc không hợp lệ. Hãy sửa BibTeX trong Danh mục trước khi chèn.')
       const transaction = citationEditTransaction(editor.state, { keys, mode: citationMode, editing, insertionSelection })
       if (!transaction) return
       editor.view.dispatch(transaction)
@@ -191,7 +191,7 @@ export default function ReferencesDialog({ initialTab = 'cite', editing = null, 
   const foot = tab === 'cite' ? <>
     {editing
       ? <button type="button" className="sheet-action foot-start" onClick={() => applyCitation([])}><Trash2 size={15} />Xóa trích dẫn</button>
-      : <button type="button" className="sheet-action foot-start" disabled={!citationCount || sourceEdited} title={sourceEdited ? 'Quay về bản thảo trước khi xóa; mã LaTeX riêng có thể có lệnh cite viết tay.' : 'Bỏ liên kết mọi trích dẫn trong bản thảo; danh mục tài liệu giữ nguyên.'} onClick={removeAllCitations}><Trash2 size={15} />Xóa cite trong bản thảo ({citationCount})</button>}
+      : <button type="button" className="sheet-action foot-start" disabled={!citationCount || sourceEdited} title={sourceEdited ? 'Quay về bản thảo trước khi xóa; mã LaTeX riêng có thể có lệnh \\cite viết tay.' : 'Bỏ liên kết mọi trích dẫn trong bản thảo; danh mục tài liệu giữ nguyên.'} onClick={removeAllCitations}><Trash2 size={15} />Xóa mọi trích dẫn ({citationCount})</button>}
     <button type="button" className="sheet-outline" onClick={onClose}>Hủy</button>
     <button type="button" className="sheet-primary" disabled={!selected.length && !editing} onClick={() => applyCitation(selected)}>{editing ? 'Cập nhật' : `Chèn${selected.length > 1 ? ` ${selected.length} tài liệu` : ''}`}</button>
   </> : tab === 'library' ? <>
@@ -222,11 +222,11 @@ export default function ReferencesDialog({ initialTab = 'cite', editing = null, 
         {preview && <span className="studio-dialog-note">hiển thị thành {preview}</span>}
       </div>}
       {!addOpen && <div>
-        <div className="dialog-row"><span>Cách cite</span><ToggleChoice label="Cách cite" value={citationMode} options={modes} onChange={setCitationMode} /></div>
+        <div className="dialog-row"><span>Cách ghi</span><ToggleChoice label="Cách ghi" value={citationMode} options={modes} onChange={setCitationMode} /></div>
         {styleRow}
       </div>}
       {sourceEdited
-        ? <p className="studio-dialog-note" role="status">PDF đang dùng mã LaTeX riêng. Lệnh cite trong mã đó được sửa ở mặt Mã; muốn xóa mọi trích dẫn của bản thảo, hãy chọn “Dùng lại bản thảo” trước.</p>
+        ? <p className="studio-dialog-note" role="status">PDF đang dùng mã LaTeX riêng. Lệnh \cite trong mã đó được sửa ở mặt Mã; muốn xóa mọi trích dẫn của bản thảo, hãy chọn “Dùng lại bản thảo” trước.</p>
         : !addOpen && <p className="studio-dialog-note">↑ ↓ di chuyển · Shift+Enter chọn thêm · Enter chèn. Trích dẫn nằm ngay sau đoạn đang bôi đen và tự đánh số lại.</p>}
     </>}
 

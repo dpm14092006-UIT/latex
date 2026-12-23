@@ -26,7 +26,7 @@ function AppearanceTab({ theme, onTheme, pdfMode, onPdfMode, layoutMemory, onLay
   return <>
     <div className="setting-row"><span>Nền</span><ToggleChoice label="Nền" value={theme} options={[['light', 'Sáng', Sun], ['dark', 'Tối', Moon]]} onChange={onTheme} /></div>
     <Row label="Cập nhật PDF" hint={PDF_MODE_OPTIONS.find(([id]) => id === pdfMode)?.[2]}><select value={pdfMode} onChange={event => onPdfMode(event.target.value)}>{PDF_MODE_OPTIONS.map(([id, text]) => <option key={id} value={id}>{text}</option>)}</select></Row>
-    <CheckRow label="Nhớ bố cục (chia đôi, chỉ soạn, LaTeX…) riêng cho từng tài liệu" checked={layoutMemory} onChange={onLayoutMemory} />
+    <CheckRow label="Nhớ cách xem (Viết, Mã, PDF, Đối chiếu) riêng cho từng tài liệu" checked={layoutMemory} onChange={onLayoutMemory} />
   </>
 }
 
