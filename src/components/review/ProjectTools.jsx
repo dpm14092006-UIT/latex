@@ -20,6 +20,8 @@ export default function ProjectTools({ tool, read, apply, locked, open, close })
   const review = tool === 'review'
   const [report, setReport] = useState(null)
   const reviewedTasks = useRef(new Map())
+  // Read with the review: reading again on every render would rescan all formulas.
+  const [catalogProject, setCatalogProject] = useState(null)
   const [reviewError, setReviewError] = useState('')
   const [plan, setPlan] = useState(null)
   const [undo, setUndo] = useState(null)
@@ -39,6 +41,7 @@ export default function ProjectTools({ tool, read, apply, locked, open, close })
     if (!review) { setReport(null); setReviewError(''); return undefined }
     const controller = new AbortController()
     const project = current()
+    setCatalogProject(project)
     reviewedTasks.current = new Map(project.tasks.map(task => [task.id, task.document]))
     let worker = null
     let cancelled = false
@@ -90,6 +93,11 @@ export default function ProjectTools({ tool, read, apply, locked, open, close })
     })()
     return () => { cancelled = true; controller.abort(); worker?.terminate() }
   }, [review, current])
+  function saveMeanings({ mathSymbolMeanings }) {
+    const project = { ...current(), mathSymbolMeanings }
+    apply(project)
+    setCatalogProject(project)
+  }
   function openResult(row) {
     const task = current().tasks.find(item => item.id === row.id)
     if (row.block != null && !sameSnapshot(task?.document?.content?.[row.block], reviewedTasks.current.get(row.id)?.content?.[row.block])) {
@@ -156,7 +164,7 @@ export default function ProjectTools({ tool, read, apply, locked, open, close })
           {row.unused && <span> · Chưa dùng</span>}
         </li>)}</ul>
       </section>}
-      <MathSymbolCatalog project={current()} locked={locked} apply={apply} open={(id, row) => { open(id, row); close() }} />
+      <MathSymbolCatalog project={catalogProject} locked={locked} apply={saveMeanings} open={(id, row) => { open(id, row); close() }} />
       <strong>{report.issueCount} mục cần xem lại{report.issueCount > 300 && ' · Hiện 300 mục đầu tiên'}</strong>
       {notice && <p role="status">{notice}</p>}
     </> : <p role="status">{reviewError || notice || 'Đang kiểm tra dự án…'}</p> : <>
