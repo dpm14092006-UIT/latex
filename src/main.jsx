@@ -618,8 +618,9 @@ function App({ initialWorkspace }) {
   const toDraft = draftLocked && !draftOnly ? [{ label: 'Chuyển sang Viết để dùng', menuOnly: true, run: () => changeKind(false) }, 'separator'] : []
   const mark = on => on ? '✓' : ''
   // The Edit menu acts on the text on screen: the draft or the LaTeX source.
+  const reading = ['find', 'selectAll']
   const edit = (name, run) => ({
-    disabled: sourceShown ? !spellingSourceView || (summaryMode && !['find', 'selectAll'].includes(name)) : draftLocked,
+    disabled: sourceShown ? !spellingSourceView || (summaryMode && !reading.includes(name)) : draftLocked && !(summaryMode && !draftHidden && reading.includes(name)),
     run: sourceShown ? () => spellingSourceView.menuCommand(name) : onDraft(run),
   })
   const editMenu = [

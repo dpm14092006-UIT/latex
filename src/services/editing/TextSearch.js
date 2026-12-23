@@ -3,9 +3,12 @@
 // (NFD, common when text is pasted from macOS or PDFs) matches as well.
 const OBJECT = '￼'
 
-function searchKey(text) {
-  return text.normalize('NFC').toLocaleLowerCase()
+function searchKey(text, matchCase = false) {
+  const composed = text.normalize('NFC')
+  return matchCase ? composed : composed.toLocaleLowerCase()
 }
+
+const isWordCharacter = character => character !== undefined && /[\p{L}\p{N}_]/u.test(character)
 
 // Loose key for picking an item by name (documents, commands): case and
 // Vietnamese diacritics are ignored, so "tai lieu" finds "Tài liệu".
@@ -18,8 +21,8 @@ export function matchesSearchQuery(text, query) {
   return !needle || foldSearchText(text).includes(needle)
 }
 
-export function findTextMatches(doc, query) {
-  const needle = searchKey(String(query || ''))
+export function findTextMatches(doc, query, { matchCase = false, wholeWord = false } = {}) {
+  const needle = searchKey(String(query || ''), matchCase)
   if (!needle) return []
   const matches = []
   doc.descendants((node, position) => {
@@ -36,10 +39,14 @@ export function findTextMatches(doc, query) {
       // A base letter with its combining marks normalises as one unit.
       for (const cluster of child.text.matchAll(/\P{M}\p{M}*|\p{M}+/gu)) {
         const from = base + cluster.index, to = from + cluster[0].length
-        for (const character of searchKey(cluster[0])) { key += character; starts.push(from); ends.push(to) }
+        const folded = searchKey(cluster[0], matchCase)
+        // One entry per UTF-16 unit, as indexOf counts them: 𝑥 and emoji take two.
+        for (let unit = 0; unit < folded.length; unit += 1) { starts.push(from); ends.push(to) }
+        key += folded
       }
     })
     for (let index = key.indexOf(needle); index !== -1; index = key.indexOf(needle, index + needle.length)) {
+      if (wholeWord && (isWordCharacter(key[index - 1]) || isWordCharacter(key[index + needle.length]))) continue
       matches.push({ from: starts[index], to: ends[index + needle.length - 1] })
     }
     return false

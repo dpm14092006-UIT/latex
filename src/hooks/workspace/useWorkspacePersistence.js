@@ -14,6 +14,8 @@ export function editorSnapshot(editor) {
   return json
 }
 
+const SAVE_FAILED = 'Không thể lưu tiến trình trên máy. Hãy kiểm tra dung lượng ổ đĩa rồi thử lại.'
+
 // Serialize native writes and always read the live task when each queued save begins.
 export function useWorkspacePersistence({
   store, workspace, workspaceRef, editor, editorTaskIdRef, activeTaskId, contentStamp,
@@ -93,7 +95,8 @@ export function useWorkspacePersistence({
         workspaceDirtyRef.current = !persisted
         setSaved(persisted)
         if (persisted) setLastSavedAt(new Date())
-        if (!persisted) setImageError('Không thể lưu tiến trình trên máy. Hãy kiểm tra dung lượng ổ đĩa rồi thử lại.')
+        // A later save that works takes its own warning down, never another one.
+        setImageError(current => persisted ? (current === SAVE_FAILED ? '' : current) : SAVE_FAILED)
       }
       return persisted
     }

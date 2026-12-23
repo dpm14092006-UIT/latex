@@ -256,6 +256,7 @@ function registerNativeActions() {
       return { ...recovered, recoveryMessage: `${recovered.recoveryMessage} Bản workspace chính không đọc được và được giữ nguyên để kiểm tra.` }
     }
     const current = recoveryJournal ? await recoveryJournal.recover(workspace) : workspace
+    followTheme(current)
     if (Array.isArray(current?.projects)) {
       void pdfCache?.retain(current.projects.flatMap(project => (project?.tasks ?? []).map(task => task?.id)))
         .catch(error => console.error('Không dọn được PDF của tài liệu đã xóa:', error))
@@ -264,6 +265,7 @@ function registerNativeActions() {
   })
   ipcMain.handle('workspace:save', async (event, workspace) => {
     assertTrustedSender(event)
+    followTheme(workspace)
     return recoveryJournal.save(workspace, value => workspaceStore.save(value))
   })
   // ipcMain.on listeners have no caller to reject to: throwing here would be an
@@ -343,6 +345,15 @@ async function waitForRenderer() {
   throw new Error(`Máy giao diện chưa khởi động tại ${RENDERER_URL}.`)
 }
 
+// What shows at the edges while the window is being resized: the page's own colour.
+let windowBackground = '#000000'
+function followTheme(workspace) {
+  const color = workspace?.theme === 'light' ? '#ffffff' : '#000000'
+  if (color === windowBackground) return
+  windowBackground = color
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(color)
+}
+
 async function createMainWindow() {
   allowWindowClose = false
   closeSavePending = false
@@ -356,8 +367,8 @@ async function createMainWindow() {
     minHeight,
     show: false,
     autoHideMenuBar: true,
-    backgroundColor: '#f5f5f2',
-    title: `Viết & Công thức — ${app.getVersion()}`,
+    backgroundColor: windowBackground,
+    title: `VietLaTeX Studio ${app.getVersion()}`,
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -538,7 +549,7 @@ Bạn vẫn có thể soạn thảo; biên dịch PDF sẽ thử khởi động 
       sweepStalePdfTempDirs(app.getPath('temp'), { keep: pdfTempStore.directory })
       if (!accessibilityEnabled) void detectScreenReader().then(active => active && offerAccessibility(true, 'Phát hiện trình đọc màn hình đang chạy. Khởi động lại để ứng dụng đọc được nội dung tài liệu?')).catch(error => console.error('Không bật được hỗ trợ trình đọc màn hình:', error))
     } catch (error) {
-      dialog.showErrorBox('Không thể mở Viết & Công Thức', error.message || 'Lỗi khởi động ứng dụng.')
+      dialog.showErrorBox('Không thể mở VietLaTeX Studio', error.message || 'Lỗi khởi động ứng dụng.')
       app.quit()
     }
   })

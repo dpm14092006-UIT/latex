@@ -104,14 +104,14 @@ function SystemTab({ updates, run }) {
         <dt>VietLaTeX Studio</dt><dd>{environment.version || 'web'}</dd>
         <dt>XeLaTeX</dt><dd>{environment.compiler?.available ? environment.compiler.version : environment.compiler?.error}</dd>
         <dt>Pandoc</dt><dd>{environment.word?.available ? environment.word.version : environment.word?.error || 'Dùng tính năng Word trong bản desktop.'}</dd>
-        <dt>Biên dịch</dt><dd>{environment.compiler?.sandbox === 'docker' ? 'Docker cách ly, không có mạng.' : 'XeLaTeX cục bộ, chỉ biên dịch source và template bạn tin cậy.'}</dd>
+        <dt>Biên dịch</dt><dd>{environment.compiler?.sandbox === 'docker' ? 'Docker cách ly, không có mạng.' : 'XeLaTeX trên máy này. Chỉ biên dịch mã và mẫu bạn tin cậy.'}</dd>
       </dl>}
       {(checking || error) && <p role="status">{error || 'Đang kiểm tra công cụ trên máy…'}</p>}
       <div className="studio-manager-actions">
         <button type="button" disabled={checking} onClick={refresh}>Kiểm tra môi trường</button>
         {missing.map(([tool, topic, text]) => <button type="button" key={tool} onClick={() => run(() => window.desktopAPI.openHelp(topic))}>{text}</button>)}
       </div>
-      <p>{PLATFORM_NOTES[window.desktopAPI?.platform] || 'Bản trình duyệt dùng XeLaTeX và Pandoc trên máy đang chạy backend.'}</p>
+      <p>{PLATFORM_NOTES[window.desktopAPI?.platform] || 'Chế độ thử giao diện dùng XeLaTeX và Pandoc trên máy đang chạy backend.'}</p>
     </section>
   </>
 }

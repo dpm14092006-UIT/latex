@@ -187,6 +187,21 @@
 /* Find, link and source notices take a strip of their own */
 :root[data-ui='sheet'][data-ui] .mono-root :is(.studio-inline-tools,.studio-source-warning,.studio-alert,.studio-trust-banner) { padding:8px 20px; border:0; border-block:1px solid var(--line); border-radius:0; background:var(--bg); color:var(--fg); box-shadow:none; }
 
+/* Find bar: one quiet row above the page */
+.find-bar { display:flex; flex:none; flex-wrap:wrap; align-items:center; gap:4px; padding:7px 20px; border-bottom:1px solid var(--line); background:var(--bg); font:13px/20px var(--font-sans); }
+.find-field { display:flex; flex:0 1 300px; align-items:center; gap:8px; min-width:150px; margin-right:6px; border-bottom:1px solid var(--line-strong); }
+.find-field:focus-within { border-color:var(--fg); }
+.find-field input { flex:1; min-width:0; min-height:32px; padding:0; border:0; outline:0!important; background:transparent; color:var(--fg); font:inherit; }
+.find-field output { flex:none; color:var(--muted); font:400 11.5px/20px var(--font-mono); }
+.find-field output[data-empty] { color:var(--bad); }
+.find-option { min-width:32px; min-height:32px; border:0; border-radius:4px; background:transparent; color:var(--muted); font:500 13px/20px var(--font-sans); cursor:pointer; }
+.find-option:hover { background:var(--hover); }
+.find-option[aria-pressed='true'] { color:var(--fg); box-shadow:inset 0 0 0 1px var(--fg); }
+.find-replace { display:flex; flex:0 1 420px; align-items:center; gap:4px; margin-left:12px; }
+.find-close { margin-left:auto; }
+.find-match { background:color-mix(in srgb,var(--fg) 13%,transparent); }
+.find-match.is-current { background:var(--fg); color:var(--bg); }
+
 /* Margin of the page: properties and findings of the selected block */
 :root[data-ui='sheet'][data-ui] .mono-root .studio-paper-stage[data-room='side'] { padding-right:284px; }
 .block-card { position:absolute; z-index:5; display:grid; gap:12px; padding-top:8px; background:var(--bg); color:var(--fg); font:13px/20px var(--font-sans); transition:top .22s cubic-bezier(.2,.8,.2,1); }

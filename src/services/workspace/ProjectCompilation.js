@@ -8,7 +8,7 @@ export function compileProject(project) {
   const tasks = project.tasks.filter(task => task.includeInCompilation !== false)
   const content = [], assets = new Map(), references = new Map(), labels = new Set(), errors = []
   for (const task of tasks) {
-    if (task.sourceEdited) errors.push(`“${task.title}” đang dùng source riêng. Chuyển sang “Dùng lại bản thảo” trong tab đó trước khi tổng hợp.`)
+    if (task.sourceEdited) errors.push(`“${task.title}” đang dùng mã LaTeX riêng. Chuyển sang “Dùng lại bản thảo” trong tab đó trước khi tổng hợp.`)
     if (content.length && task.compilationPageBreak) content.push({ type: 'pageBreak' })
     const document = structuredClone(task.document)
     const visit = node => {

@@ -9,8 +9,8 @@ import { formatShortcut, matchesShortcut, shortcutKeys } from '../../services/ed
 import { useEditorPages } from '../../hooks/editor/useEditorPages.js'
 import { PAGE_STEP, PAGE_GAP, PAGE_HEIGHT } from '../../editor/PageLayout.js'
 import { editorFormat } from '../../editor/EditorFormat.js'
-import { findTextMatches } from '../../services/editing/TextSearch.js'
 import { isSlashCommandAvailable } from '../../services/editing/SlashCommands.js'
+import FindBar from './FindBar.jsx'
 import SlashMenu, { useSlashMenu } from './SlashMenu.jsx'
 import BlockCard from '../sheet/BlockCard.jsx'
 
@@ -60,12 +60,10 @@ export default function EditorPane({
 }) {
   const { stageRef, paperRef, pageCount, activePage, setActivePage, pageBridges, goToPage, zoom, setZoom } = useEditorPages({ editor, documentId, title, settings, onPageCountChange })
   const format = useEditorState({ editor, selector: editorFormat }) || {}
-  const findInputRef = useRef(null)
-  const replacementInputRef = useRef(null)
   const linkInputRef = useRef(null)
-  const [showFind, setShowFind] = useState(false), [findText, setFindText] = useState(''), [replacement, setReplacement] = useState(''), [findMessage, setFindMessage] = useState('')
-  const [findReplaceMode, setFindReplaceMode] = useState(false)
-  useLayoutEffect(() => { if (showFind) (findReplaceMode ? replacementInputRef : findInputRef).current?.focus() }, [showFind, findReplaceMode])
+  // `request` counts the times find was asked for, so asking again puts the caret back in the field.
+  const [find, setFind] = useState({ open: false, replacing: false, request: 0 })
+  const findMemory = useRef({})
   const [showLink, setShowLink] = useState(false), [linkUrl, setLinkUrl] = useState('')
   useLayoutEffect(() => { if (showLink) linkInputRef.current?.focus() }, [showLink])
   const [openMenu, setOpenMenu] = useState(null)
@@ -104,11 +102,7 @@ export default function EditorPane({
     setOpenMenu(value => value === name ? null : name)
   }
   const clearFormatting = () => chain()?.unsetAllMarks().unsetTextAlign().run()
-  const openFind = (replace = false) => {
-    setFindReplaceMode(replace)
-    setShowFind(true)
-    if (showFind) (replace ? replacementInputRef : findInputRef).current?.focus()
-  }
+  const openFind = (replacing = false) => setFind(value => ({ open: true, replacing, request: value.request + 1 }))
   // First click copies the selection's formatting; the next click applies it.
   const formatPainter = () => {
     if (!editor) return
@@ -121,7 +115,7 @@ export default function EditorPane({
     next.run()
     setPainterMarks(null)
   }
-  const insertSymbol = value => { chain()?.insertContent(value).run(); setOpenMenu(null) }
+  const insertSymbol = value => { chain()?.insertContent({ type: 'text', text: value }).run(); setOpenMenu(null) }
   const insertMathSymbol = latex => {
     if (!editor) return
     const { from, to } = editor.state.selection
@@ -179,14 +173,6 @@ export default function EditorPane({
     if (!editor) return
     if (value === 'paragraph') editor.chain().focus().setParagraph().run()
     else editor.chain().focus().setHeading({ level: Number(value.slice(-1)) }).run()
-  }
-  const search = (replaceAll = false) => {
-    if (!editor || !findText) return
-    const matches = findTextMatches(editor.state.doc, findText)
-    setFindMessage(`${matches.length} kết quả`)
-    if (replaceAll) { const tr = editor.state.tr; for (const match of matches.reverse()) tr.insertText(replacement, match.from, match.to); editor.view.dispatch(tr); return }
-    const match = matches.find(item => item.from >= editor.state.selection.to) || matches[0]
-    if (match) editor.chain().setTextSelection(match).scrollIntoView().run()
   }
   const linkHref = normalizeLinkInput(linkUrl)
   const applyLink = () => {
@@ -282,7 +268,7 @@ export default function EditorPane({
       if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 || event.target.closest?.('input, textarea, select, math-field') || !event.target.closest?.('.tiptap') || document.querySelector('.modal-backdrop [role="dialog"], dialog[open]')) return
       if (!readOnly && matchesShortcut(event, 'formula')) { event.preventDefault(); onOpenFormula(); return }
       if (!readOnly && matchesShortcut(event, 'clear-format')) { event.preventDefault(); clearFormatting(); return }
-      if (!readOnly && matchesShortcut(event, 'find')) { event.preventDefault(); openFind(); return }
+      if (matchesShortcut(event, 'find')) { event.preventDefault(); openFind(); return }
       if (!readOnly && matchesShortcut(event, 'replace')) { event.preventDefault(); openFind(true); return }
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return
       const key = event.key.toLowerCase()
@@ -297,14 +283,14 @@ export default function EditorPane({
       shortcuts[key]()
     }}>
       {sourceEdited
-        ? <div className="studio-source-warning"><span>PDF đang dùng source riêng. Sửa LaTeX sẽ cập nhật bản thảo; sửa bản thảo sẽ chuyển PDF sang source tự tạo. Source riêng vẫn được giữ để khôi phục.{' '}
+        ? <div className="studio-source-warning"><span>PDF đang dùng mã LaTeX riêng. Sửa mã thì bản thảo cập nhật theo; sửa bản thảo thì PDF quay về mã tự sinh, mã riêng vẫn được giữ để khôi phục.{' '}
           <strong role={sourceSyncStatus?.kind === 'error' ? 'alert' : 'status'} aria-live="polite">
             {sourceSyncStatus?.text || 'Đang khởi tạo đồng bộ từ LaTeX…'}
           </strong>
         </span><button type="button" onClick={onResetSource}>Dùng lại bản thảo</button></div>
-        : sourceDraftBackupAvailable && <div className="studio-source-warning"><span>PDF đang đồng bộ với bản thảo. Source riêng trước đó vẫn được giữ lại.</span><button type="button" onClick={onRestoreSourceDraft}>Khôi phục source riêng</button></div>}
+        : sourceDraftBackupAvailable && <div className="studio-source-warning"><span>PDF đang theo bản thảo. Mã LaTeX riêng trước đó vẫn được giữ lại.</span><button type="button" onClick={onRestoreSourceDraft}>Khôi phục mã riêng</button></div>}
       {toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar}
-      {!readOnly && showFind && <div className="studio-inline-tools" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setShowFind(false); editor?.view.focus() } }}><input ref={findInputRef} aria-label="Tìm trong bản thảo" placeholder="Tìm nội dung…" value={findText} onChange={event => setFindText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); search() } }} /><input ref={replacementInputRef} aria-label="Thay bằng" placeholder="Thay bằng…" value={replacement} onChange={event => setReplacement(event.target.value)} /><button type="button" onClick={() => search()}>Tìm tiếp</button><button type="button" onClick={() => { if (editor && findText && findTextMatches(editor.state.doc, findText).some(match => match.from === editor.state.selection.from && match.to === editor.state.selection.to)) editor.chain().focus().insertContent(replacement).run(); search() }}>Thay</button><button type="button" onClick={() => search(true)}>Thay tất cả</button><span role="status">{findMessage}</span><button type="button" className="noir-inline-close" aria-label="Đóng tìm kiếm" title="Đóng tìm kiếm · Esc" onClick={() => { setShowFind(false); editor?.view.focus() }}><X size={14} /></button></div>}
+      {editor && find.open && <FindBar editor={editor} replacing={find.replacing} onReplacing={replacing => setFind(value => ({ ...value, replacing }))} focusRequest={find.request} memory={findMemory} readOnly={readOnly} onClose={() => setFind(value => ({ ...value, open: false }))} />}
       {!readOnly && showLink && <div className="studio-inline-tools" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setShowLink(false); editor?.view.focus() } }}><input ref={linkInputRef} aria-label="Địa chỉ liên kết" placeholder="example.com hoặc email…" value={linkUrl} onChange={event => setLinkUrl(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && linkHref) { event.preventDefault(); applyLink() } }} /><button type="button" disabled={!linkHref} title={linkUrl.trim() && !linkHref ? 'Nhập địa chỉ web (ví dụ example.com) hoặc email' : undefined} onClick={() => { applyLink() }}>Áp dụng</button><button type="button" onClick={() => { editor?.chain().focus().unsetLink().run(); setShowLink(false) }}>Gỡ liên kết</button><button type="button" className="noir-inline-close" aria-label="Đóng công cụ liên kết" title="Đóng công cụ liên kết · Esc" onClick={() => { setShowLink(false); editor?.view.focus() }}><X size={14} /></button></div>}
       <input ref={uploadInputRef} type="file" accept="image/*" hidden onChange={onImageChange} />
       <div ref={stageRef} className="studio-paper-stage min-h-0 flex-1 overflow-auto px-3 py-6 sm:px-5 sm:py-7 lg:px-6" onScroll={() => {
