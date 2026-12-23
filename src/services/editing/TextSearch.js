@@ -45,9 +45,10 @@ export function findTextMatches(doc, query, { matchCase = false, wholeWord = fal
         key += folded
       }
     })
-    for (let index = key.indexOf(needle); index !== -1; index = key.indexOf(needle, index + needle.length)) {
-      if (wholeWord && (isWordCharacter(key[index - 1]) || isWordCharacter(key[index + needle.length]))) continue
-      matches.push({ from: starts[index], to: ends[index + needle.length - 1] })
+    for (let index = key.indexOf(needle), next; index !== -1; index = key.indexOf(needle, next)) {
+      const partOfWord = wholeWord && (isWordCharacter(key[index - 1]) || isWordCharacter(key[index + needle.length]))
+      next = index + (partOfWord ? 1 : needle.length)
+      if (!partOfWord) matches.push({ from: starts[index], to: ends[index + needle.length - 1] })
     }
     return false
   })
