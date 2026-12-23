@@ -320,3 +320,10 @@ Chọn một đoạn hoặc tiêu đề rồi dùng Số mục, hoặc bấm # h
 - **Kiểm tra:** 2.000 tài liệu sinh ngẫu nhiên trên bốn mẫu và mẫu mặc định cho mã LaTeX giống hệt f72c5f3, trừ hai khác biệt chủ ý (số tự gõ trong IEEE in nguyên văn; tham chiếu tới tiêu đề kiểu “Chương 2 …” hiện tên). `upgrade.test.mjs` đối chiếu số trong bản thảo với PDF thật ở article, IEEE và report, cả hai chế độ. Bài mới `tests/ui/heading-numbers-ui.mjs`.
 - **Kết quả trên Windows:** 35/35 bài giao diện, unit 571 đạt, `upgrade.test.mjs` 24/24. Bài đánh số trên Electron hỏng một lần (app ngắt kết nối giữa chừng, lỗi gốc bị phần dọn dẹp che), sau đó đạt 6/6 lần; nhật ký Windows không ghi sự cố, chưa rõ nguyên nhân. Bài test đã sửa để giữ lỗi gốc.
 - **Giới hạn:** dòng ngắn bắt đầu bằng số và chữ hoa, như “10 Kg gạo”, vẫn được hiểu là tiêu đề. Chưa chạy trên macOS thật.
+
+### Phát hành 0.9.0 (REL-06) — Hoàn thành
+
+- Thẻ `v0.9.0` tại 6684357, đăng ngày 24/12/2026: [trang phát hành](https://github.com/dpm14092006-UIT/latex/releases/tag/v0.9.0).
+- [CI lượt 51393586642](https://github.com/dpm14092006-UIT/latex/actions/runs/51393586642) đạt đủ quality, windows, macos và compile-benchmark. [Lượt dựng 51395498559](https://github.com/dpm14092006-UIT/latex/actions/runs/51395498559) đạt cả hai hệ.
+- Windows: 143504585 byte, SHA-256 `1b39450c22c27b93923696ea92a6bb558f710ceca780291b8b82115b23d83b56`. macOS universal: 740287529 byte, SHA-256 `39d43a69e6c7534b754597d4af2d79bde3d82294b3b722f19cba42d470b7ea6e`. Mã băm GitHub công bố, tệp `.sha256` và manifest khớp nhau.
+- **Giới hạn:** bộ cài Windows chưa ký. Bản Mac cần macOS 26, chưa thử tay trên máy Mac. Chưa chạy trình cài và nâng cấp từ bản cũ trên máy thật (REL-05).
