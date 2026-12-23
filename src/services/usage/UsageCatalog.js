@@ -55,8 +55,8 @@ export const USAGE_FEATURES = [
   { id: 'cv-version', group: 'Tệp', label: 'Tạo bản CV theo vị trí', names: ['Tạo bản'] },
   { id: 'outline-project', group: 'Tệp', label: 'Tạo dự án nhiều chương', names: ['Tạo dự án nhiều chương'] },
   { id: 'summary', group: 'Tệp', label: 'Bản tổng hợp nhiều chương', selector: '[data-testid="open-summary"], .mono-tree-summary' },
-  { id: 'templates', group: 'Tệp', label: 'Mẫu tài liệu', names: ['Mẫu tài liệu', 'Thư viện mẫu'] },
-  { id: 'page-settings', group: 'Tệp', label: 'Thiết lập trang và tác giả', names: ['Thiết lập trang và tác giả', 'Trang & tác giả', 'Trang & lề'] },
+  { id: 'templates', group: 'Tệp', label: 'Mẫu tài liệu', names: ['Mẫu tài liệu'] },
+  { id: 'page-settings', group: 'Tệp', label: 'Thiết lập trang và tác giả', names: ['Thiết lập trang và tác giả', 'Trang & tác giả'] },
   { id: 'assets', group: 'Tệp', label: 'Tệp tài nguyên', names: ['Tệp tài nguyên'] },
   { id: 'import-word', group: 'Tệp', label: 'Nhập Word hoặc PDF', names: ['Nhập Word hoặc PDF'] },
   { id: 'import-excel', group: 'Tệp', label: 'Nhập Excel', names: ['Nhập Excel'] },
@@ -78,7 +78,6 @@ export const USAGE_FEATURES = [
   { id: 'pdf-update', group: 'Xem', label: 'Cập nhật PDF bằng tay', names: ['Cập nhật PDF ngay'] },
   { id: 'pdf-jump', group: 'Xem', label: 'Nhảy giữa bản thảo và PDF', names: ['Xem đoạn đang soạn trong PDF', 'Đưa bản thảo tới trang đang xem trong PDF'] },
   { id: 'pdf-window', group: 'Xem', label: 'PDF ở cửa sổ riêng', names: ['PDF ở cửa sổ riêng', 'Mở PDF ở thẻ mới'] },
-  { id: 'document-frame', group: 'Xem', label: 'Khung tài liệu', names: ['Khung tài liệu'] },
   { id: 'focus', group: 'Xem', label: 'Chế độ tập trung', names: ['Chế độ tập trung'] },
   { id: 'theme', group: 'Xem', label: 'Đổi nền sáng, tối', names: ['Nền sáng', 'Nền tối', 'Chuyển sang nền sáng', 'Chuyển sang nền tối'] },
 

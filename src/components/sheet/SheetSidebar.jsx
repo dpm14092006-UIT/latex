@@ -12,7 +12,7 @@ const ignore = () => {}
 const versionsOf = project => cvGroups([project]).flatMap(({ master, versions }) => [master, ...versions])
 
 // The documents beside the open one, for the folder menu and for the header when there is no side column.
-export function folderItems({ project, activeTaskId, title, summary, onSelect, onSummary }) {
+function folderItems({ project, activeTaskId, title, summary, onSelect, onSummary }) {
   const tasks = isCvProject(project) ? versionsOf(project) : project.tasks
   return [
     ...tasks.map(task => ({ label: (task.id === activeTaskId ? title : task.title) || 'Chưa đặt tên', Icon: FileText, current: task.id === activeTaskId && !summary, run: () => onSelect(project.id, task.id) })),

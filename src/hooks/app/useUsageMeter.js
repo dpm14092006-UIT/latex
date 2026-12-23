@@ -7,7 +7,7 @@ const selectors = USAGE_FEATURES.filter(feature => feature.selector)
 const shortcuts = KEYBOARD_SHORTCUTS.filter(shortcut => featureForShortcut(shortcut.id))
 // Lists of the user's own titles and headings, the second click of a two-step action,
 // and the palette, which counts its commands itself (Enter runs one without a click).
-const IGNORED = '.mono-command-results, .popover-menu-confirm, .popover-menu-back, .studio-dialog-foot, [data-testid="export-confirm"], .mono-tree-label, .mono-doc-item, .mono-outline, .side-outline, .home-shelf, .cv-open, .document-frame-map, .project-tabs [role="tab"], .side-folder, [role="menu"][aria-label="Mở thư mục"], [role="menu"][aria-label="Chuyển đến thư mục"], [role="menu"][aria-label^="Tài liệu trong thư mục"], [aria-labelledby="table-library-columns"]'
+const IGNORED = '.mono-command-results, .popover-menu-confirm, .popover-menu-back, .studio-dialog-foot, [data-testid="export-confirm"], .mono-tree-label, .mono-doc-item, .mono-outline, .side-outline, .home-shelf, .cv-open, .project-tabs [role="tab"], .side-folder, [role="menu"][aria-label="Mở thư mục"], [role="menu"][aria-label="Chuyển đến thư mục"], [role="menu"][aria-label^="Tài liệu trong thư mục"], [aria-labelledby="table-library-columns"]'
 
 function clickedFeature(control) {
   const matched = selectors.find(feature => control.matches(feature.selector))

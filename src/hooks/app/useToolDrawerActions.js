@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 
 export function useToolDrawerActions({ aiBusy }) {
   const [toolDrawer, setToolDrawer] = useState(null)
-  const [frameOpen, setFrameOpen] = useState(false)
 
   // Escape typed in the draft, a field or a dialog keeps its own meaning there.
   useEffect(() => {
@@ -18,18 +17,11 @@ export function useToolDrawerActions({ aiBusy }) {
 
   const openTool = tool => {
     if (aiBusy) return
-    setFrameOpen(false)
     setToolDrawer(current => current === tool ? null : tool)
   }
 
   // Links that lead to a drawer keep it open when it already is.
   const showTool = tool => { if (toolDrawer !== tool) openTool(tool) }
 
-  const toggleFrame = () => {
-    if (aiBusy) return
-    setToolDrawer(null)
-    setFrameOpen(value => !value)
-  }
-
-  return { toolDrawer, setToolDrawer, frameOpen, setFrameOpen, openTool, showTool, toggleFrame }
+  return { toolDrawer, setToolDrawer, openTool, showTool }
 }

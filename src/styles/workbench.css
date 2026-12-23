@@ -58,7 +58,6 @@
 
 /* Neutralise spacing the old layers reserved for the removed floating mode bar. */
 .doc-toolbar-slot { flex:0 0 auto; }
-.doc-toolbar-slot:empty { display:none; }
 .mono-root .split-divider>.split-jumps { position:relative; z-index:2; }
 
 /* Two-value settings: one button, both values visible, a click switches. */
@@ -70,7 +69,6 @@
 .toggle-choice:hover:not(:disabled) .toggle-choice-track { border-color:var(--accent); }
 .toggle-choice:focus-visible .toggle-choice-track { outline:2px solid var(--accent); outline-offset:2px; }
 .toggle-choice-row { display:flex; justify-content:flex-start !important; flex-wrap:wrap; align-items:center; gap:6px 12px; }
-.toggle-choice-static { color:var(--muted); font-size:12px; }
 .studio-focus-theme { display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); transition:background-color .15s ease, border-color .15s ease; }
 .studio-focus-theme:hover { border-color:var(--accent); background:var(--soft); }
 .studio-focus-theme { margin-left:auto; width:28px !important; height:28px !important; }

@@ -1,7 +1,7 @@
 export const PAGE_HEIGHT = 1240
 export const PAGE_GAP = 36
 export const PAGE_STEP = PAGE_HEIGHT + PAGE_GAP
-export const PAGE_TOP_INSET = 58
+const PAGE_TOP_INSET = 58
 export const PAGE_BOTTOM_INSET = 96
 const USABLE_PAGE_HEIGHT = PAGE_HEIGHT - PAGE_TOP_INSET - PAGE_BOTTOM_INSET
 const pageOf = top => Math.max(0, Math.floor(Math.max(0, top - PAGE_TOP_INSET) / PAGE_STEP))

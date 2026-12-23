@@ -180,4 +180,3 @@ export function mathSymbolsToLatex(rows) {
   return lines.join('\n') + '\n'
 }
 
-export { MAX_OCCURRENCES as MATH_SYMBOL_MAX_OCCURRENCES }

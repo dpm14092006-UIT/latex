@@ -29,7 +29,8 @@ jobs:
         run: npm run test:ui
         env:
           UI_TEST_BROWSER: chromium
-      - run: npm run test:document-frame
+      - run: npm run test:references
+      - run: npm run test:editing
       - run: npm run test:shortcuts
       - run: npm run test:project-tools
       - run: npm run check:architecture

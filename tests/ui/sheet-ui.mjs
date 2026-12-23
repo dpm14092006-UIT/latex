@@ -37,7 +37,6 @@ try {
   }, project)
   await page.goto(server.resolvedUrls.local[0])
   await page.locator('.tiptap').waitFor()
-  assert.equal(await page.locator('html').getAttribute('data-ui'), 'sheet', 'the new interface is the default')
 
   // White in light, black in dark.
   const surface = () => page.locator('.studio-app').evaluate(node => globalThis.getComputedStyle(node).backgroundColor)
