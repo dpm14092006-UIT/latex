@@ -43,20 +43,22 @@ export default function FormulaImage({ onUse }) {
     } catch (e) { setError(e.message) }
     finally { setBusy(false) }
   }
-  return <details>
+  return <details className="dialog-more">
     <summary>Nhận diện công thức từ ảnh</summary>
-    <p className="studio-dialog-note">Chọn ảnh để xem trước trên máy. Khi nhấn “Gửi ảnh tới Gemini”, toàn bộ ảnh xem trước sẽ được gửi tới Google bằng API key của bạn và có thể phát sinh phí. Hãy cắt bỏ thông tin nhạy cảm trước khi chọn ảnh.</p>
+    <p className="studio-dialog-note">Ảnh chỉ rời máy khi bạn bấm “Gửi ảnh tới Gemini”: toàn bộ ảnh xem trước được gửi tới Google bằng API key của bạn và có thể mất phí. Hãy cắt bỏ thông tin nhạy cảm trước khi chọn ảnh.</p>
     <input ref={input} hidden type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { void choose(e.target.files?.[0]); e.target.value = '' }} />
-    <button type="button" className="btn" disabled={busy} onClick={() => input.current.click()}>Chọn ảnh công thức</button>
-    {image && <>
-      <img src={image} alt="Ảnh công thức sẽ gửi" style={{ display: 'block', objectFit: 'contain', width: '100%', maxHeight: 150, marginBlock: 8 }} />
-      <button type="button" className="btn" disabled={busy} onClick={recognize}>{busy ? 'Đang nhận diện…' : 'Gửi ảnh tới Gemini'}</button>
-    </>}
-    {error && <p role="alert">{error}</p>}
+    {image && <img src={image} alt="Ảnh công thức sẽ gửi" />}
+    <div className="dialog-actions">
+      <button type="button" className="sheet-outline" disabled={busy} onClick={() => input.current.click()}>Chọn ảnh công thức</button>
+      {image && <button type="button" className="sheet-outline" disabled={busy} onClick={recognize}>{busy ? 'Đang nhận diện…' : 'Gửi ảnh tới Gemini'}</button>}
+    </div>
+    {error && <p className="dialog-error" role="alert">{error}</p>}
     {result && <>
-      <p className="studio-dialog-note">Kiểm tra kết quả trước khi thay nội dung ô công thức. AI có thể nhận sai ký hiệu.</p>
       <textarea className="field" aria-label="LaTeX từ ảnh" value={result} maxLength={12000} onChange={e => setResult(e.target.value)} />
-      <button type="button" className="btn" disabled={busy || !result.trim()} onClick={() => onUse(result.trim())}>Dùng kết quả trong ô công thức</button>
+      <div className="dialog-actions">
+        <button type="button" className="sheet-outline" disabled={busy || !result.trim()} onClick={() => onUse(result.trim())}>Dùng kết quả trong ô công thức</button>
+        <span className="studio-dialog-note">AI có thể nhận sai ký hiệu, hãy so lại với ảnh.</span>
+      </div>
     </>}
   </details>
 }

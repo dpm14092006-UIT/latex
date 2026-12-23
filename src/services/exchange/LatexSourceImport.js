@@ -35,7 +35,7 @@ function hydrateLatexImages(value, knownImages) {
 
 export async function readLatexSource(source, editorImages = [], assets = []) {
   if (typeof source !== 'string' || !source.trim() || new TextEncoder().encode(source).length > MAX_LATEX_SOURCE_BYTES) {
-    throw new Error('Source LaTeX vượt 800 KB hoặc không hợp lệ.')
+    throw new Error('Mã LaTeX vượt 800 KB hoặc không hợp lệ.')
   }
   let ast
   if (window.desktopAPI?.parseLatexSource) {
@@ -48,7 +48,7 @@ export async function readLatexSource(source, editorImages = [], assets = []) {
     })
     if (!response.ok) {
       const result = await response.json().catch(() => ({}))
-      throw new Error(result.error || `Không đọc được source LaTeX (HTTP ${response.status}).`)
+      throw new Error(result.error || `Không đọc được mã LaTeX (HTTP ${response.status}).`)
     }
     ast = await response.json()
   }

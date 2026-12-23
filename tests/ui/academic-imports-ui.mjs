@@ -99,7 +99,7 @@ try {
   assert.deepEqual(await page.evaluate(() => globalThis.requests[2]), { query: 'xác suất', start: 0, collectionKey: 'ABCD1234', tag: 'Phương pháp', searchField: 'titleCreator' })
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('latex-zotero-cache-v1')).entries.length), 2)
   await dialog.getByRole('tab', { name: /Danh mục/ }).click()
-  await dialog.getByRole('button', { name: /Sửa BibTeX trực tiếp/ }).click()
+  await dialog.getByRole('button', { name: 'Sửa BibTeX', exact: true }).click()
   const importedBibtex = await dialog.locator('textarea[aria-label="BibTeX"]').inputValue()
   assert.match(importedBibtex, /doi\s*=\s*\{10\.5555\/probability\}/i)
   assert.doesNotMatch(importedBibtex, /isbn\s*=/i)

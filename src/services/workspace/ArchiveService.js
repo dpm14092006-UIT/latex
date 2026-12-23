@@ -116,7 +116,7 @@ export async function importWorkspace(file) {
       if (task.assets !== undefined) validateAssets(task.assets)
       workspaceNotes(task.notes)
       if (task.sourceDraft !== undefined && typeof task.sourceDraft !== 'string') {
-        throw new Error('Gói sao lưu có source LaTeX không hợp lệ; chưa nhập để tránh mất nội dung.')
+        throw new Error('Gói sao lưu có mã LaTeX không hợp lệ; chưa nhập để tránh mất nội dung.')
       }
       if (task.settings?.bibliography !== undefined && (typeof task.settings.bibliography !== 'string' || task.settings.bibliography.length > 500_000)) {
         throw new Error('Gói sao lưu có danh mục BibTeX không hợp lệ hoặc vượt 500.000 ký tự; chưa nhập để tránh mất nội dung.')
@@ -160,7 +160,7 @@ export async function importLatexProject(file) {
   return { latex: strFromU8(files[main]), assets: validateAssets(assets), title: main.split('/').pop().replace(/\.tex$/i, '') }
 }
 export async function exportLatexProject(latex, images, assets, title) {
-  if (typeof latex !== 'string') throw new Error('Source LaTeX không hợp lệ.')
+  if (typeof latex !== 'string') throw new Error('Mã LaTeX không hợp lệ.')
   const source = strToU8(latex)
   if (source.length > 800 * 1024) throw new Error('Source vượt 800 KB.')
   const validatedAssets = validateAssets(assets)
@@ -173,7 +173,7 @@ export async function exportLatexProject(latex, images, assets, title) {
   const names = new Set(['main.tex'])
   for (const asset of validatedAssets) {
     const normalizedName = asset.filename.toLowerCase()
-    if (names.has(normalizedName)) throw new Error(`Tài nguyên main.tex trùng với source chính: ${asset.filename}`)
+    if (names.has(normalizedName)) throw new Error(`Tài nguyên main.tex trùng với tệp LaTeX chính: ${asset.filename}`)
     names.add(normalizedName)
     files[asset.filename] = base64ToBytes(asset.data)
   }

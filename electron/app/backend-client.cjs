@@ -126,7 +126,7 @@ class GoBackendClient {
 
   async parseLatexSource(source) {
     if (typeof source !== 'string' || !source.trim() || Buffer.byteLength(source, 'utf8') > 800 * 1024) {
-      throw new Error('Source LaTeX vượt 800 KB hoặc không hợp lệ.')
+      throw new Error('Mã LaTeX vượt 800 KB hoặc không hợp lệ.')
     }
     const ast = await (await this.request('/api/latex/parse', {
       method: 'POST',

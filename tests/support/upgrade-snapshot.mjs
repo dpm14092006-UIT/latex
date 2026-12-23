@@ -27,7 +27,7 @@ export function upgradeSnapshot(value) {
     for (const task of project.tasks) {
       if (!isValidDocument(clampHeadingLevels(task.document))) throw new Error('Workspace có nội dung cần phục hồi; dừng nâng cấp để tránh so sánh bản đã bị rút gọn.')
       if (task.assets !== undefined) validateAssets(task.assets)
-      if (task.sourceDraft !== undefined && typeof task.sourceDraft !== 'string') throw new Error('Workspace có source LaTeX không hợp lệ; dừng nâng cấp.')
+      if (task.sourceDraft !== undefined && typeof task.sourceDraft !== 'string') throw new Error('Workspace có mã LaTeX không hợp lệ; dừng nâng cấp.')
       if (task.settings?.bibliography !== undefined && (typeof task.settings.bibliography !== 'string' || task.settings.bibliography.length > 500_000)) throw new Error('Workspace có BibTeX không hợp lệ hoặc quá lớn; dừng nâng cấp.')
     }
   }

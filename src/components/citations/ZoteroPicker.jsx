@@ -91,58 +91,60 @@ export default function ZoteroPicker({ busy, onImport }) {
   const tags = facets.tags
   const byCollectionKey = new Map(collections.map(item => [item.key,item]))
 
-  return <details>
+  const reset = setter => event => { setter(event.target.value); setResult(null); setSelected([]); setStatus('') }
+  return <details className="dialog-more">
     <summary>Nhập từ Zotero trên máy</summary>
-    <p className="studio-dialog-note">Mở Zotero và bật Local API trong Settings → Advanced. Để trống để xem danh sách; chọn trường để tìm tác giả, DOI hoặc ISBN. Kết quả gần đây được lưu cục bộ để xem lại khi Zotero đóng.</p>
-    <select className="field" aria-label="Trường tìm Zotero" value={searchField} disabled={loading || busy}
-      onChange={event => { setSearchField(event.target.value); setResult(null); setSelected([]); setStatus('') }}>
-      <option value="titleCreator">Tiêu đề hoặc tác giả</option>
-      <option value="doi">DOI</option>
-      <option value="isbn">ISBN</option>
-    </select>
-    <select className="field" aria-label="Bộ sưu tập Zotero" value={collectionKey} disabled={loading || busy}
-      onChange={event => { setCollectionKey(event.target.value); setResult(null); setSelected([]); setStatus('') }}>
-      <option value="">Toàn thư viện</option>
-      {collections.map(item => <option key={item.key} value={item.key}>{collectionLabel(item,byCollectionKey)}</option>)}
-    </select>
-    <select className="field" aria-label="Nhãn Zotero" value={tag} disabled={loading || busy}
-      onChange={event => { setTag(event.target.value); setResult(null); setSelected([]); setStatus('') }}>
-      <option value="">Mọi nhãn</option>
-      {tags.map(value => <option key={value} value={value}>{value}</option>)}
-    </select>
-    <input className="field" aria-label="Từ khóa Zotero" value={query} maxLength={200}
-      placeholder={searchField === 'doi' ? 'Nhập DOI' : searchField === 'isbn' ? 'Nhập ISBN' : 'Tên bài hoặc tác giả…'}
-      disabled={loading || busy} onChange={event => { setQuery(event.target.value); setResult(null); setSelected([]); setStatus('') }}
-      onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); void search() } }} />
-    <button type="button" className="btn" disabled={loading || busy || ((searchField === 'doi' || searchField === 'isbn') && !query.trim())}
-      onClick={() => search()}>{loading ? 'Đang tìm…' : 'Tìm trong Zotero'}</button>
-    {error && <p role="alert">{error}</p>}
-    {status && <p role="status">{status}{result?.cachedAt && ' · Bản lưu ' + new Date(result.cachedAt).toLocaleString()}</p>}
+    <p className="studio-dialog-note">Mở Zotero và bật Local API trong Settings → Advanced. Để trống ô tìm để xem cả danh sách.</p>
+    <div className="zotero-fields">
+      <select className="field" aria-label="Trường tìm Zotero" value={searchField} disabled={loading || busy} onChange={reset(setSearchField)}>
+        <option value="titleCreator">Tiêu đề hoặc tác giả</option>
+        <option value="doi">DOI</option>
+        <option value="isbn">ISBN</option>
+      </select>
+      <select className="field" aria-label="Bộ sưu tập Zotero" value={collectionKey} disabled={loading || busy} onChange={reset(setCollectionKey)}>
+        <option value="">Toàn thư viện</option>
+        {collections.map(item => <option key={item.key} value={item.key}>{collectionLabel(item,byCollectionKey)}</option>)}
+      </select>
+      <select className="field" aria-label="Nhãn Zotero" value={tag} disabled={loading || busy} onChange={reset(setTag)}>
+        <option value="">Mọi nhãn</option>
+        {tags.map(value => <option key={value} value={value}>{value}</option>)}
+      </select>
+    </div>
+    <div className="cite-toolbar">
+      <input className="field" aria-label="Từ khóa Zotero" value={query} maxLength={200}
+        placeholder={searchField === 'doi' ? 'Nhập DOI' : searchField === 'isbn' ? 'Nhập ISBN' : 'Tên bài hoặc tác giả'}
+        disabled={loading || busy} onChange={reset(setQuery)}
+        onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); void search() } }} />
+      <button type="button" className="sheet-outline" disabled={loading || busy || ((searchField === 'doi' || searchField === 'isbn') && !query.trim())}
+        onClick={() => search()}>{loading ? 'Đang tìm…' : 'Tìm trong Zotero'}</button>
+    </div>
+    {error && <p className="dialog-error" role="alert">{error}</p>}
+    {status && <p className="studio-dialog-note" role="status">{status}{result?.cachedAt && ' · Bản lưu ' + new Date(result.cachedAt).toLocaleString()}</p>}
     {result && <>
-      {!result.items.length && <p role="status">Không có tài liệu phù hợp trên trang này.</p>}
-      <div style={{ maxHeight: 200, overflow: 'auto' }}>{result.items.map((item,index) => {
+      {!result.items.length && <p className="studio-dialog-note" role="status">Không có tài liệu phù hợp trên trang này.</p>}
+      <div className="zotero-results">{result.items.map((item,index) => {
         const author = item.author?.[0]
         const meta = [author?.family || author?.literal, item.issued?.['date-parts']?.[0]?.[0], item.DOI || item.ISBN]
           .filter(value => typeof value === 'string' || typeof value === 'number').join(' · ')
-        return <label key={index} className="studio-checkbox" style={{ overflowWrap: 'anywhere' }}>
+        return <label key={index} className="studio-checkbox">
           <input type="checkbox" checked={selected.includes(index)} disabled={loading || busy}
             onChange={() => setSelected(previous => previous.includes(index) ? previous.filter(value => value !== index) : [...previous,index])} />
           <span>{item.title}<small className="cite-item-meta">{meta}</small></span>
         </label>
       })}</div>
-      <details>
+      <details className="dialog-more">
         <summary>Metadata bổ sung khi nhập</summary>
-        <p>Tiêu đề, loại tài liệu, tác giả và năm luôn được nhập. Bỏ chọn trường không cần thêm vào BibTeX.</p>
-        <div>{OPTIONAL_FIELDS.map(([key,label]) => <label key={key} className="studio-checkbox">
+        <p className="studio-dialog-note">Tiêu đề, loại, tác giả và năm luôn được nhập.</p>
+        <div className="zotero-metadata">{OPTIONAL_FIELDS.map(([key,label]) => <label key={key} className="studio-checkbox">
           <input type="checkbox" aria-label={'Nhập ' + label} checked={metadata.includes(key)} disabled={loading || busy}
             onChange={() => setMetadata(previous => previous.includes(key) ? previous.filter(value => value !== key) : [...previous,key])} />
           <span>{label}</span>
         </label>)}</div>
       </details>
-      <div className="studio-manager-actions">
-        <button type="button" className="btn" disabled={result.previous === null || busy || loading || !!selected.length || (result.cached && !hasCachedPage(result.previous))} onClick={() => search(result.previous)}>Trang trước</button>
-        <button type="button" className="btn" disabled={result.next === null || busy || loading || !!selected.length || (result.cached && !hasCachedPage(result.next))} onClick={() => search(result.next)}>Trang sau</button>
-        <button type="button" className="btn" disabled={busy || loading || !selected.length} onClick={importSelected}>Nhập từ Zotero ({selected.length})</button>
+      <div className="dialog-actions">
+        <button type="button" className="sheet-primary" disabled={busy || loading || !selected.length} onClick={importSelected}>Nhập từ Zotero ({selected.length})</button>
+        <button type="button" className="sheet-outline" disabled={result.previous === null || busy || loading || !!selected.length || (result.cached && !hasCachedPage(result.previous))} onClick={() => search(result.previous)}>Trang trước</button>
+        <button type="button" className="sheet-outline" disabled={result.next === null || busy || loading || !!selected.length || (result.cached && !hasCachedPage(result.next))} onClick={() => search(result.next)}>Trang sau</button>
       </div>
     </>}
   </details>

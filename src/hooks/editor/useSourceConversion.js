@@ -65,7 +65,7 @@ export function useSourceConversion({
         setSourceSyncStatus(syncStatus)
       } catch (error) {
         if (requestId !== sourceSyncRequestRef.current || !sourceEditedRef.current || editor.isDestroyed) return
-        const detail = String(error?.message || 'Không thể đọc source LaTeX.').replace(/\s+/gu, ' ').slice(0, 180)
+        const detail = String(error?.message || 'Không thể đọc mã LaTeX.').replace(/\s+/gu, ' ').slice(0, 180)
         setSourceSyncStatus({ kind: 'error', text: `Chưa cập nhật bản thảo: ${detail}` })
       }
     }, 700)

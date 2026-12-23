@@ -14,17 +14,17 @@ export default function CitationSourcePicker({ id, label, entries, candidates, s
   const selectedSuggestion = suggestions.find(item => item.key === value)
   return <div className="citation-source-picker">
     <label className="label" htmlFor={`${id}-search`}>{label}</label>
-    <input id={`${id}-search`} className="field" type="search" aria-label={`Tìm nguồn cho ${label}`} placeholder="Tìm theo tác giả, năm, tiêu đề hoặc khóa REF" value={query} onChange={event => setQuery(event.target.value)} />
+    <input id={`${id}-search`} className="field" type="search" aria-label={`Tìm nguồn cho ${label}`} placeholder="Tìm nguồn" value={query} onChange={event => setQuery(event.target.value)} />
     <select id={id} className="field" aria-label={`Chọn nguồn cho ${label}`} value={value} onChange={event => { onChange(event.target.value); setQuery('') }}>
-      <option value="">{candidates.length > 1 ? 'Nhiều nguồn khớp — hãy chọn nguồn đúng' : 'Chọn tài liệu tham khảo'}</option>
+      <option value="">{candidates.length > 1 ? 'Nhiều nguồn khớp, hãy chọn nguồn đúng' : 'Chọn tài liệu tham khảo'}</option>
       {options.map(entry => {
         const info = describeEntry(entry)
         const prefix = candidates.includes(entry.key) ? 'Khớp chính xác · ' : suggestedKeys.includes(entry.key) ? 'Gợi ý cần xác nhận · ' : ''
-        return <option key={entry.key} value={entry.key}>{prefix}{info.authors} ({info.year || '?'}) — {info.title || entry.key} · {entry.key}</option>
+        return <option key={entry.key} value={entry.key}>{prefix}{info.authors} ({info.year || '?'}), {info.title || entry.key} · {entry.key}</option>
       })}
     </select>
     {suggestions.length > 0 && <span className="cite-item-meta">{suggestions.map(item => item.reason).join(' ')}</span>}
-    {query && <span className="cite-item-meta">{matches.length} nguồn khớp tìm kiếm{matches.length > 100 ? ' — hiển thị 100 nguồn đầu, hãy tìm cụ thể hơn' : ''}.</span>}
+    {query && <span className="cite-item-meta">{matches.length} nguồn khớp tìm kiếm{matches.length > 100 ? ' (hiện 100 nguồn đầu)' : ''}.</span>}
     {selected && <span className="cite-item-meta">{selectedSuggestion ? reviewed ? 'Gợi ý đã được duyệt · ' : 'Gợi ý chờ bạn duyệt · ' : ''}<strong>{describeEntry(selected).title}</strong><br />{describeEntry(selected).authors} · {describeEntry(selected).year} · {selected.key}</span>}
   </div>
 }

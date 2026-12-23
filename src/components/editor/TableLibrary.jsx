@@ -1,8 +1,9 @@
+import Dialog from '../shared/Dialog.jsx'
 import ToggleChoice from '../shared/ToggleChoice.jsx'
 import { useEffect, useMemo, useState } from 'react'
 import { formatShortcut } from '../../services/editing/KeyboardShortcuts.js'
 import { TableMap } from '@tiptap/pm/tables'
-import { AlignCenter, AlignLeft, AlignRight, Check, Copy, Table2, Wand2, X } from 'lucide-react'
+import { AlignCenter, AlignLeft, AlignRight } from 'lucide-react'
 import { tableLatexPreview } from '../../services/latex/DocumentSerializer.js'
 import { tableCaptionParts } from '../../services/tables/TableCaptions.js'
 import {
@@ -165,92 +166,80 @@ export default function TableLibrary({ editor, onClose }) {
   }
   const clampSize = (value, max) => Math.max(1, Math.min(max, Math.floor(Number(value) || 1)))
 
-  return <div className="modal-backdrop studio-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}>
-    <section className="studio-dialog table-library" role="dialog" aria-modal="true" aria-labelledby="table-library-title">
-      <header className="studio-dialog-head">
-        <h2 id="table-library-title"><Table2 size={20} strokeWidth={1.8} />Thư viện bảng</h2>
-        <button type="button" className="modal-close" onClick={onClose} aria-label="Đóng"><X size={16} /></button>
-      </header>
-      <div className="studio-dialog-body table-library-body">
-        {editing && <div className="table-library-tabs" role="tablist" aria-label="Chế độ">
-          <button type="button" role="tab" aria-selected={mode === 'edit'} className={mode === 'edit' ? 'is-active' : ''} onClick={() => setMode('edit')}>Tinh chỉnh bảng đang chọn</button>
-          <button type="button" role="tab" aria-selected={mode === 'insert'} className={mode === 'insert' ? 'is-active' : ''} onClick={() => setMode('insert')}>Chèn bảng mới</button>
-        </div>}
-        {message && <p role="alert" className="studio-notice">{message}</p>}
+  const label = editMode ? table.attrs.label || '' : ''
+  return <Dialog title="Thư viện bảng" width={880} onClose={onClose}
+    tabs={editing ? [['edit', 'Bảng đang chọn'], ['insert', 'Bảng mới']] : null} tab={mode} onTab={setMode}
+    foot={editMode
+      ? <><span className="studio-dialog-note foot-start">{formatShortcut('Thay đổi được áp dụng ngay; Ctrl+Z để hoàn tác.')}</span><button type="button" className="sheet-primary" onClick={onClose}>Xong</button></>
+      : <><button type="button" className="sheet-outline" onClick={onClose}>Hủy</button><button type="button" className="sheet-primary" onClick={insertTable}>Chèn bảng</button></>}>
+    {message && <p role="alert" className="dialog-error">{message}</p>}
 
-        {!editMode && <section className="table-library-section" aria-labelledby="table-library-presets">
-          <h3 id="table-library-presets">Mẫu dựng sẵn</h3>
-          <div className="table-library-presets">
-            {TABLE_PRESETS.map(item => <button type="button" key={item.id} className={presetId === item.id ? 'is-active' : ''} aria-pressed={presetId === item.id} onClick={() => choosePreset(item)}>
-              <strong>{item.label}</strong>
-              <span>{item.header.filter(Boolean).join(' · ') || 'Bảng bố cục không tiêu đề'}</span>
-            </button>)}
-          </div>
-          <div className="table-library-size">
-            <label>Số hàng nội dung<input type="number" min={1} max={100} value={size.rows} onChange={event => setSize(value => ({ ...value, rows: clampSize(event.target.value, 100) }))} /></label>
-            <label>Số cột<input type="number" min={1} max={20} value={size.cols} onChange={event => setSize(value => ({ ...value, cols: clampSize(event.target.value, 20) }))} /></label>
-            <label>Số bảng<input maxLength={50} value={tableNumber} onChange={event => setTableNumber(event.target.value)} /></label>
-            <label className="table-library-grow">Tên bảng<input maxLength={500} placeholder="Tên bảng…" value={caption} onChange={event => setCaption(event.target.value)} /></label>
-          </div>
-        </section>}
+    {!editMode && <section className="table-library-section" aria-labelledby="table-library-presets">
+      <h3 id="table-library-presets">Mẫu</h3>
+      <div className="table-library-tiles">
+        {TABLE_PRESETS.map(item => <button type="button" key={item.id} aria-pressed={presetId === item.id} onClick={() => choosePreset(item)}>
+          {item.label}
+          <span>{item.header.filter(Boolean).join(' · ') || 'Bảng bố cục không tiêu đề'}</span>
+        </button>)}
+      </div>
+      <div className="table-library-fields">
+        <label>Số hàng nội dung<input className="field" type="number" min={1} max={100} value={size.rows} onChange={event => setSize(value => ({ ...value, rows: clampSize(event.target.value, 100) }))} /></label>
+        <label>Số cột<input className="field" type="number" min={1} max={20} value={size.cols} onChange={event => setSize(value => ({ ...value, cols: clampSize(event.target.value, 20) }))} /></label>
+        <label>Số bảng<input className="field" maxLength={50} placeholder="Tự động" value={tableNumber} onChange={event => setTableNumber(event.target.value)} /></label>
+        <label className="is-full">Tên bảng<input className="field" maxLength={500} value={caption} onChange={event => setCaption(event.target.value)} /></label>
+      </div>
+    </section>}
 
-        <section className="table-library-section" aria-labelledby="table-library-styles">
-          <h3 id="table-library-styles">Kiểu đường kẻ</h3>
-          <div className="table-library-styles">
-            {TABLE_STYLES.map(item => <button type="button" key={item.id} className={style.tableStyle === item.id ? 'is-active' : ''} aria-pressed={style.tableStyle === item.id} title={item.description} onClick={() => updateStyle({ tableStyle: item.id })}>
-              <StyleThumb style={item.id} />
-              <strong>{item.label}</strong>
-              <span>{item.description}</span>
-            </button>)}
-          </div>
-        </section>
-
-        <section className="table-library-section" aria-labelledby="table-library-tune">
-          <h3 id="table-library-tune">Tinh chỉnh</h3>
-          <div className="table-library-options">
-            <label>Cỡ chữ<select value={style.fontSize} onChange={event => updateStyle({ fontSize: event.target.value })}>{TABLE_FONT_SIZES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-            <label>Giãn dòng<select value={style.rowSpacing} onChange={event => updateStyle({ rowSpacing: event.target.value })}>{TABLE_ROW_SPACINGS.map(item => <option key={item.id} value={item.id}>{item.label} ({item.id})</option>)}</select></label>
-            <label>Độ rộng<select value={style.tableWidth} onChange={event => updateStyle({ tableWidth: event.target.value })} title={TABLE_WIDTHS.find(item => item.id === style.tableWidth)?.description}>{TABLE_WIDTHS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-            <div className="toggle-choice-row"><span>Chú thích</span><ToggleChoice label="Vị trí chú thích bảng" value={style.captionPosition} options={TABLE_CAPTION_POSITIONS.map(item => [item.id, item.label])} onChange={captionPosition => updateStyle({ captionPosition })} /></div>
-            <label className="table-library-check"><input type="checkbox" checked={style.headerBold} onChange={event => updateStyle({ headerBold: event.target.checked })} />Tiêu đề in đậm</label>
-          </div>
-          {editMode && <div className="table-library-size">
-            <label>Số bảng<input maxLength={50} defaultValue={captionParts.tableNumber} key={`number-${tablePos}`} onBlur={event => updateTableText('tableNumber', event.currentTarget.value.trim())} /></label>
-            <label className="table-library-grow">Tên bảng<input maxLength={500} placeholder="Tên bảng…" defaultValue={captionParts.caption} key={`caption-${tablePos}`} onBlur={event => updateTableText('caption', event.currentTarget.value.trim())} /></label>
-            <label>Nhãn LaTeX<input maxLength={100} placeholder="tab:ket-qua" defaultValue={table.attrs.label || ''} key={`label-${tablePos}`} onBlur={event => updateTableText('label', event.currentTarget.value.trim().replace(/[^A-Za-z0-9:._-]/g, '').slice(0, 100))} /></label>
-          </div>}
-          {editMode && <div className="table-library-size">
-            <label className="table-library-grow">Ghi chú dưới bảng<input maxLength={2000} placeholder="Ví dụ: RMSE và MAE tính theo điểm phần trăm" defaultValue={table.attrs.note || ''} key={`note-${tablePos}`} onBlur={event => updateTableText('note', event.currentTarget.value.trim())} /></label>
-          </div>}
-        </section>
-
-        {editMode && <section className="table-library-section" aria-labelledby="table-library-columns">
-          <h3 id="table-library-columns">Căn lề từng cột</h3>
-          <p className="studio-dialog-note">Tự động: cột chỉ chứa số được căn phải, còn lại căn trái. Có thể căn riêng từng ô bằng nút căn lề trên thanh công cụ.</p>
-          <div className="table-library-columns">
-            {columns.map((column, index) => <div className="table-library-column" key={index} role="group" aria-label={`Căn lề ${column.label}`}>
-              <span title={column.label}>{column.label}</span>
-              <button type="button" className={column.align === null ? 'is-active' : ''} aria-pressed={column.align === null} onClick={() => setColumnAlign(index, null)}><Wand2 size={13} />Tự động</button>
-              {ALIGN_OPTIONS.map(([value, label, Icon]) => <button type="button" key={value} className={column.align === value ? 'is-active' : ''} aria-pressed={column.align === value} title={`Căn ${label.toLowerCase()}`} aria-label={`Căn ${label.toLowerCase()}`} onClick={() => setColumnAlign(index, value)}><Icon size={14} /></button>)}
-              {column.align === 'mixed' && <em>Nhiều kiểu</em>}
-            </div>)}
-          </div>
-        </section>}
-
-        <section className="table-library-section" aria-labelledby="table-library-latex">
-          <div className="table-library-latex-head">
-            <h3 id="table-library-latex">Mã LaTeX sẽ biên dịch</h3>
-            <button type="button" className="btn btn--sm" onClick={copyLatex} disabled={!latex}>{copied ? <Check size={13} /> : <Copy size={13} />}{copied ? 'Đã sao chép' : 'Sao chép'}</button>
-          </div>
-          <pre className="table-library-code" tabIndex={0} aria-label="Mã LaTeX của bảng">{latex}</pre>
-        </section>
-
-        <footer className="table-library-foot">
-          {editMode
-            ? <><span className="studio-dialog-note">{formatShortcut('Thay đổi được áp dụng ngay; Ctrl+Z để hoàn tác.')}</span><button type="button" className="btn btn--solid" onClick={onClose}>Xong</button></>
-            : <><button type="button" className="btn" onClick={onClose}>Hủy</button><button type="button" className="btn btn--solid" onClick={insertTable}>Chèn bảng</button></>}
-        </footer>
+    <section className="table-library-section" aria-labelledby="table-library-styles">
+      <h3 id="table-library-styles">Đường kẻ</h3>
+      <div className="table-library-tiles">
+        {TABLE_STYLES.map(item => <button type="button" key={item.id} aria-pressed={style.tableStyle === item.id} title={item.description} onClick={() => updateStyle({ tableStyle: item.id })}>
+          <StyleThumb style={item.id} />
+          {item.label}
+        </button>)}
       </div>
     </section>
-  </div>
+
+    <section className="table-library-section" aria-labelledby="table-library-tune">
+      <h3 id="table-library-tune">Chi tiết</h3>
+      <div className="table-library-fields">
+        <label>Cỡ chữ<select className="field" value={style.fontSize} onChange={event => updateStyle({ fontSize: event.target.value })}>{TABLE_FONT_SIZES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+        <label>Giãn dòng<select className="field" value={style.rowSpacing} onChange={event => updateStyle({ rowSpacing: event.target.value })}>{TABLE_ROW_SPACINGS.map(item => <option key={item.id} value={item.id}>{item.label} ({item.id})</option>)}</select></label>
+        <label className="is-wide">Độ rộng<select className="field" value={style.tableWidth} onChange={event => updateStyle({ tableWidth: event.target.value })} title={TABLE_WIDTHS.find(item => item.id === style.tableWidth)?.description}>{TABLE_WIDTHS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+        {editMode && <>
+          <label>Số bảng<input className="field" maxLength={50} placeholder="Tự động" defaultValue={captionParts.tableNumber} key={`number-${tablePos}`} onBlur={event => updateTableText('tableNumber', event.currentTarget.value.trim())} /></label>
+          <label className="is-wide">Tên bảng<input className="field" maxLength={500} defaultValue={captionParts.caption} key={`caption-${tablePos}`} onBlur={event => updateTableText('caption', event.currentTarget.value.trim())} /></label>
+          <label>Nhãn LaTeX<input className="field" maxLength={100} placeholder="tab:ket-qua" defaultValue={label} key={`label-${tablePos}`} onBlur={event => updateTableText('label', event.currentTarget.value.trim().replace(/[^A-Za-z0-9:._-]/g, '').slice(0, 100))} /></label>
+          <label className="is-full">Ghi chú dưới bảng<input className="field" maxLength={2000} placeholder="Ví dụ: RMSE và MAE tính theo điểm phần trăm" defaultValue={table.attrs.note || ''} key={`note-${tablePos}`} onBlur={event => updateTableText('note', event.currentTarget.value.trim())} /></label>
+        </>}
+      </div>
+      <div>
+        <div className="dialog-row"><span>Vị trí tên bảng</span><ToggleChoice label="Vị trí chú thích bảng" value={style.captionPosition} options={TABLE_CAPTION_POSITIONS.map(item => [item.id, item.label])} onChange={captionPosition => updateStyle({ captionPosition })} /></div>
+        <label className="studio-checkbox"><input type="checkbox" checked={style.headerBold} onChange={event => updateStyle({ headerBold: event.target.checked })} />Tiêu đề in đậm</label>
+      </div>
+    </section>
+
+    {editMode && <section className="table-library-section" aria-labelledby="table-library-columns">
+      <h3 id="table-library-columns">Căn lề từng cột</h3>
+      <p className="studio-dialog-note">Tự động: cột chỉ chứa số căn phải, còn lại căn trái.</p>
+      <div className="table-library-columns">
+        {columns.map((column, index) => <div className="table-library-column" key={index} role="group" aria-label={`Căn lề ${column.label}`}>
+          <span title={column.label}>{column.label}</span>
+          {column.align === 'mixed' && <em>Nhiều kiểu</em>}
+          <div className="sheet-segment">
+            <button type="button" aria-pressed={column.align === null} onClick={() => setColumnAlign(index, null)}>Tự động</button>
+            {ALIGN_OPTIONS.map(([value, name, Icon]) => <button type="button" key={value} aria-pressed={column.align === value} title={`Căn ${name.toLowerCase()}`} aria-label={`Căn ${name.toLowerCase()}`} onClick={() => setColumnAlign(index, value)}><Icon size={15} /></button>)}
+          </div>
+        </div>)}
+      </div>
+    </section>}
+
+    <section className="table-library-section" aria-labelledby="table-library-latex">
+      <div className="table-library-latex-head">
+        <h3 id="table-library-latex">Mã LaTeX</h3>
+        <button type="button" className="sheet-action" onClick={copyLatex} disabled={!latex}>{copied ? 'Đã sao chép' : 'Sao chép'}</button>
+      </div>
+      <pre className="table-library-code" tabIndex={0} aria-label="Mã LaTeX của bảng">{latex}</pre>
+    </section>
+  </Dialog>
 }

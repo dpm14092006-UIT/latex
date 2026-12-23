@@ -88,10 +88,10 @@ import './styles/shell.css'
 import './styles/table-library.css'
 import './styles/spellcheck.css'
 import './styles/ai.css'
-import './styles/keyboard-shortcuts.css'
 import './styles/document-frame.css'
 import './styles/workbench.css'
 import './styles/sheet.css'
+import './styles/dialogs.css'
 
 function createTemplateId(prefix) {
   return `${prefix}${crypto.randomUUID()}`
