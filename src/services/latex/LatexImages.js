@@ -1,4 +1,5 @@
 import { latexEscape, ensureLatexPackage } from './LatexPrimitives.js'
+import { figureCaptionParts } from '../document/References.js'
 import { foldSearchText } from '../editing/TextSearch.js'
 const editorImageStart = '%<vietlatex:editor-image:start>'
 const editorImageEnd = '%<vietlatex:editor-image:end>'
@@ -6,6 +7,15 @@ const legacyEditorImagesStart = '%<vietlatex:editor-images:start>'
 const legacyEditorImagesEnd = '%<vietlatex:editor-images:end>'
 const validImageData = /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/=]+$/u
 const blockNodeTypes = new Set(['paragraph', 'heading', 'listItem', 'blockquote', 'tableCell', 'tableHeader'])
+
+/** A picture and its caption. A label stands for the number its author wrote in the caption, as it does for tables. */
+export function imageLatex({ filename, caption, label }) {
+  const anchor = label ? `\\vietlatextablelabel{${latexEscape(figureCaptionParts(caption).number || '??')}}{${label}}` : ''
+  return {
+    graphic: `${anchor}\\includegraphics[width=0.9\\linewidth,keepaspectratio]{${filename}}`,
+    captionLine: caption ? `\n\\par\\small\\textit{${latexEscape(caption)}}` : '',
+  }
+}
 
 function collectImageTextSegments(node, segments) {
   if (!node) return
@@ -238,8 +248,10 @@ export function reconcileEditorImagesIntoLatexSource(source, images = [], anchor
       return
     }
     const caption = String(image.caption || '').replace(/\s+/gu, ' ').trim()
-    const captionLine = caption ? `\n\\par\\small\\textit{${latexEscape(caption)}}` : ''
-    const block = `${editorImageStart}\n\\begin{center}\n\\includegraphics[width=0.9\\linewidth,keepaspectratio]{${image.filename}}${captionLine}\n\\end{center}\n${editorImageEnd}`
+    // Source written by hand may not know the label command.
+    const label = /\\(?:provide|new)command\{\\vietlatextablelabel\}/.test(cleanSource) ? image.label : ''
+    const { graphic, captionLine } = imageLatex({ filename: image.filename, caption, label })
+    const block = `${editorImageStart}\n\\begin{center}\n${graphic}${captionLine}\n\\end{center}\n${editorImageEnd}`
     additions.push({ index: insertionIndex, block })
   })
 

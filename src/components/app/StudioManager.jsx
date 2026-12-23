@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Activity, BarChart3, BookOpen, FileCode2, Moon, Palette, Settings, Sparkles, Sun, X } from 'lucide-react'
+import { Activity, BarChart3, FileCode2, Moon, Palette, Settings, Sparkles, Sun, X } from 'lucide-react'
 import ToggleChoice from '../shared/ToggleChoice.jsx'
 import AbstractSettings from '../editor/AbstractSettings.jsx'
 import UpdatePanel from './UpdatePanel.jsx'
@@ -11,9 +11,8 @@ import { PDF_MODE_OPTIONS } from '../../services/pdf/PdfCompileScheduler.js'
 // Settings of the app and of the open document share one window; version history opens alone.
 const GROUPS = [
   { label: 'Ứng dụng', tabs: [['appearance', 'Giao diện', Palette], ['ai', 'Trợ lý AI', Sparkles], ['system', 'Cập nhật & hệ thống', Activity], ['usage', 'Mức sử dụng', BarChart3]] },
-  { label: 'Tài liệu này', document: true, tabs: [['settings', 'Trang & tác giả', Settings], ['academic', 'Nhãn & chú thích', BookOpen], ['assets', 'Tệp tài nguyên', FileCode2]] },
+  { label: 'Tài liệu này', document: true, tabs: [['settings', 'Trang & tác giả', Settings], ['assets', 'Tệp tài nguyên', FileCode2]] },
 ]
-const LABEL = /^[A-Za-z0-9:._-]{1,100}$/
 
 function Row({ label, hint, children }) {
   return <label className="setting-row"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>
@@ -44,23 +43,6 @@ function PageTab({ settings, onSettings }) {
     <CheckRow label="In mục lục trong PDF" checked={settings.tableOfContents} onChange={tableOfContents => change({ tableOfContents })} />
     <AbstractSettings settings={settings} onSettings={onSettings} />
     <p>Áp dụng cho mẫu bài viết mặc định. Mẫu riêng có thể dùng các biến tác giả, ngày, khổ giấy và lề.</p>
-  </>
-}
-
-function LabelsTab({ editor, onDone, onMessage }) {
-  const [label, setLabel] = useState(''), [reference, setReference] = useState(''), [footnote, setFootnote] = useState('')
-  const insert = node => { editor?.chain().focus().insertContent(node).run(); onDone() }
-  const attach = () => {
-    const type = editor?.isActive('blockMath') ? 'blockMath' : editor?.isActive('heading') ? 'heading' : null
-    if (!type) { onMessage('Chọn tiêu đề hoặc công thức căn giữa trong bản thảo trước khi gắn nhãn.'); return }
-    editor.chain().focus().updateAttributes(type, { label }).run()
-    onMessage(`Đã gắn nhãn ${label}.`)
-  }
-  return <>
-    <Row label="Nhãn cho tiêu đề hoặc công thức đang chọn"><span className="setting-pair"><input value={label} onChange={event => setLabel(event.target.value)} placeholder="eq:result" /><button type="button" disabled={!LABEL.test(label)} onClick={attach}>Gắn nhãn</button></span></Row>
-    <Row label="Tham chiếu tới nhãn"><span className="setting-pair"><input value={reference} onChange={event => setReference(event.target.value)} placeholder="eq:result" /><button type="button" disabled={!LABEL.test(reference)} onClick={() => insert({ type: 'crossReference', attrs: { target: reference } })}>Chèn tham chiếu</button></span></Row>
-    <Row label="Chú thích chân trang"><span className="setting-pair"><input maxLength={5000} value={footnote} onChange={event => setFootnote(event.target.value)} /><button type="button" disabled={!footnote.trim()} onClick={() => insert({ type: 'footnote', attrs: { text: footnote } })}>Chèn chú thích</button></span></Row>
-    <p>Trích dẫn nằm ở menu Chèn, mục Trích dẫn.</p>
   </>
 }
 
@@ -137,14 +119,13 @@ export default function StudioManager({ readOnly = false, initialTab = 'appearan
         <div className="studio-manager-body" aria-busy={busy}>
           {(message || notice) && <p className="studio-notice" role="status">{message || notice}</p>}
           {busy && <p role="status">Đang xử lý…</p>}
-          {locked && <p className="studio-notice">Mở tài liệu gốc để sửa thiết lập, tài nguyên hoặc nhãn. Bản tổng hợp dùng thiết lập của tài liệu đầu tiên được chọn.</p>}
+          {locked && <p className="studio-notice">Mở tài liệu gốc để sửa thiết lập hoặc tài nguyên. Bản tổng hợp dùng thiết lập của tài liệu đầu tiên được chọn.</p>}
           <fieldset disabled={busy || locked}>
             {tab === 'appearance' && <AppearanceTab {...{ theme, onTheme, pdfMode, onPdfMode, layoutMemory, onLayoutMemory }} />}
             {tab === 'ai' && <AiSettingsPanel />}
             {tab === 'system' && <SystemTab updates={updates} run={run} />}
             {tab === 'usage' && <UsagePanel />}
             {tab === 'settings' && <PageTab settings={settings} onSettings={onSettings} />}
-            {tab === 'academic' && <LabelsTab editor={editor} onDone={onClose} onMessage={setMessage} />}
             {tab === 'assets' && <AssetsTab assets={assets} onAssets={onAssets} run={run} />}
             {history && <VersionHistory initialVersion={initialVersion} currentTask={readOnly ? null : currentTask} editor={readOnly ? null : editor} run={run} onRestore={onRestore} onRestoreDocument={onRestoreDocument} onExport={onExport} onImport={onImport} onSnapshot={onSnapshot} />}
           </fieldset>

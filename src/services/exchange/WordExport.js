@@ -3,12 +3,19 @@ import { MAX_TABLE_COLUMNS } from '../document/DocumentData.js'
 import { downloadBlob, safeFileName } from '../workspace/ArchiveService.js'
 import { tableCaptionText } from '../tables/TableCaptions.js'
 import { tableHeaderRowCount } from '../tables/TableStyles.js'
+import { labelledTargets } from '../document/References.js'
 import { tableNoteContent } from '../tables/TableNoteContent.js'
 import { WORD_PAGE_BREAK, attr, markWords } from './PandocAst.js'
 
 export function toWordAst(doc, title, settings = {}, templateSource = '') {
   const style = resolveCitationStyle(settings.citationStyle, templateSource)
   const byKey = new Map(parseBibtex(settings.bibliography || '').map(entry => [entry.key, entry]))
+  // Word numbers neither headings nor formulas here, so a reference names the heading or shows the number its author typed.
+  const targets = new Map(labelledTargets(doc).map(target => [target.label, target]))
+  const referenceText = label => {
+    const target = targets.get(label)
+    return target?.kind === 'heading' ? target.name : target?.number || `[${label}]`
+  }
   function inline(node) {
     if (node.type === 'text') {
       let output = (node.marks || []).some(mark => mark.type === 'code')
@@ -36,7 +43,7 @@ export function toWordAst(doc, title, settings = {}, templateSource = '') {
       if (node.attrs?.mode === 'narrative' && !isAuthorYearStyle(style)) return keys.flatMap((key, index) => [...(index ? [{ t: 'Str', c: ';' }, { t: 'Space' }] : []), { t: 'Str', c: shortAuthors(byKey.get(key), 'and') || key }, { t: 'Space' }, cite([key])])
       return [cite(keys, node.attrs?.mode === 'narrative')]
     }
-    if (node.type === 'crossReference') return [{ t: 'Str', c: `[${node.attrs.target}]` }]
+    if (node.type === 'crossReference') return [{ t: 'Str', c: referenceText(node.attrs.target) }]
     return []
   }
   function block(node) {

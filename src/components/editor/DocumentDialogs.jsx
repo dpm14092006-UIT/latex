@@ -55,7 +55,6 @@ export function FormulaDialog({
   mathliveReady,
   mathKeyboard = { visible: false, height: 0 },
   onHideKeyboard,
-  katexRenderer,
   onInsert,
   normalizeFormula,
 }) {
@@ -132,7 +131,7 @@ export function FormulaDialog({
         placeholder="\frac{a}{b}"
       />
       {/* The visual field already shows the formula as it will look. */}
-      {inputMode !== 'visual' && <FormulaPreview html={renderFormula(katexRenderer, normalizeFormula(formula) || '\\,', formulaType === 'block')} />}
+      {inputMode !== 'visual' && <FormulaPreview html={renderFormula(normalizeFormula(formula) || '\\,', formulaType === 'block')} />}
       {insertError && <p role="alert" className="dialog-error">{insertError}</p>}
       {window.desktopAPI?.ai?.formulaImage && <FormulaImage onUse={value => {
         onUntrustedPaste()
@@ -148,7 +147,6 @@ export function FormulaLibraryDialog({
   onClose,
   builtInTemplates,
   customTemplates,
-  katexRenderer,
   onInsert,
   onRemove,
   adding,
@@ -174,7 +172,7 @@ export function FormulaLibraryDialog({
     <input id="formula-template-name" autoFocus className="field" value={name} onChange={event => onNameChange(event.target.value)} placeholder="Ví dụ: Xác suất có điều kiện" />
     <label className="label" htmlFor="formula-template-latex">Mã LaTeX</label>
     <textarea id="formula-template-latex" className="field" rows={3} value={latex} onChange={event => onLatexChange(event.target.value)} placeholder="P(A|B) = \frac{P(A \cap B)}{P(B)}" />
-    <FormulaPreview html={renderFormula(katexRenderer, latex || '\\,', type === 'block')} />
+    <FormulaPreview html={renderFormula(latex || '\\,', type === 'block')} />
   </Dialog>
 
   return <Dialog title="Thư viện công thức" width={600} onClose={onClose} foot={<button type="button" className="sheet-outline" onClick={() => onAdd(true)}>Thêm mẫu riêng</button>}>
@@ -182,7 +180,7 @@ export function FormulaLibraryDialog({
       {[...builtInTemplates, ...customTemplates].map(item => <li key={item.id}>
         <button type="button" className="dialog-pick" onClick={() => onInsert(item.latex, item.type, item.untrusted === true)}>
           <span>{item.name}<small>{item.type === 'block' ? 'Căn giữa' : 'Trong dòng'}</small></span>
-          <span className="dialog-formula" dangerouslySetInnerHTML={{ __html: renderFormula(katexRenderer, item.latex, item.type === 'block') }} />
+          <span className="dialog-formula" dangerouslySetInnerHTML={{ __html: renderFormula(item.latex, item.type === 'block') }} />
         </button>
         {item.id.startsWith('custom-') && <button type="button" className="sheet-icon" aria-label={`Xóa mẫu ${item.name}`} title="Xóa mẫu" onClick={() => onRemove(item.id)}><Trash2 size={16} /></button>}
       </li>)}

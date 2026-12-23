@@ -185,7 +185,7 @@ export default function TableLibrary({ editor, onClose }) {
       <div className="table-library-fields">
         <label>Số hàng nội dung<input className="field" type="number" min={1} max={100} value={size.rows} onChange={event => setSize(value => ({ ...value, rows: clampSize(event.target.value, 100) }))} /></label>
         <label>Số cột<input className="field" type="number" min={1} max={20} value={size.cols} onChange={event => setSize(value => ({ ...value, cols: clampSize(event.target.value, 20) }))} /></label>
-        <label>Số bảng<input className="field" maxLength={50} placeholder="Tự động" value={tableNumber} onChange={event => setTableNumber(event.target.value)} /></label>
+        <label>Số bảng<input className="field" maxLength={50} placeholder="Ví dụ: 1" value={tableNumber} onChange={event => setTableNumber(event.target.value)} /></label>
         <label className="is-full">Tên bảng<input className="field" maxLength={500} value={caption} onChange={event => setCaption(event.target.value)} /></label>
       </div>
     </section>}
@@ -207,7 +207,7 @@ export default function TableLibrary({ editor, onClose }) {
         <label>Giãn dòng<select className="field" value={style.rowSpacing} onChange={event => updateStyle({ rowSpacing: event.target.value })}>{TABLE_ROW_SPACINGS.map(item => <option key={item.id} value={item.id}>{item.label} ({item.id})</option>)}</select></label>
         <label className="is-wide">Độ rộng<select className="field" value={style.tableWidth} onChange={event => updateStyle({ tableWidth: event.target.value })} title={TABLE_WIDTHS.find(item => item.id === style.tableWidth)?.description}>{TABLE_WIDTHS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
         {editMode && <>
-          <label>Số bảng<input className="field" maxLength={50} placeholder="Tự động" defaultValue={captionParts.tableNumber} key={`number-${tablePos}`} onBlur={event => updateTableText('tableNumber', event.currentTarget.value.trim())} /></label>
+          <label>Số bảng<input className="field" maxLength={50} placeholder="Ví dụ: 1" defaultValue={captionParts.tableNumber} key={`number-${tablePos}`} onBlur={event => updateTableText('tableNumber', event.currentTarget.value.trim())} /></label>
           <label className="is-wide">Tên bảng<input className="field" maxLength={500} defaultValue={captionParts.caption} key={`caption-${tablePos}`} onBlur={event => updateTableText('caption', event.currentTarget.value.trim())} /></label>
           <label>Nhãn LaTeX<input className="field" maxLength={100} placeholder="tab:ket-qua" defaultValue={label} key={`label-${tablePos}`} onBlur={event => updateTableText('label', event.currentTarget.value.trim().replace(/[^A-Za-z0-9:._-]/g, '').slice(0, 100))} /></label>
           <label className="is-full">Ghi chú dưới bảng<input className="field" maxLength={2000} placeholder="Ví dụ: RMSE và MAE tính theo điểm phần trăm" defaultValue={table.attrs.note || ''} key={`note-${tablePos}`} onBlur={event => updateTableText('note', event.currentTarget.value.trim())} /></label>

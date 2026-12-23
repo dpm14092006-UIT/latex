@@ -1,7 +1,7 @@
 // The top-level block that holds the caret, its DOM box, and moving to a block.
 import { Plugin, PluginKey, Selection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { foldSearchText } from '../services/editing/TextSearch.js'
+import { suggestLabel } from '../services/document/References.js'
 
 const currentBlockKey = new PluginKey('currentBlock')
 
@@ -37,14 +37,6 @@ export function selectBlock(editor, index, { scroll = false } = {}) {
   if (scroll) blockElement(editor, index)?.scrollIntoView({ block: 'center', behavior: 'instant' })
 }
 
-/** A label to suggest for a heading: "Giới thiệu chung" gives sec:gioi-thieu-chung. */
-export function headingLabel(text) {
-  const words = foldSearchText(text).split(/[^a-z0-9]+/).filter(Boolean)
-  let label = words.shift()?.slice(0, 40) || 'ten-muc'
-  for (const word of words) { if (label.length + word.length >= 40) break; label += `-${word}` }
-  return `sec:${label}`
-}
-
 /** What the block card shows. Plain values only, so an unchanged caret does not re-render it. */
 export function currentBlock({ editor }) {
   if (!editor || editor.isDestroyed) return null
@@ -52,7 +44,7 @@ export function currentBlock({ editor }) {
   const index = blockIndexOf(selection)
   const node = doc.child(index)
   return {
-    index, type: node.type.name, label: node.attrs.label || '', labelHint: node.type.name === 'heading' ? headingLabel(node.textContent) : '',
+    index, type: node.type.name, label: node.attrs.label || '', labelHint: node.type.name === 'heading' ? suggestLabel('heading', node.textContent) : '',
     textSelected: !selection.empty && !selection.node && selection.$from.parent.isTextblock,
   }
 }

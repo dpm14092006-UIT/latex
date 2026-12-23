@@ -8,6 +8,7 @@ import { TableRow, TableCell, TableHeader } from '@tiptap/extension-table'
 import TextAlign from '@tiptap/extension-text-align'
 import { AcademicAttributes, AcademicTable, Citation, CrossReference, Footnote } from '../services/document/AcademicNodes.js'
 import { richTextExtensions } from '../services/document/RichTextExtensions.js'
+import { ReferenceNumbers } from './ReferenceNumbers.js'
 import { FormulaDelimiters, HeadingRecognition, StableNodeViews, ThreeLevelHeading, UnicodeScriptRecognition } from './EditorExtensions.js'
 
 // The browser puts the caret in a table's or image's non-editable controls when
@@ -52,7 +53,7 @@ export function manuscriptExtensions(summaryModeRef, editFormula) {
     }),
     TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
     ...richTextExtensions,
-    AcademicAttributes, Citation, CrossReference, Footnote,
+    AcademicAttributes, Citation, CrossReference, Footnote, ReferenceNumbers,
     AcademicTable.configure({ resizable: true }),
     TableRow,
     TableHeader,

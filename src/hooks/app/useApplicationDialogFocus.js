@@ -1,19 +1,11 @@
 import { useEffect } from 'react'
 
 export function useApplicationDialogFocus({ dialogs, onEscape, focusEditorAfterDialogRef }) {
-  const {
-    formulaOpen,
-    mathScanOpen,
-    libraryOpen,
-    tableLibraryOpen,
-    documentTemplatesOpen,
-    workspaceDialogType,
-    managerOpen,
-    referencesDialog, exportOpen = false,
-  } = dialogs
+  // Changes when another dialog takes over, not when the open one changes inside.
+  const opened = Object.entries(dialogs).filter(([, value]) => value).map(([name, value]) => typeof value === 'string' ? `${name}:${value}` : name).join()
 
   useEffect(() => {
-    if (!formulaOpen && !mathScanOpen && !libraryOpen && !tableLibraryOpen && !documentTemplatesOpen && !workspaceDialogType && !managerOpen && !referencesDialog && !exportOpen) return
+    if (!opened) return
     const previouslyFocused = document.activeElement
     let observer = null
     let detach = null
@@ -68,5 +60,5 @@ export function useApplicationDialogFocus({ dialogs, onEscape, focusEditorAfterD
       else previouslyFocused.focus?.()
       focusEditorAfterDialogRef.current = false
     }
-  }, [formulaOpen, mathScanOpen, libraryOpen, tableLibraryOpen, documentTemplatesOpen, workspaceDialogType, managerOpen, referencesDialog, exportOpen, onEscape, focusEditorAfterDialogRef])
+  }, [opened, onEscape, focusEditorAfterDialogRef])
 }

@@ -12,7 +12,7 @@ function runScan(editor) {
   return { doc, ...scanMathDocument(doc) }
 }
 
-export default function MathSuggestionDialog({ editor, katexRenderer, onClose }) {
+export default function MathSuggestionDialog({ editor, onClose }) {
   const [scan, setScan] = useState(() => runScan(editor))
   const [selected, setSelected] = useState(() => new Set())
   const [modes, setModes] = useState(() => Object.fromEntries(scan.suggestions.map(item => [item.id, item.defaultType])))
@@ -97,7 +97,7 @@ export default function MathSuggestionDialog({ editor, katexRenderer, onClose })
           <div className="math-suggestion-head"><code>{item.source}</code><small>{item.level === 'high' ? 'Tin cậy cao' : 'Cần xem lại'} · {Math.round(item.confidence * 100)}%</small></div>
           {item.context.trim() !== item.source && <p className="studio-dialog-note">…{item.context}…</p>}
           <p className="studio-dialog-note">{item.reason}</p>
-          <div className="studio-preview-box" dangerouslySetInnerHTML={{ __html: renderFormula(katexRenderer, item.latex, mode === 'block') }} />
+          <div className="studio-preview-box" dangerouslySetInnerHTML={{ __html: renderFormula(item.latex, mode === 'block') }} />
           {item.blockEligible
             ? <div><ToggleChoice label={`Kiểu chèn ${item.source}`} value={mode} disabled={stale} options={[['inline', 'Trong dòng'], ['block', 'Dòng riêng, căn giữa']]} onChange={value => setModes(previous => ({ ...previous, [item.id]: value }))} /></div>
             : <span className="studio-dialog-note" aria-label={`Kiểu chèn ${item.source}`} data-value="inline">Chèn trong dòng</span>}

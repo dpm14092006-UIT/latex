@@ -31,12 +31,14 @@ import {
   starter,
 } from './services/latex/DocumentSerializer.js'
 import { isValidDocument } from './services/document/DocumentData.js'
+import { isChaptered } from './services/document/References.js'
 import { LocalDocumentStore } from './services/workspace/LocalDocumentStore.js'
 import { createTask, loadWorkspace, updateWorkspaceTask, updateWorkspaceProject, editWorkspace, sanitizeWorkspace } from './services/workspace/WorkspaceData.js'
 import { editWorkspaceTasks } from './services/workspace/WorkspaceBulkEdit.js'
 import { LatexCompiler } from './services/latex/LatexCompiler.js'
 import { useDocumentAssets } from './hooks/editor/useDocumentAssets.js'
 import { useSourceEditing } from './hooks/editor/useSourceEditing.js'
+import { useReferenceTools } from './hooks/editor/useReferenceTools.js'
 import { useFormulaActions } from './hooks/editor/useFormulaActions.js'
 import { useWorkspaceImports } from './hooks/workspace/useWorkspaceImports.js'
 import { useAppKeyboardActions } from './hooks/app/useAppKeyboardActions.js'
@@ -155,7 +157,7 @@ function App({ initialWorkspace }) {
   const pendingInsertionSelectionRef = useRef(null)
   const openReferencesDialogRef = useRef(null)
   const [libraryOpen, setLibraryOpen] = useState(false)
-  const { formula, setFormula, formulaInputMode, setFormulaInputMode, mathliveReady, mathFieldRef, mathKeyboard, blurMathField, formulaPastedUntrustedRef, katexRenderer } = useFormulaInput(formulaOpen, libraryOpen || mathScanOpen)
+  const { formula, setFormula, formulaInputMode, setFormulaInputMode, mathliveReady, mathFieldRef, mathKeyboard, blurMathField, formulaPastedUntrustedRef } = useFormulaInput(formulaOpen)
   const [tableLibraryOpen, setTableLibraryOpen] = useState(false)
   const [formulaType, setFormulaType] = useState('inline')
   const [sourceTrusted, setSourceTrusted] = useState(() => activeTask.sourceTrusted !== false)
@@ -287,7 +289,7 @@ function App({ initialWorkspace }) {
   }
   const { insertMath, insertFormula, openFormula, closeFormula, openFormulaLibrary, closeFormulaLibrary } = useFormulaActions({
     editor, activeTaskId: activeTask.id, summaryModeRef, formula, formulaType, setFormula, setFormulaType, setFormulaInputMode,
-    formulaPastedUntrustedRef, katexRenderer, noteFormulaTargetRef, pendingInsertionSelectionRef,
+    formulaPastedUntrustedRef, noteFormulaTargetRef, pendingInsertionSelectionRef,
     editingFormulaPosition, setEditingFormulaPosition, setFormulaInsertError, setFormulaOpen, blurMathField,
     rememberEditorSelection, setLibraryOpen,
   })
@@ -394,6 +396,11 @@ function App({ initialWorkspace }) {
     summaryModeRef, setSummaryMode, layoutMemory, isCompact, readLayoutMap,
     mode, setMode, setActiveTab, documentTemplates, activeProjectId: activeProject.id,
   })
+  const ieeeNumbers = effectiveLatex.slice(0, 2000).includes('IEEEtran')
+  const { props: referenceProps, dialog: referenceTool, open: openReferenceTool, close: closeReferenceTool } = useReferenceTools({
+    editor, summaryModeRef, ieee: ieeeNumbers, chaptered: isChaptered(activeDocumentTemplate?.source || ''), numberedEquations: settings.numberedEquations,
+    tasks: activeProject.tasks, activeTaskId: activeTask.id, focusEditorAfterDialogRef,
+  })
   const jumpToResult = useSearchJump(editor, activeTask.id, editorTaskIdRef, setWorkspaceNotice, spellingSourceView)
   useEffect(() => {
     const timer = window.setTimeout(() => saveCurrentTaskSnapshot(), 220)
@@ -422,9 +429,10 @@ function App({ initialWorkspace }) {
     setManagerOpen(false)
     setManagerContext(null)
     setReferencesDialog(null)
+    closeReferenceTool()
     setExportOpen(false)
-  }, [formulaOpen, blurMathField, setDocumentTemplatesOpen, setWorkspaceDialogType, setExportOpen])
-  const dialogs = { formulaOpen, mathScanOpen, libraryOpen, tableLibraryOpen, documentTemplatesOpen, workspaceDialogType, managerOpen, referencesDialog, exportOpen: sheetUi.exportOpen }
+  }, [formulaOpen, blurMathField, closeReferenceTool, setDocumentTemplatesOpen, setWorkspaceDialogType, setExportOpen])
+  const dialogs = { formulaOpen, mathScanOpen, libraryOpen, tableLibraryOpen, documentTemplatesOpen, workspaceDialogType, managerOpen, referencesDialog, referenceTool, exportOpen: sheetUi.exportOpen }
   useApplicationDialogFocus({
     dialogs,
     onEscape: dismissDialogsFromKeyboard,
@@ -515,7 +523,6 @@ function App({ initialWorkspace }) {
     catch (error) { setWorkspaceNotice(error.message) }
   }
   const compileIssue = useMemo(() => compileState === 'error' && compileErrorLine ? { line: compileErrorLine, text: compileError, block: blockAtLine(blockMap.blockLines, compileErrorLine) } : null, [compileState, compileErrorLine, compileError, blockMap.blockLines])
-  const ieeeNumbers = effectiveLatex.slice(0, 2000).includes('IEEEtran')
   const blockCard = {
     ieee: ieeeNumbers, margin: sheetUi.margin, notes: activeTask.notes, document: docData, issue: compileIssue, onResolveNote: resolveNote, onOpenNotes: openNotes,
     onShowIssue: () => changeKind(true), onAi: window.desktopAPI?.ai ? () => openTool('ai') : null,
@@ -536,6 +543,7 @@ function App({ initialWorkspace }) {
     onRequestImage={requestImage}
     onOpenFormula={openFormula}
     onOpenReferences={tab => openReferencesDialog(tab || 'cite')}
+    onInsertReference={openReferenceTool}
     onOpenTableLibrary={() => { if (!summaryModeRef.current) setTableLibraryOpen(true) }}
     apiRef={editorApiRef}
     statusSlot={draftHidden ? null : statusSlot}
@@ -656,7 +664,8 @@ function App({ initialWorkspace }) {
     { label: 'Hình ảnh…', disabled: draftLocked, run: onDraft(requestImage) },
     'separator',
     { label: 'Trích dẫn', command: 'insert-citation', commandLabel: 'Chèn trích dẫn', hint: formatShortcut('Ctrl Shift C'), disabled: draftLocked, run: onDraft(() => openReferencesDialog('cite')) },
-    { label: 'Nhãn, tham chiếu chéo, chú thích chân trang', disabled: draftLocked, run: onDraft(() => openManager({ tab: 'academic' })) },
+    { label: 'Tham chiếu chéo…', command: 'cross-reference', keywords: 'nhãn label ref mục công thức hình bảng', disabled: draftLocked, run: onDraft(() => openReferenceTool('crossReference')) },
+    { label: 'Chú thích chân trang…', command: 'footnote', keywords: 'footnote', disabled: draftLocked, run: onDraft(() => openReferenceTool('footnote')) },
     { label: 'Liên kết', hint: formatShortcut('Ctrl Shift K'), disabled: draftLocked, run: () => withEditorPane(api => api.openLink()) },
     'separator',
     { label: 'Ngắt trang', hint: formatShortcut('Ctrl Enter'), disabled: draftLocked, run: onDraft(() => editor?.chain().focus().setPageBreak().run()) },
@@ -914,18 +923,16 @@ function App({ initialWorkspace }) {
           mathliveReady,
           mathKeyboard,
           onHideKeyboard: () => window.mathVirtualKeyboard?.hide(),
-          katexRenderer,
           onInsert: insertFormula,
           normalize: normalizeFormulaInput,
         }}
         tableLibrary={{ open: tableLibraryOpen, editor, onClose: () => setTableLibraryOpen(false) }}
-        mathScan={{ open: mathScanOpen, editor, katexRenderer, onClose: () => setMathScanOpen(false) }}
+        mathScan={{ open: mathScanOpen, editor, onClose: () => setMathScanOpen(false) }}
         formulaLibrary={{
           open: libraryOpen,
           onClose: closeFormulaLibrary,
           builtIns: builtInTemplates,
           custom: customTemplates,
-          katexRenderer,
           onInsert: (value, type, untrusted) => { insertMath(value, type, untrusted); closeFormulaLibrary() },
           onRemove: removeTemplate,
           adding: newTemplateOpen,
@@ -1003,6 +1010,7 @@ function App({ initialWorkspace }) {
             onClose: closeReferencesDialog,
           },
         }}
+        crossReference={referenceProps}
         workspace={{
           props: {
             type: workspaceDialogType,

@@ -55,7 +55,7 @@ export default function EditorPane({
   onRequestImage,
   onOpenFormula,
   focusMode = false,
-  onOpenReferences, onOpenTableLibrary,
+  onOpenReferences, onInsertReference, onOpenTableLibrary,
   apiRef, statusSlot = null, toolbarSlot = null, sourceEdited, sourceSyncStatus, onResetSource, sourceDraftBackupAvailable, onRestoreSourceDraft, card = null,
 }) {
   const { stageRef, paperRef, pageCount, activePage, setActivePage, pageBridges, goToPage, zoom, setZoom } = useEditorPages({ editor, documentId, title, settings, onPageCountChange })
@@ -141,7 +141,8 @@ export default function EditorPane({
       'table-library': () => onOpenTableLibrary?.(),
       image: () => onRequestImage?.(),
       citation: () => onOpenReferences?.('cite'),
-      footnote: () => { if (editor.schema.nodes.footnote) chain().insertContent({ type: 'footnote', attrs: { text: '' } }).run() },
+      'cross-reference': () => onInsertReference?.('crossReference'),
+      footnote: () => onInsertReference?.('footnote'),
       'page-break': () => chain().setPageBreak().run(),
       'horizontal-rule': () => chain().setHorizontalRule().run(),
       date: () => insertDate(),

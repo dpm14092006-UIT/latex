@@ -1,3 +1,4 @@
+import katex from 'katex'
 import { normalizeFormulaInput } from '../../services/math/MathInput.js'
 import { UNTRUSTED_LATEX_INSERT_META, UNTRUSTED_LATEX_TEMPLATE_META } from '../../services/latex/UntrustedLatex.js'
 import { updateMathNode } from '../../services/math/MathNodeTransforms.js'
@@ -5,7 +6,7 @@ import { activeTableNote } from '../../services/tables/TableNoteEditor.js'
 
 export function useFormulaActions({
   editor, activeTaskId, summaryModeRef, formula, formulaType, setFormula, setFormulaType, setFormulaInputMode,
-  formulaPastedUntrustedRef, katexRenderer, noteFormulaTargetRef, pendingInsertionSelectionRef,
+  formulaPastedUntrustedRef, noteFormulaTargetRef, pendingInsertionSelectionRef,
   editingFormulaPosition, setEditingFormulaPosition, setFormulaInsertError, setFormulaOpen, blurMathField,
   rememberEditorSelection, setLibraryOpen,
 }) {
@@ -45,14 +46,12 @@ export function useFormulaActions({
     if (!editor || !formula.trim()) return
     // Broken syntax (unbalanced braces, a dangling ^) breaks XeLaTeX for the
     // whole document. Commands KaTeX does not know may still exist in LaTeX.
-    if (katexRenderer) {
-      try {
-        katexRenderer.renderToString(normalizeFormulaInput(formula), { throwOnError: true, displayMode: formulaType === 'block' })
-      } catch (error) {
-        if (!/Undefined control sequence|No such environment|Unknown (?:column|environment)/i.test(String(error?.message))) {
-          setFormulaInsertError(`Công thức chưa đúng cú pháp: ${String(error?.message || error).replace(/^KaTeX parse error:\s*/, '')}`)
-          return
-        }
+    try {
+      katex.renderToString(normalizeFormulaInput(formula), { throwOnError: true, displayMode: formulaType === 'block' })
+    } catch (error) {
+      if (!/Undefined control sequence|No such environment|Unknown (?:column|environment)/i.test(String(error?.message))) {
+        setFormulaInsertError(`Công thức chưa đúng cú pháp: ${String(error?.message || error).replace(/^KaTeX parse error:\s*/, '')}`)
+        return
       }
     }
     const noteTarget = noteFormulaTargetRef.current

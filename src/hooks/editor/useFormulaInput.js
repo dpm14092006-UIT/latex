@@ -2,9 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { normalizeFormulaInput } from '../../services/math/MathInput.js'
 import { useMathKeyboard } from './useMathKeyboard.js'
 
-export function useFormulaInput(formulaOpen, libraryOpen) {
+export function useFormulaInput(formulaOpen) {
   const [formula, setFormula] = useState('')
-  const [katexRenderer, setKatexRenderer] = useState(null)
   const [formulaInputMode, setFormulaInputMode] = useState('visual')
   const [mathliveReady, setMathliveReady] = useState(false)
   const mathFieldRef = useRef(null)
@@ -71,11 +70,5 @@ export function useFormulaInput(formulaOpen, libraryOpen) {
     }, 80)
     return () => window.clearTimeout(timer)
   }, [formulaOpen, mathliveReady, formulaInputMode])
-  useEffect(() => {
-    if (!(formulaOpen || libraryOpen) || katexRenderer) return
-    import('katex')
-      .then(module => setKatexRenderer(() => module.default))
-      .catch(error => console.error('Không thể tải KaTeX:', error))
-  }, [formulaOpen, libraryOpen, katexRenderer])
-  return { formula, setFormula, formulaInputMode, setFormulaInputMode, mathliveReady, mathFieldRef, mathKeyboard, blurMathField, formulaPastedUntrustedRef, katexRenderer }
+  return { formula, setFormula, formulaInputMode, setFormulaInputMode, mathliveReady, mathFieldRef, mathKeyboard, blurMathField, formulaPastedUntrustedRef }
 }

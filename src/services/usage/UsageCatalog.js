@@ -45,8 +45,8 @@ export const USAGE_FEATURES = [
   { id: 'reference-import', group: 'Trích dẫn', label: 'Thêm nguồn từ DOI, BibTeX hoặc tệp', names: ['Thêm vào danh mục', 'Chọn tệp'] },
   { id: 'zotero', group: 'Trích dẫn', label: 'Nhập từ Zotero', names: ['Nhập từ Zotero trên máy'] },
   { id: 'scan-citations', group: 'Trích dẫn', label: 'Quét trích dẫn chưa liên kết', names: ['Quét trích dẫn chưa liên kết', 'Quét trích dẫn'] },
-  { id: 'cross-reference', group: 'Trích dẫn', label: 'Nhãn và tham chiếu chéo', names: ['Gắn nhãn', 'Chèn tham chiếu'] },
-  { id: 'footnote', group: 'Trích dẫn', label: 'Chú thích chân trang', names: ['Chèn chú thích', 'Chú thích chân trang'] },
+  { id: 'cross-reference', group: 'Trích dẫn', label: 'Tham chiếu chéo', names: ['Tham chiếu chéo'] },
+  { id: 'footnote', group: 'Trích dẫn', label: 'Chú thích chân trang', names: ['Chú thích chân trang'] },
 
   { id: 'new-document', group: 'Tệp', label: 'Tạo tài liệu', names: ['Tài liệu mới', 'Bắt đầu viết', 'Tài liệu mới trong thư mục'] },
   { id: 'new-folder', group: 'Tệp', label: 'Tạo thư mục', names: ['Thư mục mới'] },
