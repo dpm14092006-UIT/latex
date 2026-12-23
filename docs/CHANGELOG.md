@@ -2,7 +2,7 @@
 
 Mới nhất ở trên. Workspace v1 được giữ qua mọi phiên bản dưới đây; nâng cấp không cần chuyển đổi tệp.
 
-## Chưa phát hành
+## 0.9.0 — giao diện mới, tạo PDF nhanh hơn
 
 - Thanh tìm mới: tô mọi chỗ khớp, cho biết đang ở chỗ thứ mấy, đi tới và lui, chọn phân biệt hoa thường hoặc nguyên từ. Nội dung thay thế được chèn đúng như đã gõ.
 - **Tham chiếu chéo** chọn từ danh sách mục, công thức, hình và bảng; app tự tạo nhãn khi cần. Bản thảo hiện số giống PDF. Bấm vào chú thích chân trang để sửa.
