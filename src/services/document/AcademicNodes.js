@@ -10,12 +10,13 @@ export const AcademicAttributes = Extension.create({
   name: 'academicAttributes',
   addGlobalAttributes() { return [{ types: ['heading', 'blockMath'], attributes: { label: { default: '', parseHTML: element => element.getAttribute('data-label') || '', renderHTML: attrs => attrs.label ? { 'data-label': attrs.label } : {} } } }] },
 })
+// The draft shows the printed number over this text once ReferenceNumbers has worked it out.
 function referenceNode(name, attribute, prefix) {
   return Node.create({
-    name, group: 'inline', inline: true, atom: true,
+    name, group: 'inline', inline: true, atom: true, selectable: true,
     addAttributes() { return { [attribute]: { default: '', parseHTML: element => element.getAttribute(`data-${attribute}`) || '' } } },
     parseHTML() { return [{ tag: `span[data-type="${name}"]` }] },
-    renderHTML({ node }) { return ['span', { 'data-type': name, [`data-${attribute}`]: node.attrs[attribute], class: 'academic-reference', title: node.attrs[attribute] }, `${prefix}${node.attrs[attribute]}]`] },
+    renderHTML({ node }) { return ['span', { 'data-type': name, [`data-${attribute}`]: node.attrs[attribute], class: `academic-reference is-${name}` }, ['span', {}, `${prefix}${node.attrs[attribute]}]`]] },
     renderText({ node }) { return `${prefix}${node.attrs[attribute]}]` },
   })
 }

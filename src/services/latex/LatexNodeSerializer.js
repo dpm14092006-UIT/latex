@@ -2,6 +2,7 @@ import { citationKeys, citationLabel, isAuthorYearStyle, shortAuthors } from '..
 import { normalizeTextColor } from '../document/RichTextFormats.js'
 import { tableNoteContent } from '../tables/TableNoteContent.js'
 import { textIn, inferredHeading, withoutPrefix } from '../document/DocumentHeadings.js'
+import { imageLatex } from './LatexImages.js'
 import { latexEscape } from './LatexPrimitives.js'
 import { renderLatexTable } from './LatexTables.js'
 
@@ -154,9 +155,9 @@ export function nodeLatex(node, context = { images: [] }) {
     const extension = match[1] === 'png' ? 'png' : 'jpg'
     const filename = `image-${context.images.length + 1}.${extension}`
     const caption = String(node.attrs?.caption || '').replace(/\s+/gu, ' ').trim()
-    context.images.push({ filename, data: match[2], ...(caption ? { caption } : {}) })
-    const graphic = String.raw`\includegraphics[width=0.9\linewidth,keepaspectratio]{${filename}}`
-    const captionLine = caption ? `\n\\par\\small\\textit{${latexEscape(caption)}}` : ''
+    const label = safeLabel(node.attrs?.label)
+    context.images.push({ filename, data: match[2], ...(caption ? { caption } : {}), ...(label ? { label } : {}) })
+    const { graphic, captionLine } = imageLatex({ filename, caption, label })
     return context.inTable ? `{${graphic}${captionLine}}` : String.raw`\begin{center}
 ${graphic}${captionLine}
 \end{center}

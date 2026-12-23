@@ -14,6 +14,10 @@ import { startGoBackendForTests } from '../support/go-backend-test-client.mjs'
 import { bibtexForCompile, citationLabel, citationNumbers, parseBibtex } from '../../src/services/citations/Bibliography.js'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { unicodeScriptFormulas } from '../../src/services/math/MathInput.js'
+import { getSchema } from '@tiptap/core'
+import { manuscriptExtensions } from '../../src/editor/ManuscriptExtensions.js'
+import { numberReferences } from '../../src/editor/ReferenceNumbers.js'
+import { isValidDocument } from '../../src/services/document/DocumentData.js'
 const require = createRequire(import.meta.url)
 const goBackend = await startGoBackendForTests()
 after(() => goBackend.close())
@@ -315,6 +319,32 @@ test('real PDFs retain manual journal captions and references without automatic 
         assert.equal(tables[1].attrs.tableNumber, '???')
       }
     }
+  }
+})
+
+test('the draft shows the numbers that XeLaTeX prints for references and footnotes', async () => {
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC'
+  const heading = (level, value, label) => ({ type: 'heading', attrs: { level, label }, content: [text(value)] })
+  const labels = ['sec:one', 'sec:sub', 'eq:one', 'sec:two', 'sec:deep', 'eq:two', 'fig:plan', 'tab:data']
+  const document = { type: 'doc', content: [
+    heading(1, 'First', 'sec:one'), heading(2, 'Inside', 'sec:sub'), { type: 'blockMath', attrs: { latex: 'a=b', label: 'eq:one' } }, { type: 'blockMath', attrs: { latex: 'plain' } },
+    { type: 'paragraph', content: [text('Body'), { type: 'footnote', attrs: { text: 'Note one' } }] },
+    heading(1, 'Second', 'sec:two'), heading(2, 'Half', ''), heading(3, 'Deep', 'sec:deep'), { type: 'blockMath', attrs: { latex: 'c=d', label: 'eq:two' } },
+    { type: 'imageBlock', attrs: { src: `data:image/png;base64,${png}`, caption: 'Figure 7. Plan', label: 'fig:plan' } },
+    { type: 'table', attrs: { tableNumber: 'A.3', caption: 'Data', label: 'tab:data' }, content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [paragraph('x')] }] }] },
+    { type: 'paragraph', content: [text('More'), { type: 'footnote', attrs: { text: 'Note two' } }] },
+    ...labels.map((target, index) => ({ type: 'paragraph', content: [text(`Q${index}<`), { type: 'crossReference', attrs: { target } }, text('>')] })),
+  ] }
+  assert.equal(isValidDocument(document), true)
+  const draft = getSchema(manuscriptExtensions({ current: false }, () => {})).nodeFromJSON(document)
+  const report = '\\documentclass{report}\n\\begin{document}\n{{content}}\n\\end{document}'
+  for (const [source, options] of [[undefined, {}], [builtInDocumentTemplates.find(item => item.id === 'ieee-conference').source, { ieee: true }], [report, { chaptered: true }]]) {
+    const { latex, images } = toLatex(document, 'References', source)
+    const printed = (await pdfText(await goBackend.compileLatex(latex, images, { fresh: true }))).replace(/\s+/gu, '')
+    const { targets, footnotes } = numberReferences(draft, options)
+    const shown = new Map(targets.map(target => [target.label, target.number]))
+    labels.forEach((label, index) => assert.ok(printed.includes(`Q${index}<${shown.get(label)}>`), `${label} is ${shown.get(label)} in the draft; PDF: ${printed}`))
+    for (const { node, number } of footnotes) assert.ok(printed.includes(`${number}${node.attrs.text.replace(' ', '')}`), `footnote ${number}; PDF: ${printed}`)
   }
 })
 

@@ -7,6 +7,7 @@ import { FONT_SIZES, HIGHLIGHT_COLORS, TEXT_COLORS } from '../../services/docume
 import { locateQuote } from '../../services/document/DraftNotes.js'
 import { TABLE_MENU } from '../../editor/TableCommands.js'
 import { createHeadingNumbersPlugin, numbersKey } from '../../editor/HeadingNumbers.js'
+import { renameLabel } from '../../editor/ReferenceNumbers.js'
 import { blockElement, blockPosition, createCurrentBlockPlugin, currentBlock, currentBlockKey, selectBlock } from '../../editor/CurrentBlock.js'
 
 const CARD_WIDTH = 240, GAP = 24, ROOM = 980, PILL_STEP = 34, MAX_PILLS = 200, NOTE_DELAY = 400
@@ -16,6 +17,7 @@ const NAMES = {
 }
 const ALIGNMENTS = [['left', 'Căn trái', AlignLeft], ['center', 'Căn giữa', AlignCenter], ['right', 'Căn phải', AlignRight], ['justify', 'Căn đều hai bên', AlignJustify]]
 const LABEL = /[^A-Za-z0-9:._-]/g
+const LABELS = { heading: ['Nhãn tiêu đề LaTeX', ''], blockMath: ['Nhãn công thức LaTeX', 'eq:ket-qua'], table: ['Nhãn bảng LaTeX', 'tab:so-sanh'], imageBlock: ['Nhãn hình LaTeX', 'fig:so-do'] }
 
 function Tool({ label, Icon, active, onClick }) {
   return <button type="button" className="sheet-icon" aria-label={label} title={label} aria-pressed={active} onClick={onClick}><Icon size={16} /></button>
@@ -135,6 +137,10 @@ export default function BlockCard({ editor, stageRef, paperRef, format, zoom, hi
     const from = blockPosition(editor.state.doc, index)
     chain().deleteRange({ from, to: from + editor.state.doc.child(index).nodeSize }).run()
   }
+  const saveLabel = label => {
+    const transaction = renameLabel(editor.state, blockPosition(editor.state.doc, index), label)
+    if (transaction) editor.view.dispatch(transaction)
+  }
   const editFormula = () => editor.view.nodeDOM(blockPosition(editor.state.doc, index))?.click()
   const findings = found && <>
     {found.issue && <div className="card-note is-error"><span>{found.issue.text}</span><button type="button" className="sheet-outline" onClick={onShowIssue}>Mở mã tại dòng {found.issue.line}</button></div>}
@@ -159,14 +165,13 @@ export default function BlockCard({ editor, stageRef, paperRef, format, zoom, hi
       <Tool label="Giảm mức thụt lề" Icon={IndentDecrease} onClick={() => chain().liftListItem('listItem').run()} />
       <Tool label="Tăng mức thụt lề" Icon={IndentIncrease} onClick={() => chain().sinkListItem('listItem').run()} />
     </div>}
-    {block.type === 'heading' && <LabelField name="Nhãn tiêu đề LaTeX" value={block.label} placeholder={block.labelHint} onSave={label => editor.commands.updateAttributes('heading', { label })} />}
-    {block.type === 'blockMath' && <><button type="button" className="sheet-outline" onClick={editFormula}>Sửa công thức</button><LabelField name="Nhãn công thức LaTeX" value={block.label} placeholder="eq:ket-qua" onSave={label => editor.commands.updateAttributes('blockMath', { label })} /></>}
+    {block.type === 'blockMath' && <button type="button" className="sheet-outline" onClick={editFormula}>Sửa công thức</button>}
     {block.type === 'table' && <div role="toolbar" aria-label="Công cụ bảng" className="card-table">
       <button type="button" className="sheet-outline" onClick={onOpenTableLibrary} title="Chọn kiểu bảng, căn cột, cỡ chữ, giãn dòng và xem mã LaTeX">Kiểu bảng</button>
-      <LabelField name="Nhãn bảng LaTeX" value={format.tableLabel || ''} placeholder="tab:so-sanh" onSave={label => editor.commands.updateAttributes('table', { label })} />
       <div className="card-tools">{ALIGNMENTS.slice(0, 3).map(([value, label, Icon]) => <Tool key={value} label={`${label} ô`} Icon={Icon} onClick={() => chain().setCellAttribute('align', value).run()} />)}</div>
       <div className="card-commands">{TABLE_MENU.filter(item => item !== 'separator').map(([command, label, danger]) => <button type="button" key={command} title={label} data-danger={danger || undefined} onClick={() => chain()[command]().run()}>{label.replace(' phía ', ' ').replace(' bên ', ' ')}</button>)}</div>
     </div>}
+    {LABELS[block.type] && <LabelField name={LABELS[block.type][0]} value={block.label} placeholder={block.labelHint || LABELS[block.type][1]} onSave={saveLabel} />}
     <div className="card-links">
       <button type="button" onClick={onOpenNotes}>Ghi chú</button>
       {onAi && text && <button type="button" onClick={onAi}>Nhờ AI</button>}

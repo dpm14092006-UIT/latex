@@ -7,10 +7,11 @@ const CommandPalette = lazy(() => import('./CommandPalette.jsx'))
 const MathSuggestionDialog = lazy(() => import('../math/MathSuggestionDialog.jsx'))
 const TableLibrary = lazy(() => import('../editor/TableLibrary.jsx'))
 const StudioManager = lazy(() => import('./StudioManager.jsx'))
+const ReferenceDialogs = lazy(() => import('../editor/ReferenceDialogs.jsx'))
 const ReferencesDialog = lazy(() => import('../citations/ReferencesDialog.jsx'))
 
 /** Dialogs that belong to the application shell, kept out of its workspace layout. */
-export default function ApplicationDialogs({ command, shortcuts, formula, tableLibrary, mathScan, formulaLibrary, templates, manager, references, workspace }) {
+export default function ApplicationDialogs({ command, shortcuts, formula, tableLibrary, mathScan, formulaLibrary, templates, manager, references, crossReference, workspace }) {
   return <>
     {command.open && <Suspense fallback={null}><CommandPalette commands={command.items} tool={command.tool} onClose={command.onClose} projectTools={command.projectTools} /></Suspense>}
     {shortcuts.open && <KeyboardShortcutsDialog onClose={shortcuts.onClose} />}
@@ -32,18 +33,16 @@ export default function ApplicationDialogs({ command, shortcuts, formula, tableL
       mathliveReady={formula.mathliveReady}
       mathKeyboard={formula.mathKeyboard}
       onHideKeyboard={formula.onHideKeyboard}
-      katexRenderer={formula.katexRenderer}
       onInsert={formula.onInsert}
       normalizeFormula={formula.normalize} />
 
     {tableLibrary.open && tableLibrary.editor && <Suspense fallback={null}><TableLibrary editor={tableLibrary.editor} onClose={tableLibrary.onClose} /></Suspense>}
-    {mathScan.open && mathScan.editor && <Suspense fallback={null}><MathSuggestionDialog editor={mathScan.editor} katexRenderer={mathScan.katexRenderer} onClose={mathScan.onClose} /></Suspense>}
+    {mathScan.open && mathScan.editor && <Suspense fallback={null}><MathSuggestionDialog editor={mathScan.editor} onClose={mathScan.onClose} /></Suspense>}
     <FormulaLibraryDialog
       open={formulaLibrary.open}
       onClose={formulaLibrary.onClose}
       builtInTemplates={formulaLibrary.builtIns}
       customTemplates={formulaLibrary.custom}
-      katexRenderer={formulaLibrary.katexRenderer}
       onInsert={formulaLibrary.onInsert}
       onRemove={formulaLibrary.onRemove}
       adding={formulaLibrary.adding}
@@ -73,6 +72,7 @@ export default function ApplicationDialogs({ command, shortcuts, formula, tableL
 
     {manager.open && <Suspense fallback={null}><StudioManager {...manager.props} /></Suspense>}
     {references.open && <Suspense fallback={null}><ReferencesDialog key={references.key} {...references.props} /></Suspense>}
+    {crossReference && <Suspense fallback={null}><ReferenceDialogs {...crossReference} /></Suspense>}
     <WorkspaceDialog {...workspace.props} />
   </>
 }

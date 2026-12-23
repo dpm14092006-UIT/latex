@@ -3,6 +3,7 @@ import { normalizeDocumentSpacing } from '../document/DocumentSpacing.js'
 import { sanitizeSettings } from '../document/DocumentSettings.js'
 import { defaultDocumentTemplate } from '../document/DocumentTemplates.js'
 import { textIn, normalizeDocumentHeadings } from '../document/DocumentHeadings.js'
+import { isChaptered } from '../document/References.js'
 import { latexEscape, ensureLatexPackage } from './LatexPrimitives.js'
 import { isBibliographyHeadingNode, manualTableLabelDefinition, nodeLatex, safeLabel, strikethroughDefinition, highlightDefinition } from './LatexNodeSerializer.js'
 import { editorImageAnchors } from './LatexImages.js'
@@ -75,7 +76,7 @@ function removeRepeatedTemplateHeading(templateSource, doc) {
   const firstContent = (doc?.content || []).find(node => node.type !== 'paragraph' || textIn(node).trim())
   if (firstContent?.type !== 'heading') return templateSource
 
-  const chaptered = /\\documentclass(?:\[[^\]]*\])?\s*\{\s*(?:report|book)\s*\}/iu.test(templateSource)
+  const chaptered = isChaptered(templateSource)
   const headingCommands = chaptered
     ? { 1: 'chapter', 2: 'section', 3: 'subsection' }
     : { 1: 'section', 2: 'subsection', 3: 'subsubsection' }
@@ -172,7 +173,7 @@ function draftBlockIndexes(source, normalized) {
 export function toLatex(doc, title, templateSource = defaultDocumentTemplate, documentSettings = {}) {
   const settings = sanitizeSettings(documentSettings)
   const source = String(templateSource || defaultDocumentTemplate)
-  const chaptered = /\\documentclass(?:\[[^\]]*\])?\s*\{\s*(?:report|book)\s*\}/iu.test(source)
+  const chaptered = isChaptered(source)
   const citationStyle = resolveCitationStyle(settings.citationStyle, source)
   const spaced = normalizeBibliographyMathNodes(normalizeDocumentSpacing(doc))
   const normalized = normalizeDocumentHeadings(spaced)

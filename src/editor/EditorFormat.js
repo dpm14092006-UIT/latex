@@ -1,13 +1,6 @@
-import { tableCaptionParts } from '../services/tables/TableCaptions.js'
-
 const markNames = ['bold', 'italic', 'underline', 'superscript', 'subscript']
 const alignments = ['left', 'center', 'right', 'justify']
 const cached = new WeakMap()
-
-function tableFields(attrs) {
-  const { tableNumber, caption } = tableCaptionParts(attrs)
-  return { tableNumber, tableCaption: caption, tableLabel: attrs.label || '' }
-}
 
 // Typing has an empty selection. Resolve local marks and ancestors once
 // instead of asking Tiptap to scan the selection for each toolbar button.
@@ -27,20 +20,19 @@ function caretFormat({ selection: { $from }, storedMarks }) {
     if (!format.align && alignments.includes(node.attrs.textAlign)) format.align = node.attrs.textAlign
     if (name === 'heading') format.paragraphStyle = 'heading-' + node.attrs.level
     if (name === 'orderedList' || name === 'bulletList') format[name] = true
-    if (name === 'table' && !format.inTable) Object.assign(format, { inTable: true }, tableFields(node.attrs))
+    if (name === 'table') format.inTable = true
   }
   return format
 }
 
 // Keep Tiptap's selection semantics for mixed marks, node and cell selections.
 function rangeFormat(editor) {
-  const inTable = editor.isActive('table')
   const level = [1, 2, 3].find(level => editor.isActive('heading', { level }))
   return {
     fontSize: editor.getAttributes('textStyle').fontSize || '',
     align: alignments.find(textAlign => editor.isActive({ textAlign })) || '',
     paragraphStyle: level ? 'heading-' + level : 'paragraph',
-    inTable, ...(inTable ? tableFields(editor.getAttributes('table')) : {}),
+    inTable: editor.isActive('table'),
     bulletList: editor.isActive('bulletList'), orderedList: editor.isActive('orderedList'),
     ...Object.fromEntries(markNames.map(name => [name, editor.isActive(name)])),
   }

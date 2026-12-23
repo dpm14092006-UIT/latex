@@ -35,6 +35,7 @@ export const ImageBlock = Node.create({
       alt: { default: '', parseHTML: element => (element.querySelector('img') || element).getAttribute('alt') || '' },
       filename: { default: '', rendered: false },
       caption: { default: '', rendered: false, parseHTML: element => element.querySelector('figcaption')?.textContent || '' },
+      label: { default: '', parseHTML: element => (element.querySelector('img') || element).getAttribute('data-label') || '', renderHTML: attrs => attrs.label ? { 'data-label': attrs.label } : {} },
     }
   },
   parseHTML() { return [{ tag: 'figure[data-latex-image]' }, { tag: 'img[data-latex-image]' }] },

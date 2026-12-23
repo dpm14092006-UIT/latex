@@ -161,6 +161,9 @@ textarea.field { font-family: var(--font-mono); font-size: 12px; line-height: 1.
 .ProseMirror hr { margin: 1.6em 0; border: 0; border-top: var(--rule); }
 .ProseMirror .tiptap-mathematics-render { cursor: pointer; }
 .ProseMirror .tiptap-mathematics-render[data-type='block-math'] { display: block; text-align: center; }
+.ProseMirror [data-equation-number] { display: grid !important; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.ProseMirror [data-equation-number] > .block-math-inner { grid-column: 2; }
+.ProseMirror [data-equation-number]::after { grid-column: 3; justify-self: end; padding-left: 16px; content: attr(data-equation-number); }
 .ProseMirror .ProseMirror-selectednode.tiptap-mathematics-render, .ProseMirror .latex-image-block.ProseMirror-selectednode { outline: 2px solid var(--fg); outline-offset: 2px; }
 .ProseMirror .latex-image-block { display: block; max-width: 100%; max-height: 580px; margin: 20px auto; object-fit: contain; }
 .ProseMirror .latex-image-figure { margin: 20px 0; text-align: center; }
@@ -190,12 +193,18 @@ textarea.field { font-family: var(--font-mono); font-size: 12px; line-height: 1.
   [style*='color: black'], [style*='color:black'], [style*='color: rgb(0, 0, 0)'],
   [style*='color: rgb(0,0,0)'], [style*='color: rgba(0, 0, 0, 1)']
 ):not(mark, mark *) { color: var(--fg) !important; }
-.academic-reference { padding: 0 3px; border: var(--rule); border-radius: 3px; font-size: .9em; }
-.academic-citation { padding: 0 1px; border: 0; border-radius: 2px; cursor: pointer; font-weight: 700; }
-.academic-citation:hover, .academic-citation.ProseMirror-selectednode { background: var(--accent-soft); }
+.academic-reference { padding: 0 1px; border-radius: 2px; cursor: pointer; font-size: .9em; }
+.academic-reference:hover, .academic-reference.ProseMirror-selectednode { background: var(--accent-soft); }
+.academic-citation { font-weight: 700; }
+.academic-reference[data-reference-number] { font-size: 1em; }
+.academic-reference[data-reference-number] > span { display: none; }
+.academic-reference[data-reference-number]::after { content: attr(data-reference-number); }
+.academic-reference.is-crossReference { color: var(--accent); }
+.academic-reference.is-footnote[data-reference-number] { padding: 0 2px; color: var(--accent); font-size: .72em; line-height: 0; vertical-align: super; }
+.academic-reference[data-missing] { color: inherit; text-decoration: underline wavy var(--bad); }
 .academic-citation[data-citation-label] > .academic-citation-key { display: none; }
 .academic-citation[data-citation-label]::after { content: attr(data-citation-label); }
-.academic-citation[data-citation-missing] { text-decoration: underline wavy var(--bad, #c0392b); }
+.academic-citation[data-citation-missing] { text-decoration: underline wavy var(--bad); }
 
 /* ---------- Citations & reference list ---------- */
 .studio-page-break { position: relative; margin: 20px 0; border-top: 1px dashed var(--fg); text-align: center; user-select: none; }
@@ -259,7 +268,6 @@ textarea.field { font-family: var(--font-mono); font-size: 12px; line-height: 1.
 .setting-row > .toggle-choice { justify-self: start; }
 .setting-row > small { grid-column: 1 / -1; max-width: 62ch; color: var(--muted); font-size: 12px; }
 .studio-manager .setting-row.is-check { grid-template-columns: 16px minmax(0, 1fr); gap: 10px; cursor: pointer; }
-.setting-pair { display: flex; gap: 8px; }
 .setting-facts { display: grid; grid-template-columns: 160px minmax(0, 1fr); margin: 0; }
 .setting-facts :is(dt, dd) { margin: 0; padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .setting-facts dt { color: var(--muted); }

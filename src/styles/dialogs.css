@@ -61,6 +61,12 @@
 .dialog-pick > span:first-child { flex: none; }
 .dialog-formula { min-width: 0; overflow: hidden; font-size: 14px; text-align: right; white-space: nowrap; }
 .dialog-formula .katex-display { margin: 0; }
+.reference-pick { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 12px; }
+.reference-pick-number { font: 400 12px/20px var(--font-mono); }
+.reference-pick-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reference-pick .dialog-formula { text-align: left; }
+.dialog-list > li.is-current { box-shadow: inset 2px 0 0 var(--fg); }
+.studio-dialog textarea.reference-note { font: 400 13px/22px var(--font-sans); }
 .dialog-current { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; font-weight: 500; }
 @media (max-width: 600px) { .dialog-list { margin: 0 -16px -16px !important; } .dialog-list > li { padding: 0 16px; } }
 

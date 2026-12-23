@@ -70,7 +70,7 @@ try {
   assert.equal(result.formats[0].paragraphStyle, 'heading-2')
   assert.equal(result.formats[0].align, 'center')
   assert.equal(result.formats[1].bulletList, true)
-  assert.equal(result.formats[2].tableCaption, 'Dữ liệu')
+  assert.equal(result.formats[2].inTable, true)
   assert.equal(result.stored.italic, true)
   assert.equal(result.stored.fontSize, '18pt')
   assert.equal(result.cached, true)
