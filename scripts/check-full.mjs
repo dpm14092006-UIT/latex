@@ -42,8 +42,6 @@ const suites = [
   { name: 'test:shortcuts' },
   { name: 'test:shortcuts:desktop' },
   { name: 'test:desktop' },
-  { name: 'test:sync:desktop' },
-  { name: 'test:sync:internet:desktop' },
   { name: 'test:quit-failure' },
   { name: 'test:desktop:dist' },
   { name: 'test:headings' },
@@ -83,28 +81,23 @@ for (const suite of suites.filter(suite => !only || only.includes(suite.name))) 
     if (index < 0) report.results.push(entry)
     else report.results[index] = entry
   }
-  if (suite.skip) {
-    console.log(`SKIP ${suite.name}: ${suite.skip}`)
-    record({ name: suite.name, status: 'skipped', reason: suite.skip })
-  } else {
-    console.log(`RUN  ${suite.name}`)
-    const started = performance.now()
-    const log = createWriteStream(logPath)
-    const result = await new Promise(done => {
-      const child = spawn(process.execPath, suite.args || [npmCli, 'run', suite.name], {
-        cwd: root, env: { ...process.env, ...suite.env },
-        stdio: ['ignore', 'pipe', 'pipe'],
-      })
-      child.stdout.pipe(log, { end: false })
-      child.stderr.pipe(log, { end: false })
-      let spawnError
-      child.once('error', error => { spawnError = error.message })
-      child.once('close', (code, signal) => log.end(() => done({ code, signal, ...(spawnError ? { error: spawnError } : {}) })))
+  console.log(`RUN  ${suite.name}`)
+  const started = performance.now()
+  const log = createWriteStream(logPath)
+  const result = await new Promise(done => {
+    const child = spawn(process.execPath, suite.args || [npmCli, 'run', suite.name], {
+      cwd: root, env: { ...process.env, ...suite.env },
+      stdio: ['ignore', 'pipe', 'pipe'],
     })
-    const status = result.code === 0 ? 'passed' : 'failed'
-    record({ name: suite.name, status, durationMs: Math.round(performance.now() - started), logPath, ...result })
-    console.log(`${status === 'passed' ? 'PASS' : 'FAIL'} ${suite.name} (${Math.round((performance.now() - started) / 1000)} s) — ${logPath}`)
-  }
+    child.stdout.pipe(log, { end: false })
+    child.stderr.pipe(log, { end: false })
+    let spawnError
+    child.once('error', error => { spawnError = error.message })
+    child.once('close', (code, signal) => log.end(() => done({ code, signal, ...(spawnError ? { error: spawnError } : {}) })))
+  })
+  const status = result.code === 0 ? 'passed' : 'failed'
+  record({ name: suite.name, status, durationMs: Math.round(performance.now() - started), logPath, ...result })
+  console.log(`${status === 'passed' ? 'PASS' : 'FAIL'} ${suite.name} (${Math.round((performance.now() - started) / 1000)} s) — ${logPath}`)
   // Persist after every suite so an interrupted run retains its evidence.
   await writeFile(join(output, 'report.json'), JSON.stringify(report, null, 2))
 }

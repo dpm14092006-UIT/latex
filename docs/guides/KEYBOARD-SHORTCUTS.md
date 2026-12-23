@@ -1,6 +1,6 @@
 # Phím tắt
 
-Nhấn **F1** hoặc bấm biểu tượng bàn phím trên thanh trên để mở bảng phím tắt có tìm kiếm. Có thể tìm bằng tiếng Việt không dấu, ví dụ `in dam`. Trong chế độ tập trung, F1 vẫn dùng được. Nhấn Esc để đóng và quay về vị trí đang làm việc.
+Nhấn **F1** hoặc chọn **Trợ giúp → Phím tắt** để mở bảng phím tắt có tìm kiếm. Có thể tìm bằng tiếng Việt không dấu, ví dụ `in dam`. Trong chế độ tập trung, F1 vẫn dùng được. Nhấn Esc để đóng và quay về vị trí đang làm việc.
 
 Trong bản thảo, bôi đen văn bản rồi dùng phím tắt để đổi định dạng. Có thể bật định dạng trước khi gõ. Khi con trỏ ở ô tiêu đề, ô tìm kiếm hay hộp thoại, các phím định dạng không thay đổi bản thảo. Bản Tổng hợp chỉ cho xem.
 
@@ -28,6 +28,6 @@ Trong bản thảo, bôi đen văn bản rồi dùng phím tắt để đổi đ
 
 Trên Mac, Alt còn được gọi là Option. Không dùng ⌘+H cho thay thế vì hệ điều hành dành tổ hợp này để ẩn ứng dụng.
 
-Trong khung LaTeX, các phím sửa mã, tìm kiếm và hoàn tác do CodeMirror xử lý. Ctrl+S/⌘+S vẫn lưu ngay tài liệu hiện tại; F1 và bảng lệnh dùng chung cho ứng dụng. Phím định dạng chữ của bản thảo không chèn lệnh LaTeX vào source.
+Trong khung LaTeX, các phím sửa mã, tìm kiếm và hoàn tác do CodeMirror xử lý. Menu Chỉnh sửa cũng tác động lên mã khi đang xem Mã; các lệnh chèn và định dạng của bản thảo tạm tắt ở đó. Ctrl+S/⌘+S vẫn lưu ngay tài liệu hiện tại; F1 và bảng lệnh dùng chung cho ứng dụng. Phím định dạng chữ của bản thảo không chèn lệnh LaTeX vào source.
 
 Danh sách đầy đủ và tổ hợp đúng nền tảng được lấy từ `src/services/editing/KeyboardShortcuts.js` và hiển thị trực tiếp trong bảng F1.

@@ -1,4 +1,5 @@
 import { latexEscape, ensureLatexPackage } from './LatexPrimitives.js'
+import { foldSearchText } from '../editing/TextSearch.js'
 const editorImageStart = '%<vietlatex:editor-image:start>'
 const editorImageEnd = '%<vietlatex:editor-image:end>'
 const legacyEditorImagesStart = '%<vietlatex:editor-images:start>'
@@ -28,14 +29,11 @@ export function editorImageAnchors(doc) {
   collectImageTextSegments(doc, segments)
   return segments.flatMap((segment, index) => {
     if (segment.type !== 'image') return []
-    const textAround = (parts, limit, reverse = false) => {
-      const value = parts.map(part => part.type === 'text' ? part.value : ' ').join('')
-      return reverse ? value.slice(-limit) : value.slice(0, limit)
-    }
-    return [{
-      beforeText: textAround(segments.slice(0, index), 500, true),
-      afterText: textAround(segments.slice(index + 1), 500),
-    }]
+    const textAt = at => segments[at].type === 'text' ? segments[at].value : ' '
+    let beforeText = '', afterText = ''
+    for (let at = index - 1; at >= 0 && beforeText.length < 500; at--) beforeText = textAt(at) + beforeText
+    for (let at = index + 1; at < segments.length && afterText.length < 500; at++) afterText += textAt(at)
+    return [{ beforeText: beforeText.slice(-500), afterText: afterText.slice(0, 500) }]
   })
 }
 
@@ -55,7 +53,7 @@ const latexCommandsWithoutVisibleArguments = new Set([
   'begin', 'end', 'usepackage', 'RequirePackage', 'documentclass', 'title', 'author', 'date',
   'includegraphics', 'graphicspath', 'label', 'ref', 'pageref', 'cite', 'citep', 'citet',
   'bibliography', 'bibliographystyle', 'addbibresource', 'printbibliography', 'input', 'include', 'setlength', 'addtolength',
-  'vspace', 'vspace*', 'hspace', 'hspace*', 'raisebox', 'rule', 'color', 'textcolor',
+  'vspace', 'hspace', 'raisebox', 'rule', 'color', 'textcolor',
   'url', 'geometry', 'fontsize', 'selectlanguage',
 ])
 
@@ -118,7 +116,7 @@ function latexVisibleTokens(source) {
     const start = match.index
     const end = start + match[0].length
     tokens.push({
-      value: normalizeAnchorWord(match[0]),
+      value: foldSearchText(match[0]),
       start: offsets[start],
       end: offsets[end - 1] + 1,
     })
@@ -126,13 +124,9 @@ function latexVisibleTokens(source) {
   return tokens
 }
 
-function normalizeAnchorWord(value) {
-  return String(value || '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/gu, 'd').toLocaleLowerCase('vi')
-}
-
 function anchorWords(value) {
   return [...String(value || '').matchAll(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)]
-    .map(match => normalizeAnchorWord(match[0]))
+    .map(match => foldSearchText(match[0]))
 }
 
 function findAnchorToken(tokens, words, side, afterToken = -1) {

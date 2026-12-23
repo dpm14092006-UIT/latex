@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { tableLatexPreview, toLatex } from '../../../src/services/latex/DocumentSerializer.js'
+import { tableLatexPreview, toLatex, delimitedMathReplacements } from '../../../src/services/latex/DocumentSerializer.js'
 import { isValidDocument } from '../../../src/services/document/DocumentData.js'
 import { importWordAst, toWordAst } from '../../../src/services/exchange/WordDocument.js'
 import { createPresetTable, normalizeTableStyle, tableHeaderRowCount, TABLE_PRESETS, TABLE_STYLE_DEFAULTS, TABLE_STYLES } from '../../../src/services/tables/TableStyles.js'
@@ -306,7 +306,6 @@ test('two-column tables too wide for one column span both and never overflow', (
 })
 
 test('dollar-delimited math in table cells becomes inline math', async () => {
-  const { delimitedMathReplacements } = await import('../../../src/services/latex/DocumentSerializer.js')
   const [replacement] = delimitedMathReplacements([simple({}), table({}, [[cell('tableHeader', 'Total $p$')], [cell('tableCell', '$(4, 0)$')]])])
   assert.equal(replacement.start, 1)
   const cells = replacement.nodes[0].content.map(row => row.content[0].content[0].content)

@@ -23,7 +23,6 @@ func newPDFCache() *pdfCache {
 	return &pdfCache{items: make(map[string]*list.Element), order: list.New()}
 }
 
-func (c *pdfCache) get(key string) []byte { return c.getLayout(key, nil) }
 func (c *pdfCache) getLayout(key string, out *string) []byte {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -44,7 +43,6 @@ func (c *pdfCache) hit() {
 	c.mu.Unlock()
 }
 
-func (c *pdfCache) put(key string, data []byte) { c.putLayout(key, data, "") }
 func (c *pdfCache) putLayout(key string, data []byte, layout string) {
 	if len(data) > maxCacheBytes {
 		return

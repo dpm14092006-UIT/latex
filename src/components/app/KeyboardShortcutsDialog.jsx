@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Keyboard, Search, X } from 'lucide-react'
 import { formatShortcut, KEYBOARD_SHORTCUTS, shortcutKeys } from '../../services/editing/KeyboardShortcuts.js'
-
-const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
+import { matchesSearchQuery } from '../../services/editing/TextSearch.js'
 
 export default function KeyboardShortcutsDialog({ onClose }) {
   const dialogRef = useRef(null)
   const [query, setQuery] = useState('')
-  const matches = KEYBOARD_SHORTCUTS.filter(item => normalize(`${item.label} ${item.group} ${shortcutKeys(item.id).map(key => formatShortcut(key)).join(' ')}`).includes(normalize(query.trim())))
+  const matches = KEYBOARD_SHORTCUTS.filter(item => matchesSearchQuery(`${item.label} ${item.group} ${shortcutKeys(item.id).map(key => formatShortcut(key)).join(' ')}`, query))
   const groups = [...new Set(matches.map(item => item.group))]
   useEffect(() => {
     const dialog = dialogRef.current

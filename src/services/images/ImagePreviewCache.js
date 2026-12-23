@@ -105,8 +105,6 @@ function lease(entry) {
   let released = false
   return {
     url: entry.url,
-    width: entry.width,
-    height: entry.height,
     release({ invalidate = false } = {}) {
       if (released) return
       released = true
@@ -154,7 +152,7 @@ async function createPreview(src) {
     const blob = await new Promise(resolve => canvas.toBlob(resolve, parts.mime, parts.mime === 'image/jpeg' ? 0.84 : undefined))
     if (!blob) return null
     const url = URL.createObjectURL(blob)
-    return { url, bytes: blob.size, width: bitmap.width, height: bitmap.height, refs: 0, cached: false }
+    return { url, bytes: blob.size, refs: 0, cached: false }
   } catch {
     return null
   } finally {

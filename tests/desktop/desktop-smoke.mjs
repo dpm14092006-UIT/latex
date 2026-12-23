@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { _electron as electron } from 'playwright'
 import { createServer } from 'vite'
-import { mkdtemp, readFile, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
 import { primaryKey } from '../support/platform-keys.mjs'
-import { useClassicUi } from '../support/classic-ui.mjs'
+import { openMenu } from '../support/sheet-ui.mjs'
 
 const userData = await mkdtemp(join(tmpdir(), 'vietlatex-e2e-'))
 const output = resolve(process.env.DESKTOP_SMOKE_OUTPUT || 'artifacts/desktop-smoke')
@@ -26,6 +26,13 @@ async function launch() {
   }
   return electron.launch({ args: ['.'], env, timeout: 45_000 })
 }
+function exited() {
+  return new Promise((resolveExit, reject) => {
+    if (app.process().exitCode !== null) return resolveExit()
+    const timer = setTimeout(() => reject(new Error('Ứng dụng không đóng sau khi flush.')), 20_000)
+    app.process().once('exit', () => { clearTimeout(timer); resolveExit() })
+  })
+}
 async function rendererWindow() {
   // Development also opens detached DevTools. Wait for the application URL
   // instead of accepting the first transient target from Electron.
@@ -38,8 +45,9 @@ async function rendererWindow() {
   }
   throw new Error('Electron renderer did not become ready within 45 seconds.')
 }
+const menuIds = { 'Tệp': 'file', 'Chỉnh sửa': 'edit', 'Xem': 'view', 'Chèn': 'insert', 'Định dạng': 'format', 'Công cụ': 'tools', 'Trợ giúp': 'help' }
 async function menuPath(page, top, ...items) {
-  await page.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: top, exact: true }).click()
+  await openMenu(page, menuIds[top])
   for (const item of items) await page.getByRole('menuitem', { name: new RegExp(`^${item.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).click()
 }
 async function pickViaMenu(page, file, top, ...items) {
@@ -50,7 +58,6 @@ async function pickViaMenu(page, file, top, ...items) {
 try {
   app = await launch()
   let page = await rendererWindow()
-  await useClassicUi(page)
   if (!captureScreenshots) await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach(window => window.hide()))
   await app.evaluate(({ app, session }) => {
     globalThis.testDownloads = []
@@ -139,7 +146,7 @@ try {
   await page.getByRole('button', { name: 'Đóng', exact: true }).click()
   await menuPath(page, 'Công cụ', 'Cài đặt…')
   await page.getByRole('button', { name: 'Cập nhật & hệ thống', exact: true }).click()
-  await page.getByText(/Pandoc \/ Word: pandoc/).waitFor({ timeout: 20_000 })
+  await page.locator('.setting-facts').getByText(/^pandoc \d/i).waitFor({ timeout: 20_000 })
   if (captureScreenshots) await page.screenshot({ path: join(output, 'system.png') })
   await page.getByRole('button', { name: 'Đóng', exact: true }).click()
   await page.getByTestId('kind-source').click()
@@ -153,7 +160,12 @@ try {
   const pdfStatusColor = await page.getByTestId('preview').locator('.studio-panel-status[data-tone="ready"]').evaluate(element => getComputedStyle(element).color)
   const statusChannels = pdfStatusColor.match(/^rgb\((\d+), (\d+), (\d+)\)$/)
   assert.ok(statusChannels, 'PDF status must expose an opaque text color')
-  const statusBackground = await page.getByTestId('preview').locator('.studio-panel-status[data-tone="ready"]').evaluate(element => getComputedStyle(element).backgroundColor)
+  // The status may sit directly on its panel: take the nearest painted background.
+  const statusBackground = await page.getByTestId('preview').locator('.studio-panel-status[data-tone="ready"]').evaluate(element => {
+    let node = element
+    while (node.parentElement && getComputedStyle(node).backgroundColor === 'rgba(0, 0, 0, 0)') node = node.parentElement
+    return getComputedStyle(node).backgroundColor
+  })
   const backgroundChannels = statusBackground.match(/^rgb\((\d+), (\d+), (\d+)\)$/)
   assert.ok(backgroundChannels, 'PDF status must have an opaque background')
   const luminance = channels => channels.slice(1).map(Number).map(value => {
@@ -162,7 +174,6 @@ try {
   }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0)
   const textLuminance = luminance(statusChannels), backgroundLuminance = luminance(backgroundChannels)
   assert.ok((Math.max(textLuminance, backgroundLuminance) + 0.05) / (Math.min(textLuminance, backgroundLuminance) + 0.05) >= 4.5, 'PDF status text must meet 4.5:1 contrast')
-  await page.locator('.status-pdf').filter({ hasText: 'PDF đã khớp bản thảo' }).waitFor({ timeout: 45_000 })
   const pdfZoom = page.getByRole('combobox', { name: 'Thu phóng PDF' })
   const pdfCanvas = page.locator('.studio-pdf-page canvas').first()
   const initialPdfWidth = await pdfCanvas.evaluate(canvas => Number.parseFloat(canvas.style.width))
@@ -224,11 +235,15 @@ try {
   await page.getByRole('button', { name: 'Tin cậy và biên dịch' }).click()
   await page.waitForFunction(() => !document.querySelector('[data-testid="export-pdf"]').disabled, undefined, { timeout: 45_000 })
   // Switch back and exercise rename/duplicate/delete without touching real user data.
-  await page.locator('#workspace-navigation').getByText('E2E — công thức và dữ liệu', { exact: true }).first().click()
+  const home = page.getByRole('region', { name: 'Màn hình chính' })
+  await page.getByRole('button', { name: 'Về màn hình chính' }).click()
+  await home.getByText('E2E — công thức và dữ liệu', { exact: true }).first().click()
   await page.waitForFunction(() => document.getElementById('document-title-input')?.value === 'E2E — công thức và dữ liệu')
   await menuPath(page, 'Tệp', 'Tạo bản sao')
-  await page.locator('#workspace-navigation').getByText(/E2E — công thức và dữ liệu — bản sao/).first().waitFor()
-  await page.getByTestId('layout-write').click(); await page.getByTestId('kind-draft').click()
+  await page.getByRole('button', { name: 'Về màn hình chính' }).click()
+  await home.getByText(/E2E — công thức và dữ liệu — bản sao/).first().waitFor()
+  await home.getByRole('button', { name: 'Về tài liệu đang mở' }).click()
+  await page.getByTestId('kind-draft').click()
   await page.locator('.tiptap').fill('Nội dung cuối cùng trước khi đóng.')
   // Native close invokes the final save handshake.
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(window => !window.webContents.getURL().startsWith('devtools:'))?.close())
@@ -237,11 +252,7 @@ try {
     await new Promise(resolve => setTimeout(resolve, 1000))
     await app.evaluate(({ app }) => app.quit())
   }
-  await new Promise((resolveExit, reject) => {
-    if (app.process().exitCode !== null) return resolveExit()
-    const timer = setTimeout(() => reject(new Error('Ứng dụng không đóng sau khi flush.')), 20_000)
-    app.process().once('exit', () => { clearTimeout(timer); resolveExit() })
-  })
+  await exited()
   app = null
   const snapshot = JSON.parse(await readFile(join(userData, 'workspace-v1.json'), 'utf8'))
   assert.ok(snapshot.projects.flatMap(project => project.tasks).some(task => JSON.stringify(task.document).includes('Nội dung cuối cùng')))
@@ -252,6 +263,11 @@ try {
   assert.match(await page.locator('.tiptap').innerText(), /Nội dung cuối cùng/)
   if (captureScreenshots) await page.screenshot({ path: join(output, 'restored-editor.png') })
   assert.deepEqual(errors, [])
+  // The page saves again while the app quits; that write must finish too.
+  await app.evaluate(({ app }) => app.quit())
+  await exited()
+  app = null
+  assert.deepEqual((await readdir(userData)).filter(name => name.endsWith('.tmp')), [])
   console.log('Desktop smoke passed: formula, settings, native backup, source/PDF, Word download with OMML, trusted archive import, duplicate, final flush and reopen.')
 } catch (error) {
   const pages = app?.windows() || []

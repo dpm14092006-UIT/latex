@@ -15,7 +15,7 @@ export function reconcileSource(source, images, anchors) {
 // A task switch or a manual edit invalidates any in-flight conversion.
 export function useSourceConversion({
   taskId, editor, sourceEdited, sourceDraft, assets, images, imageAnchors,
-  sourceSyncRequestRef, sourceEditedRef, lastSourceSyncRef, docSnapshotVersionRef, docSnapshotTimerRef,
+  sourceSyncRequestRef, sourceEditedRef, lastSourceSyncRef, cancelDocSnapshot,
   setSourceSyncStatus, setSourceDraft, setDocData, setTitle, setSettings,
 }) {
   const [imageSourceWarning, setImageSourceWarning] = useState('')
@@ -39,9 +39,7 @@ export function useSourceConversion({
         const result = await readLatexSource(sourceDraft, images, assets)
         if (requestId !== sourceSyncRequestRef.current || !sourceEditedRef.current || editor.isDestroyed) return
         if (!isValidDocument(result.document)) throw new Error('Nội dung LaTeX chưa thể chuyển thành bản thảo.')
-        docSnapshotVersionRef.current += 1
-        window.clearTimeout(docSnapshotTimerRef.current)
-        docSnapshotTimerRef.current = 0
+        cancelDocSnapshot()
         const document = normalizeDocumentContent(result.document)
         const applied = editor.chain().setMeta('addToHistory', false).setContent(document, { emitUpdate: false, errorOnInvalidContent: true }).run()
         if (!applied) throw new Error('Không thể áp dụng nội dung đã chuyển đổi.')
@@ -55,7 +53,6 @@ export function useSourceConversion({
             date: metadata.date,
             abstractEnabled: metadata.abstractEnabled,
             abstract: metadata.abstract,
-            ...(metadata.abstractTitle ? { abstractTitle: metadata.abstractTitle } : {}),
           }
           return Object.keys(next).every(key => next[key] === current[key]) ? current : next
         })
@@ -74,7 +71,7 @@ export function useSourceConversion({
     }, 700)
     return () => window.clearTimeout(timer)
   }, [taskId, editor, sourceEdited, sourceDraft, images, assets, sourceSyncRequestRef, sourceEditedRef, lastSourceSyncRef,
-    docSnapshotVersionRef, docSnapshotTimerRef, setSourceSyncStatus, setDocData, setTitle, setSettings])
+    cancelDocSnapshot, setSourceSyncStatus, setDocData, setTitle, setSettings])
   useEffect(() => {
     if (!sourceEdited) {
       setImageSourceWarning('')

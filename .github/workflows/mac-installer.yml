@@ -15,20 +15,11 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26.8'
-          cache-dependency-path: backend/go.mod
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm install --global npm@11.12.1
-      - run: npm ci
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/setup
       - run: npm run lint
       - run: npm run test:go
-      - run: npm run test:sync
+      - run: npm run test:unit
       - name: Build universal DMG
         run: npm run desktop:build:mac
         env:
@@ -43,7 +34,7 @@ jobs:
         run: |
           cd release-desktop/mac
           shasum -a 256 -c *.dmg.sha256
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Viet-Latex-Studio-macOS-universal
           if-no-files-found: error

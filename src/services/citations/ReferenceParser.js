@@ -86,7 +86,7 @@ export function parseRis(text) {
   return records
 }
 
-export const DOI_PATTERN = /\b(10\.\d{4,9}\/[^\s"<>{}]+[^\s"<>{}.,;)\]])/i
+const DOI_PATTERN = /\b(10\.\d{4,9}\/[^\s"<>{}]+[^\s"<>{}.,;)\]])/i
 export function extractDoi(value) { return String(value || '').match(DOI_PATTERN)?.[1] || '' }
 
 function referenceAuthors(value) {

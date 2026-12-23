@@ -19,7 +19,7 @@ export function createSerializer(templateSource, settings) {
   }
 }
 
-// The deferred snapshot is for display. Explicit export and sync must read
+// The deferred snapshot is for display. Explicit export must read
 // live editor state, even before the next deferred render.
 export function useCompileInput({
   editor, docData, title, templateSource, settings, assets, compilation, taskId, editorPageCount,
@@ -50,7 +50,7 @@ export function useCompileInput({
     // Manual update/export reads the editor itself, not its deferred 120 ms snapshot.
     // ProseMirror documents are immutable: while the editor state is unchanged the
     // previous serialization is reused (this runs on every snapshot, deferred
-    // render and sync tick, and a long manuscript takes a while to serialize).
+    // render, and a long manuscript takes a while to serialize).
     const live = serialize(editor && !editor.isDestroyed ? editorSnapshot(editor) : docData, title)
     const source = sourceEditedRef.current
       ? reconcileSource(sourceDraftRef.current, live.images, live.imageAnchors).source

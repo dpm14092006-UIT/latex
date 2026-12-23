@@ -171,7 +171,7 @@ export function mathSymbolsToLatex(rows) {
   }).slice(0, MAX_SYMBOLS)
   const lines = [
     '% Danh mục ký hiệu toán học được tạo từ bản thảo.',
-    '\\section*{Danh mục ký hiệu}',
+    '\\section*{List of Symbols}',
     '\\begin{description}',
     ...assigned.map(row => `\\item[$${row.symbol}$] ${latexEscape(row.meaning)}`),
     '\\end{description}',

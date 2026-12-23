@@ -12,9 +12,7 @@ const ReferencesDialog = lazy(() => import('../citations/ReferencesDialog.jsx'))
 /** Dialogs that belong to the application shell, kept out of its workspace layout. */
 export default function ApplicationDialogs({ command, shortcuts, formula, tableLibrary, mathScan, formulaLibrary, templates, manager, references, workspace }) {
   return <>
-    {command.open && <Suspense fallback={null}><CommandPalette commands={command.items} onClose={command.onClose}
-      notesContext={command.notesContext} initialTool={command.initialTool}
-      projectTools={command.projectTools} /></Suspense>}
+    {command.open && <Suspense fallback={null}><CommandPalette commands={command.items} tool={command.tool} onClose={command.onClose} projectTools={command.projectTools} /></Suspense>}
     {shortcuts.open && <KeyboardShortcutsDialog onClose={shortcuts.onClose} />}
 
     <FormulaDialog

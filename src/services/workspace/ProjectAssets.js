@@ -38,27 +38,27 @@ export function matchesImageSignature(mime, value) {
 
 export function validateDocumentImages(images = []) {
   if (!Array.isArray(images) || images.length > MAX_DOCUMENT_IMAGES) {
-    throw Object.assign(new Error(`Danh sách hình ảnh không hợp lệ hoặc vượt quá ${MAX_DOCUMENT_IMAGES} ảnh.`), { status: 400 })
+    throw new Error(`Danh sách hình ảnh không hợp lệ hoặc vượt quá ${MAX_DOCUMENT_IMAGES} ảnh.`)
   }
   const names = new Set()
   let totalBytes = 0
   return images.map(image => {
     if (!image || typeof image.filename !== 'string' || !/^image-\d+\.(?:png|jpg)$/.test(image.filename) || names.has(image.filename.toLowerCase()) || !isValidBase64(image.data)) {
-      throw Object.assign(new Error('Tệp hình ảnh đính kèm không hợp lệ.'), { status: 400 })
+      throw new Error('Tệp hình ảnh đính kèm không hợp lệ.')
     }
     names.add(image.filename.toLowerCase())
     const byteLength = base64ByteLength(image.data)
     if (!byteLength || byteLength > MAX_DOCUMENT_IMAGE_BYTES) {
-      throw Object.assign(new Error('Tệp hình ảnh rỗng hoặc vượt quá giới hạn 450 KB.'), { status: 413 })
+      throw new Error('Tệp hình ảnh rỗng hoặc vượt quá giới hạn 450 KB.')
     }
     totalBytes += byteLength
     if (totalBytes > MAX_TOTAL_DOCUMENT_IMAGE_BYTES) {
-      throw Object.assign(new Error(`Tổng dung lượng hình ảnh vượt quá ${MAX_TOTAL_DOCUMENT_IMAGE_BYTES / 1024 / 1024} MB.`), { status: 413 })
+      throw new Error(`Tổng dung lượng hình ảnh vượt quá ${MAX_TOTAL_DOCUMENT_IMAGE_BYTES / 1024 / 1024} MB.`)
     }
     const bytes = Uint8Array.from(atob(image.data), character => character.charCodeAt(0))
     const mime = image.filename.endsWith('.png') ? 'png' : 'jpeg'
     if (!matchesImageSignature(mime, bytes)) {
-      throw Object.assign(new Error(`Định dạng của ${image.filename} không khớp với dữ liệu ảnh.`), { status: 400 })
+      throw new Error(`Định dạng của ${image.filename} không khớp với dữ liệu ảnh.`)
     }
     return { filename: image.filename, bytes }
   })

@@ -17,17 +17,20 @@ function validateNotes(notes) {
   }
 }
 
-// Workspace data crosses the archive and sync boundaries. Keep the schema
+// Only the supported fields are kept.
+const copyNote = ({ id, text, todo, done, anchor }) => ({
+  id, text, todo, done,
+  anchor: anchor ? { quote: anchor.quote, before: anchor.before, after: anchor.after } : null,
+})
+
+// Workspace data crosses the archive boundary. Keep the schema
 // strict and bounded so older workspaces without notes remain unchanged.
 export function workspaceNotes(notes) {
   if (notes === undefined) return undefined
   if (!Array.isArray(notes) || notes.length > maxNotes) throw new Error('Danh sách ghi chú vượt giới hạn hoặc không hợp lệ.')
   validateNotes(notes)
   if (new Set(notes.map(note => note.id)).size !== notes.length) throw new Error('Ghi chú có mã trùng lặp.')
-  return notes.map(({ id, text, todo, done, anchor }) => ({
-    id, text, todo, done,
-    anchor: anchor ? { quote: anchor.quote, before: anchor.before, after: anchor.after } : null,
-  }))
+  return notes.map(copyNote)
 }
 
 export function loadNotes(storage, taskId) {
@@ -54,11 +57,7 @@ export async function readNotesBackup(file) {
   }
   if (data.notes?.length > maxNotes) throw new Error('Tệp vượt quá 5.000 ghi chú.')
   validateNotes(data.notes)
-  // Copy only the supported fields from an external file.
-  const notes = data.notes.map(({ id, text, todo, done, anchor }) => ({
-    id, text, todo, done,
-    anchor: anchor ? { quote: anchor.quote, before: anchor.before, after: anchor.after } : null,
-  }))
+  const notes = data.notes.map(copyNote)
   return { taskId: data.taskId, notes }
 }
 

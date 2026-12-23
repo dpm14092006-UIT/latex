@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, LoaderCircle } from 'lucide-react'
 import PdfPageCanvas from './PdfPageCanvas.jsx'
 import ZoomControls from '../shared/ZoomControls.jsx'
@@ -24,7 +25,17 @@ async function findLastImagePage(pdf, imageOperators, signal) {
   return 0
 }
 
-export default function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWarning, controlsCollapsed = false, apiRef, onPdfPick, mark = null, onDocument, fitted = false }) {
+// Puts the page's top edge at the top of the scrolling stage.
+function scrollToPage(stage, page) {
+  const target = stage?.querySelector(`[data-pdf-page="${page}"]`)
+  if (!target) return false
+  const paddingTop = Number.parseFloat(getComputedStyle(stage).paddingTop) || 0
+  const top = target.getBoundingClientRect().top - stage.getBoundingClientRect().top + stage.scrollTop - paddingTop
+  stage.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+  return true
+}
+
+export default function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWarning, apiRef, onPdfPick, mark = null, onDocument, fitted = false, navigation: chosenNavigation = 'scroll', controlsSlot = null }) {
   const containerRef = useRef(null)
   const canvasStageRef = useRef(null)
   const pageStackRef = useRef(null)
@@ -37,7 +48,6 @@ export default function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWar
   const [width, setWidth] = useState(0)
   const [chosenZoom, setZoom] = useState(1)
   useTrackpadZoom(canvasStageRef, setZoom)
-  const [chosenNavigation, setNavigation] = useState('scroll')
   // Laid over the draft page the PDF keeps that page's width and scroll position.
   const zoom = fitted ? 1 : chosenZoom
   const navigation = fitted ? 'scroll' : chosenNavigation
@@ -176,12 +186,7 @@ export default function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWar
     const pageNumberToShow = pendingImagePageRef.current
     if (!pdf || navigation !== 'scroll' || pageNumberToShow === null) return undefined
     const frame = requestAnimationFrame(() => {
-      const stage = canvasStageRef.current
-      const target = stage?.querySelector(`[data-pdf-page="${pageNumberToShow}"]`)
-      if (!stage || !target) return
-      const paddingTop = Number.parseFloat(getComputedStyle(stage).paddingTop) || 0
-      const top = target.getBoundingClientRect().top - stage.getBoundingClientRect().top + stage.scrollTop - paddingTop
-      stage.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+      if (!scrollToPage(canvasStageRef.current, pageNumberToShow)) return
       pendingImagePageRef.current = null
     })
     return () => cancelAnimationFrame(frame)
@@ -196,14 +201,7 @@ export default function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWar
     const nextPage = Math.max(1, Math.min(pdf?.numPages || 1, page))
     setPageNumber(nextPage)
     if (navigation === 'scroll') {
-      requestAnimationFrame(() => {
-        const stage = canvasStageRef.current
-        const target = stage?.querySelector(`[data-pdf-page="${nextPage}"]`)
-        if (!stage || !target) return
-        const paddingTop = Number.parseFloat(getComputedStyle(stage).paddingTop) || 0
-        const top = target.getBoundingClientRect().top - stage.getBoundingClientRect().top + stage.scrollTop - paddingTop
-        stage.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
-      })
+      requestAnimationFrame(() => scrollToPage(canvasStageRef.current, nextPage))
     }
   }
 
@@ -283,7 +281,7 @@ export default function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWar
 
   useEffect(() => {
     if (!apiRef) return undefined
-    apiRef.current = { page: pageNumber, pageCount: pdf?.numPages || 0, goToPage: navigateToPage, findText, placeAt, placeUnder, scroller: canvasStageRef.current }
+    apiRef.current = { page: pageNumber, goToPage: navigateToPage, findText, placeAt, placeUnder, scroller: canvasStageRef.current }
     return () => { apiRef.current = null }
   })
 
@@ -291,23 +289,10 @@ export default function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWar
   const visiblePages = navigation === 'scroll' ? allPageNumbers : pdf ? [pageNumber] : []
 
   return <div className="studio-pdf-viewer" ref={containerRef}>
-    <div className="studio-pdf-controls" hidden={controlsCollapsed}>
+    {controlsSlot && createPortal(<>
       <div className="studio-pdf-page-controls"><button type="button" aria-label="Trang trước" disabled={!pdf || pageNumber <= 1} onClick={() => navigateToPage(pageNumber - 1)}><ChevronLeft size={16} /></button><span>Trang <b>{pageNumber}</b> / {pdf?.numPages || '…'}</span><button type="button" aria-label="Trang tiếp" disabled={!pdf || pageNumber >= pdf.numPages} onClick={() => navigateToPage(pageNumber + 1)}><ChevronRight size={16} /></button></div>
-      <div className="studio-pdf-view-controls">
-        <div className="studio-pdf-modes" role="group" aria-label="Cách xem PDF">
-          <button type="button" onClick={() => setNavigation('scroll')} aria-pressed={navigation === 'scroll'}>Cuộn</button>
-          <button type="button" onClick={() => setNavigation('page')} aria-pressed={navigation === 'page'}>Từng trang</button>
-        </div>
-        <ZoomControls
-          className="studio-pdf-zoom-controls"
-          value={zoom}
-          onChange={setZoom}
-          label="Thu phóng PDF"
-          subject="PDF"
-          fitLabel="Vừa chiều rộng"
-        />
-      </div>
-    </div>
+      <ZoomControls value={zoom} onChange={setZoom} label="Thu phóng PDF" subject="PDF" fitLabel="Vừa chiều rộng" />
+    </>, controlsSlot)}
     {imageMissing && !imageSyncWarning && <p className="studio-alert" role="status">Bản thảo có ảnh nhưng PDF không có trang chứa ảnh. Hãy kiểm tra LaTeX source và biên dịch lại.</p>}
     <div ref={canvasStageRef} className="studio-pdf-canvas" data-navigation={navigation} aria-label="Các trang PDF" aria-busy={rendering} onScroll={onPageRendered}>
       {rendering && !pdf && <span className="studio-pdf-loading" role="status"><LoaderCircle size={14} className="animate-spin" />Đang hiển thị trang…</span>}

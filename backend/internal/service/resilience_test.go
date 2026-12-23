@@ -413,24 +413,12 @@ func TestAssetPathsRejectAllASCIIControlCharacters(t *testing.T) {
 
 func BenchmarkDecodeLargeAsset(b *testing.B) {
 	input := base64.StdEncoding.EncodeToString(make([]byte, maxOneAssetBytes))
-	for _, legacy := range []bool{true, false} {
-		name := "strict"
-		if legacy {
-			name = "previous-roundtrip"
+	b.ReportAllocs()
+	b.SetBytes(maxOneAssetBytes)
+	for b.Loop() {
+		if _, err := decodeBase64(input); err != nil {
+			b.Fatal(err)
 		}
-		b.Run(name, func(b *testing.B) {
-			b.ReportAllocs()
-			b.SetBytes(maxOneAssetBytes)
-			for b.Loop() {
-				data, err := decodeBase64(input)
-				if err != nil {
-					b.Fatal(err)
-				}
-				if legacy && base64.StdEncoding.EncodeToString(data) != input {
-					b.Fatal("roundtrip mismatch")
-				}
-			}
-		})
 	}
 }
 

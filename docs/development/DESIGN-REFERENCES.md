@@ -1,6 +1,6 @@
 # Repo tham khảo giao diện
 
-Đây là danh mục bốn repo từng được clone nông để tham khảo thiết kế và cách triển khai cho app Word → LaTeX/PDF. Các clone không có thay đổi cục bộ đã được dọn ngày 08/10/2026; URL, commit và giấy phép được giữ ở bảng dưới để tra cứu hoặc tải lại. Ứng dụng chạy thật nằm trong `../src`; bản dựng không nhập trực tiếp mã từ các repo này.
+Đây là danh mục bốn repo từng được clone nông để tham khảo thiết kế và cách triển khai cho app Word → LaTeX/PDF. Các clone không có thay đổi cục bộ đã được dọn ngày 08/10/2026; URL, commit và giấy phép được giữ ở bảng dưới để tra cứu hoặc tải lại. Ứng dụng chạy thật nằm trong `src/`; bản dựng không nhập trực tiếp mã từ các repo này.
 
 | Repo | Thư mục | Commit | Giấy phép | Phần nên tham khảo |
 | --- | --- | --- | --- | --- |

@@ -1,4 +1,4 @@
-const { mkdir, readFile, rename } = require('node:fs/promises')
+const { mkdir, open, readFile, rename, rm } = require('node:fs/promises')
 const { join } = require('node:path')
 const { randomUUID } = require('node:crypto')
 const { renameWithRetry, syncDirectory } = require('./workspace-store.cjs')
@@ -43,11 +43,11 @@ function createSpellcheckStore(directory) {
       await mkdir(directory, { recursive: true })
       const temporary = `${filename}.${randomUUID()}.tmp`
       try {
-        const handle = await require('node:fs/promises').open(temporary, 'wx', 0o600)
+        const handle = await open(temporary, 'wx', 0o600)
         try { await handle.writeFile(JSON.stringify(result) + '\n', 'utf8'); await handle.sync() } finally { await handle.close() }
         await renameWithRetry(temporary, filename)
       } catch (error) {
-        await require('node:fs/promises').rm(temporary, { force: true }).catch(() => {})
+        await rm(temporary, { force: true }).catch(() => {})
         throw error
       }
       await syncDirectory(directory)

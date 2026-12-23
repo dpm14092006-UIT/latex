@@ -2,6 +2,15 @@ import { closeHistory } from '@tiptap/pm/history'
 import { isCitationKey } from './Bibliography.js'
 import { hasConflictingSuffixChoices } from './CitationScanner.js'
 
+// A removed citation leaves the text it was linked from, in bold; without any, nothing.
+export function removeCitation(tr, schema, from, to, sourceText, citationMarks) {
+  if (!sourceText) return tr.delete(from, to)
+  const marks = citationMarks.filter(mark => mark.type.name !== 'bold')
+  const bold = schema.marks.bold?.create()
+  if (bold) marks.push(bold)
+  return tr.replaceWith(from, to, schema.text(sourceText, marks))
+}
+
 export function linkCitationTransaction(state, scan, choices, entries) {
   if (!scan || state.doc !== scan.doc) throw Error('Nội dung tài liệu đã thay đổi. Hãy quét lại trước khi liên kết.')
   if (scan.referenceSignature !== JSON.stringify(entries.map(({ key, type, fields }) => ({ key, type, fields })))) throw Error('Danh mục REF đã thay đổi. Hãy quét lại trước khi liên kết.')
@@ -47,12 +56,7 @@ export function removeAllCitationTransaction(state) {
   if (!ranges.length) return null
   const transaction = state.tr
   for (const range of ranges.reverse()) {
-    if (range.sourceText) {
-      const marks = range.marks.filter(mark => mark.type.name !== 'bold')
-      const bold = state.schema.marks.bold?.create()
-      if (bold) marks.push(bold)
-      transaction.replaceWith(range.from, range.to, state.schema.text(range.sourceText, marks))
-    } else transaction.delete(range.from, range.to)
+    removeCitation(transaction, state.schema, range.from, range.to, range.sourceText, range.marks)
   }
   return { transaction: closeHistory(transaction), count: ranges.length }
 }

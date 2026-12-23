@@ -74,7 +74,6 @@ export async function readLatexSource(source, editorImages = [], assets = []) {
   hydrateLatexImages(ast, knownImages)
   const result = await importWordAst(ast)
   const meta = ast?.meta || {}
-  const abstractTitle = /\\bfseries\s+(Tóm tắt|Abstract)\s*\\end\{center\}/u.exec(source)?.[1] || null
   return {
     ...result,
     title: latexMetadataText(meta.title) || '',
@@ -83,7 +82,6 @@ export async function readLatexSource(source, editorImages = [], assets = []) {
       date: latexMetadataText(meta.date) ?? '',
       abstract: latexMetadataText(meta.abstract) ?? '',
       abstractEnabled: Object.hasOwn(meta, 'abstract'),
-      abstractTitle,
     },
   }
 }

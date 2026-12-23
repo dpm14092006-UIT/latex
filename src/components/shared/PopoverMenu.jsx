@@ -6,20 +6,20 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 // hint, items (submenu), confirm (question shown before `run`) } or 'separator'.
 // The panel uses fixed positioning so scrolling lists and the sidebar's
 // overflow never clip it.
-export default function PopoverMenu({ label, title, className = '', children, items, align = 'start', onOpenChange, testId }) {
+export default function PopoverMenu({ label, title, className = '', children, items, align = 'start', testId }) {
   const [open, setOpen] = useState(false)
   const [stack, setStack] = useState([])
   const [position, setPosition] = useState(null)
   const triggerRef = useRef(null), panelRef = useRef(null)
   const view = stack.at(-1) || { items }
   const close = (restoreFocus = true) => {
-    setOpen(false); setStack([]); onOpenChange?.(false)
+    setOpen(false); setStack([])
     if (restoreFocus) triggerRef.current?.focus()
   }
   const toggle = event => {
     event.stopPropagation()
     if (open) { close(false); return }
-    setOpen(true); setStack([]); onOpenChange?.(true)
+    setOpen(true); setStack([])
   }
   useLayoutEffect(() => {
     if (!open) return

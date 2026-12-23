@@ -13,7 +13,6 @@ tools/pandoc/
 test-results/
 design-preview/
 artifacts/
-public/mathlive/
 public/spellcheck/
 docs/cleanup-*.json
 docs/cleanup-*.log

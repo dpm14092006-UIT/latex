@@ -106,15 +106,16 @@ async function searchIdentifier({ query, collectionKey, tag, field }, request) {
     const url = itemUrl(collectionKey, start, SCAN_PAGE)
     if (tag) url.searchParams.set('tag', tag)
     const { data, headers } = await requestJson(url, request)
-    const page = cslItems(data)
+    // Zotero pages by raw rows; cslItems() leaves out the ones without a title.
+    const rows = rowsFrom(data).length
     const totalHeader = headers.get('Total-Results')
     if (totalHeader !== null && Number.isFinite(Number(totalHeader))) total = Number(totalHeader)
-    if (start + page.length > MAX_SCAN_ITEMS || (start + page.length >= MAX_SCAN_ITEMS && start + page.length < total)) {
+    if (start + rows > MAX_SCAN_ITEMS || (start + rows >= MAX_SCAN_ITEMS && start + rows < total)) {
       throw new Error('Thư viện Zotero quá lớn để dò DOI/ISBN một lần. Hãy chọn một bộ sưu tập hoặc nhãn hẹp hơn.')
     }
-    items.push(...page.filter(item => matchesIdentifier(item, field, query)))
-    if (page.length < SCAN_PAGE || !page.length) break
-    start += page.length
+    items.push(...cslItems(data).filter(item => matchesIdentifier(item, field, query)))
+    if (rows < SCAN_PAGE) break
+    start += rows
   }
   if (identifierCache.size >= 20) identifierCache.delete(identifierCache.keys().next().value)
   identifierCache.set(key, { items, expiresAt: Date.now() + CACHE_TTL })
@@ -145,10 +146,10 @@ async function searchZotero({ query = '', start = 0, collectionKey = '', tag = '
     if (trimmed) url.searchParams.set('q', trimmed)
     if (tag) url.searchParams.set('tag', tag)
     const { data, headers } = await requestJson(url, request)
-    const entries = cslItems(data)
+    const rows = rowsFrom(data)
     const total = Number(headers.get('Total-Results'))
-    const more = entries.length > PAGE || (Number.isFinite(total) && start + entries.length < total)
-    return { items: entries.slice(0, PAGE), previous: start ? Math.max(0, start - PAGE) : null,
+    const more = rows.length > PAGE || (Number.isFinite(total) && start + rows.length < total)
+    return { items: cslItems(rows.slice(0, PAGE)), previous: start ? Math.max(0, start - PAGE) : null,
       next: more ? start + PAGE : null, ...facets }
   } catch (error) {
     if (error?.name === 'TimeoutError' || error?.name === 'AbortError') throw new Error('Zotero không phản hồi kịp. Vui lòng thử lại.', { cause: error })

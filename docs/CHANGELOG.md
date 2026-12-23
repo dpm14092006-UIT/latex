@@ -1,10 +1,29 @@
 # Nhật ký thay đổi — Viet LaTeX Studio
 
-Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua mọi phiên bản dưới đây; nâng cấp không cần chuyển đổi tệp hay ghép máy lại.
+Mới nhất ở trên. Workspace v1 được giữ qua mọi phiên bản dưới đây; nâng cấp không cần chuyển đổi tệp.
 
 ## Chưa phát hành
 
-- Giao diện mới, nền trắng khi sáng và nền đen khi tối: mục lục có số mục ở cột trái, công cụ một hàng, thuộc tính và gợi ý nằm cạnh đoạn đang chọn, thanh đáy cho biết dòng LaTeX và trang PDF của đoạn đó. **Soi** xem mã LaTeX hoặc bản in ngay trên trang. Giao diện cũ còn trong Cài đặt → Giao diện → Bản cũ.
+- Cài đặt, bảng lệnh (Ctrl + K), Ghi chú, CV, Chính tả và khung PDF được dựng lại cùng kiểu với khung chính. Bảng lệnh tìm được cả tài liệu; Ghi chú là ngăn bên phải nên vẫn soạn thảo được khi mở.
+- Khi xem Mã, Hoàn tác, Làm lại và Tìm trong menu tác động lên mã. Các lệnh chèn và định dạng của bản thảo tạm tắt ở đó, vì trước đây chúng làm mất phần mã tự sửa.
+- Lỗi biên dịch hiện ngay trên mã, kèm nút đến dòng lỗi. Lỗi lưu và lỗi ảnh hiện ở mọi chế độ xem.
+- Nhấn Esc không còn làm mất nội dung đang gõ ở form CV và hộp Tài liệu mới.
+- Xuất được Word và Markdown từ CV. Hộp Xuất PDF không còn cho chọn khổ giấy khi mã LaTeX tự quyết định.
+- Mục lục nhảy đúng khi có tiêu đề nằm trong trích dẫn hoặc bảng. Ảnh dọc chụp bằng điện thoại không còn bị méo khi thu nhỏ.
+- Cập nhật mã LaTeX sau khi ngừng gõ nhanh hơn khoảng 2,5 lần ở tài liệu dài nhiều ảnh, và mở app với dữ liệu lớn nhanh hơn. Xem [số đo](development/SYSTEM-UPGRADE-PLAN.md#8-kết-quả).
+- Cập nhật PDF nhanh hơn khi sửa tài liệu có mục lục, tham chiếu hoặc trích dẫn: thường chỉ cần một lượt XeLaTeX thay vì ba. Xem [số đo](development/BACKEND-UPGRADE-PLAN.md#5-kết-quả).
+- PDF của tài liệu dùng `hyperref` luôn có bookmark; hình TikZ đặt theo vị trí trang nằm đúng chỗ ngay lần đầu.
+- Lịch sử phiên bản tự động giữ thêm mốc theo giờ và theo ngày, không chỉ 15 bản gần nhất.
+- Tìm DOI/ISBN trong Zotero không còn bỏ sót khi thư viện có mục thiếu tiêu đề. Tra DOI sửa đúng năm cả với bài có danh mục tham khảo dài và không chờ Crossref quá 4 giây.
+- Lưu và sao lưu tài liệu nhiều ảnh nhẹ hơn. Thoát ứng dụng không còn để lại tệp tạm to bằng cả workspace.
+- PDF của tài liệu đã xóa và thư mục tạm của bộ đọc PDF được dọn khi mở ứng dụng.
+- Kiểm tra và tải bản cập nhật tự dừng khi mạng im lặng 60 giây; bộ cài được kiểm tra lại ngay trước khi cài.
+- Lỗi của ứng dụng được ghi vào `logs/main.log` trong thư mục dữ liệu (tối đa 3 tệp, 1 MB mỗi tệp), không kèm nội dung tài liệu.
+- Bỏ giao diện cũ (Cài đặt → Giao diện) và toàn bộ đồng bộ LAN/Internet (đang ẩn). Tài liệu trên máy không đổi; dữ liệu ghép máy cũ nằm yên trong hồ sơ, không còn được đọc.
+- App nhẹ hơn: giao diện đóng gói giảm từ 7,6 MB xuống 6,8 MB (bỏ phông không dùng và bản phông MathLive trùng với KaTeX).
+- Bộ cài đã tải của phiên bản đang dùng hoặc cũ hơn được xóa khi mở app, thay vì nằm lại trong hồ sơ.
+- Mở app đỡ việc hơn: không xử lý lại hai bản lưu cũ khi tệp khôi phục đã mới nhất; việc dọn thư mục PDF tạm chạy sau khi cửa sổ hiện.
+- Giao diện mới, nền trắng khi sáng và nền đen khi tối: mục lục có số mục ở cột trái, công cụ một hàng, thuộc tính và gợi ý nằm cạnh đoạn đang chọn, thanh đáy cho biết dòng LaTeX và trang PDF của đoạn đó. **Soi** xem mã LaTeX hoặc bản in ngay trên trang.
 - Màn hình chính có **Chọn nhiều**: xóa, chuyển thư mục hoặc tạo bản sao nhiều tài liệu cùng lúc. Giữ Ctrl hoặc Shift khi bấm bìa cũng chọn được. Xóa nhiều vẫn hỏi lại và sao lưu trước.
 - Sửa bảng lệnh: nhấn Enter mở hộp thoại rồi đóng ngay (công thức, mẫu tài liệu, phím tắt).
 - Khu CV riêng: một CV gốc bằng LaTeX, nhiều bản theo vị trí, ẩn hiện từng mục và so với bản gốc. Xem [hướng dẫn](guides/CV.md).
@@ -86,7 +105,7 @@ Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua m
 - PDF: danh sách lồng, chú thích trong tiêu đề, ô bảng có nội dung khối, liên kết có `$`, ghi chú bảng chứa giờ.
 - Backend: nhớ đường dẫn XeLaTeX, dọn tiến trình XeLaTeX ấm an toàn, giới hạn ảnh 30 ảnh/12 MiB, `openout_any=p`, cấu hình Biber riêng và chặn nguồn từ xa; tìm TeX Live/TinyTeX trên Windows.
 - Electron: lưu khi Windows đăng xuất/tắt máy, workspace chịu được tệp bị khóa tạm thời, ghi thiết lập cập nhật nguyên tử, sửa nhận diện bản cài NSIS.
-- Tài liệu cũ chuyển vào [docs/archive](archive/README.md).
+- Tài liệu cũ chuyển vào `docs/archive` (đã gỡ sau đó; còn trong lịch sử git).
 - Chi tiết: [UPGRADE-0.6.14](releases/UPGRADE-0.6.14.md).
 
 ## 0.6.6–0.6.13 — bảng Word, Abstract và đóng gói macOS
@@ -204,7 +223,7 @@ Mới nhất ở trên. Workspace v1 và giao thức LAN v1 được giữ qua m
 
 ## 0.5.0 — đồng bộ LAN Windows/macOS
 
-- Bảng Đồng bộ LAN: làm máy chủ, ghép bằng mã dùng một lần, tự đồng bộ mỗi 5 giây, đồng bộ ngay và ngắt quyền từng máy. Hướng dẫn: [LAN-SYNC.md](guides/LAN-SYNC.md).
+- Bảng Đồng bộ LAN: làm máy chủ, ghép bằng mã dùng một lần, tự đồng bộ mỗi 5 giây, đồng bộ ngay và ngắt quyền từng máy.
 - Giữ ID, sửa offline, tài nguyên/mẫu, dấu xóa, xem trước xung đột và giữ cả hai bản. Dữ liệu mã hóa AES-256-GCM bằng khóa riêng từng máy; không truyền quyền tin cậy LaTeX.
 - Thoát ứng dụng chỉ dừng backend sau khi lưu thành công; lỗi ghi hủy thoát.
 - Menu native macOS, dò Pandoc Homebrew, kiểm tra universal backend/Pandoc, checksum DMG.

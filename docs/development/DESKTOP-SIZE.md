@@ -22,7 +22,7 @@ Pandoc (223 MB) và tệp chạy Electron (237 MB) chiếm phần lớn dung lư
 ## Khi bổ sung tính năng
 
 - Vite đóng gói các thư viện trình duyệt và ghi thông tin giấy phép vào `dist/third-party-licenses.md`. Không đưa lại toàn bộ cây `node_modules` vào gói Electron.
-- Các mô-đun dùng chung cho đồng bộ và kiểm tra chính tả phía Electron chỉ được sử dụng thư viện tích hợp của Node hoặc mã được đóng gói cùng ứng dụng. Nếu thêm thư viện chạy trực tiếp trong tiến trình chính, phải cập nhật danh sách đóng gói và kiểm thử tương ứng.
+- Các mô-đun dùng chung cho kiểm tra chính tả phía Electron chỉ được sử dụng thư viện tích hợp của Node hoặc mã được đóng gói cùng ứng dụng. Nếu thêm thư viện chạy trực tiếp trong tiến trình chính, phải cập nhật danh sách đóng gói và kiểm thử tương ứng.
 - Chỉ nhập CodeMirror trong cây phụ thuộc của `SourceEditor`. Các công cụ có mặt ngay khi mở ứng dụng gọi hành động thông qua đối tượng trình sửa mã khi đã sẵn sàng.
 - `build.electronLanguages` chỉ giữ locale Chromium `vi` và `en-US`. `verify-win-package.mjs` báo lỗi nếu thư mục `locales` khác danh sách này.
 - Hộp thoại chỉ mở theo thao tác người dùng được nạp bằng `lazy()` trong `ApplicationDialogs.jsx`. `useApplicationDialogFocus` chờ hộp thoại xuất hiện trong DOM rồi mới gắn focus và phím Escape.
@@ -31,6 +31,6 @@ Pandoc (223 MB) và tệp chạy Electron (237 MB) chiếm phần lớn dung lư
 
 ## Kiểm tra
 
-1. Chạy `npm run test:sync` để kiểm tra các mô-đun dữ liệu của Electron khi không có thư viện ngoài.
+1. Chạy `npm run test:unit`; `package-closure.test.mjs` kiểm tra các mô-đun Electron nạp không cần thư viện ngoài.
 2. Chạy `npm run test:spellcheck:ui` để kiểm tra thao tác sửa chính tả, hoàn tác và chuyển sang mã nguồn.
 3. Chạy `npm run desktop:build:win:dir` và `node packaging/win/verify-win-package.mjs` trên máy Windows có sẵn công cụ đóng gói. Kiểm tra kích thước `artifacts/win-package/win-unpacked/resources/app.asar` và `dist/assets/index-*.js` sau khi dựng.

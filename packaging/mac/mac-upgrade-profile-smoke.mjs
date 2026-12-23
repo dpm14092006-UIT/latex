@@ -25,7 +25,6 @@ const templates = value => ({ customTemplates: sanitizeFormulaTemplates(value.cu
 assert.ok(expected)
 const directory = await mkdtemp(join(tmpdir(), 'vietlatex-upgrade-copy-'))
 await writeFile(join(directory, 'workspace-v1.json'), bytes)
-// A new temporary LAN profile starts with sharing off, avoiding the real peers.
 const allocator = createServer()
 await new Promise(done => allocator.listen(0, '127.0.0.1', done))
 const port = allocator.address().port

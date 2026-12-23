@@ -1,6 +1,6 @@
 import { citationKeys, isAuthorYearStyle, parseBibtex, resolveCitationStyle, shortAuthors } from '../citations/Bibliography.js'
 import { MAX_TABLE_COLUMNS } from '../document/DocumentData.js'
-import { downloadBlob } from '../workspace/ArchiveService.js'
+import { downloadBlob, safeFileName } from '../workspace/ArchiveService.js'
 import { tableCaptionText } from '../tables/TableCaptions.js'
 import { tableHeaderRowCount } from '../tables/TableStyles.js'
 import { tableNoteContent } from '../tables/TableNoteContent.js'
@@ -96,22 +96,17 @@ export function toWordAst(doc, title, settings = {}, templateSource = '') {
     return { t: 'Para', c: node.type === 'paragraph' ? children.flatMap(inline) : inline(node) }
   }
   const frontmatter = settings.abstractEnabled ? [{ t: 'Div', c: [['', [], [['custom-style', 'Abstract']]], [
-    { t: 'Para', c: [{ t: 'Strong', c: inline({ type: 'text', text: settings.abstractTitle || 'Abstract' }) }] },
+    { t: 'Para', c: [{ t: 'Strong', c: inline({ type: 'text', text: 'Abstract' }) }] },
     ...String(settings.abstract || '').split(/\n\s*\n/).filter(paragraph => paragraph.trim()).map(paragraph => ({ t: 'Para', c: inline({ type: 'text', text: paragraph.trim() }) })),
   ]] }] : []
   return { 'pandoc-api-version': [1, 23, 1], meta: { title: { t: 'MetaString', c: title }, author: { t: 'MetaString', c: settings.author || '' }, date: { t: 'MetaString', c: settings.date || '' } }, blocks: [...frontmatter, ...(doc.content || []).flatMap(node => {
     // Word has no table-note field, so the note follows the table as small text.
     const note = node.type === 'table' ? String(node.attrs?.note || '').replace(/\s+/gu, ' ').trim() : ''
     return note ? [block(node), { t: 'Para', c: [{ t: 'Emph', c: tableNoteContent(note).flatMap(inline) }] }] : [block(node)]
-  })], _bibliography: settings.bibliography || '', _citationStyle: resolveCitationStyle(settings.citationStyle, templateSource) }
+  })], _bibliography: settings.bibliography || '', _citationStyle: style }
 }
-function wordFilename(title) {
-  const invalid = '<>:"/\\|?*'
-  return [...String(title || '')].map(character => character.charCodeAt(0) < 32 || invalid.includes(character) ? '-' : character).join('') || 'tai-lieu'
-}
-
-export async function writeWord(doc, title, settings, templateSource) {
+export async function writeWord(doc, title, settings, templateSource, fileName = title) {
   if (!window.desktopAPI?.convertWord) throw new Error('Xuất Word hiện dùng trong ứng dụng desktop.')
   const { bytes } = await window.desktopAPI.convertWord('export', toWordAst(doc, title, settings, templateSource))
-  downloadBlob(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), `${wordFilename(title)}.docx`)
+  downloadBlob(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), `${safeFileName(fileName)}.docx`)
 }

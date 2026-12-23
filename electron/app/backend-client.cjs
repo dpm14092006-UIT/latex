@@ -185,7 +185,7 @@ function startGoBackend({ executable, cwd, appPath, resourcesPath, args = ['--li
       ...(resourcesPath ? { VIETLATEX_RESOURCES_PATH: resourcesPath } : {}),
     },
   })
-  child.stderr.on('data', chunk => process.stderr.write(`[Go backend] ${chunk}`))
+  child.stderr.on('data', chunk => console.error(`[Go backend] ${String(chunk).trimEnd()}`))
   let settled = false
   // The startup listener is removed once settled; a later 'error' (for example a
   // failed kill) must not become an uncaught exception in the main process.

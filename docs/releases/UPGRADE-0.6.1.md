@@ -13,4 +13,4 @@ Nâng cấp cục bộ sau đợt rà soát bằng ba agent chuyên trách và k
 
 Workspace v1, ID dự án/tài liệu và hồ sơ đồng bộ được giữ. Trước khi cài, app mới chạy trên bản sao hồ sơ; app cũ và toàn bộ hồ sơ được giữ trong thư mục khôi phục.
 
-Chưa phát hành phiên bản này lên GitHub Releases. Bộ kiểm thử và giới hạn kiểm chứng được ghi ở [SYSTEM-AUDIT-20261022](../archive/SYSTEM-AUDIT-20261022.md).
+Chưa phát hành phiên bản này lên GitHub Releases.

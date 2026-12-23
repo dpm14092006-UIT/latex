@@ -22,7 +22,8 @@ export function useFormulaInput(formulaOpen, libraryOpen) {
     if (!formulaOpen || mathliveReady) return
     import('mathlive')
       .then(({ MathfieldElement }) => {
-        MathfieldElement.fontsDirectory = new URL('./mathlive/fonts/', document.baseURI).href
+        // KaTeX's stylesheet already declares the same font families.
+        MathfieldElement.fontsDirectory = null
         MathfieldElement.soundsDirectory = null
         setMathliveReady(true)
       })
@@ -66,7 +67,7 @@ export function useFormulaInput(formulaOpen, libraryOpen) {
     if (!formulaOpen || !mathliveReady || formulaInputMode !== 'visual' || !mathFieldRef.current) return
     const field = mathFieldRef.current
     const timer = window.setTimeout(() => {
-      if (field.isConnected && formulaOpen && formulaInputMode === 'visual') field.focus()
+      if (field.isConnected) field.focus()
     }, 80)
     return () => window.clearTimeout(timer)
   }, [formulaOpen, mathliveReady, formulaInputMode])

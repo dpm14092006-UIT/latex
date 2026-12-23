@@ -7,7 +7,6 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { createProject, createTask } from '../../src/services/workspace/WorkspaceData.js'
-import { useClassicUi } from '../support/classic-ui.mjs'
 
 const output = resolve(process.env.HEADING_OUTPUT || 'artifacts/heading-numbering-desktop')
 const userData = await mkdtemp(join(tmpdir(), 'vietlatex-headings-'))
@@ -51,7 +50,6 @@ try {
     app = await electron.launch({ args: ['.'], env, timeout: 45000 })
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach(window => { window.webContents.setBackgroundThrottling(false); window.hide() }))
     page = await app.firstWindow()
-    await useClassicUi(page)
   }
   page.on('pageerror', error => errors.push(error.message))
   await page.getByTestId('doc-title').waitFor({ timeout: 30000 })
@@ -63,9 +61,11 @@ try {
       return url
     }
   })
-  const outline = page.getByRole('navigation', { name: 'Mục lục bản thảo', exact: true })
-  await outline.getByRole('button', { name: '3.1 Dữ liệu vệ tinh', exact: true }).waitFor()
-  await outline.getByRole('button', { name: '3.1.1 Night time light', exact: true }).waitFor()
+  // The window opens in split view, where the outline is in the header menu.
+  await page.getByTestId('document-map').click()
+  await page.getByRole('menuitem', { name: /3\.1 Dữ liệu vệ tinh/ }).waitFor()
+  await page.getByRole('menuitem', { name: /3\.1\.1 Night time light/ }).waitFor()
+  await page.keyboard.press('Escape')
   assert.equal(await page.locator('.tiptap h2').first().innerText(), '3.1 Dữ liệu vệ tinh')
   await page.getByTestId('pdf-update').click()
   await page.waitForFunction(() => Boolean(globalThis.numberingPdfUrl), undefined, { timeout: 90000 })

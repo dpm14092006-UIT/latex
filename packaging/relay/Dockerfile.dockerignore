@@ -1,4 +1,0 @@
-**
-!electron/
-!electron/sync/lan-sync-transport.cjs
-!electron/sync/sync-relay-server.cjs

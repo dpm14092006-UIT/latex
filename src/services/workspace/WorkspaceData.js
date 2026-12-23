@@ -7,7 +7,7 @@ import { copyTasks, isCvProject, linkCvTasks } from './CvWorkspace.js'
 
 export { sanitizeWorkspace }
 
-export const WORKSPACE_STORAGE_KEY = 'latex-workspace-v1'
+const WORKSPACE_STORAGE_KEY = 'latex-workspace-v1'
 
 function makeId(prefix) {
   return `${prefix}${crypto.randomUUID()}`
@@ -88,8 +88,7 @@ export function editWorkspace(workspace, action, projectId, taskId, name = '') {
   }
   if (action === 'move-task' && task) {
     // `name` carries the destination folder id. The moved document gets a new
-    // id so project sync sees an ordinary delete in one folder and a create in
-    // the other, exactly like duplicating and deleting by hand.
+    // id, exactly like duplicating and deleting by hand.
     const target = next.projects.find(item => item.id === name)
     if (target && target !== project) {
       const moved = { ...task, id: makeId('task-') }
@@ -162,17 +161,20 @@ export function createProject(name = 'Thư mục mới', task = createTask()) {
 
 export function loadWorkspace(store, restoredWorkspace = null) {
   const restored = sanitizeWorkspace(restoredWorkspace)
+  const restoredAt = Date.parse(restoredWorkspace?.savedAt || '') || 0
   const canonicalValue = store.readJson(WORKSPACE_STORAGE_KEY, null)
-  const canonicalWorkspace = sanitizeWorkspace(canonicalValue)
   const fallbackValue = store.readJson('latex-document', null)
-  const fallbackWorkspace = sanitizeWorkspace(fallbackValue)
   const canonicalAt = Date.parse(canonicalValue?.savedAt || '') || 0
   const fallbackAt = Date.parse(fallbackValue?.savedAt || '') || 0
+  // Neither stored copy can win over a restored file at least as new as both,
+  // so they are not sanitized then.
+  if (restored && restoredAt >= Math.max(canonicalAt, fallbackAt)) return restored
+  const canonicalWorkspace = sanitizeWorkspace(canonicalValue)
+  const fallbackWorkspace = sanitizeWorkspace(fallbackValue)
   const useFallback = Boolean(fallbackWorkspace && (!canonicalWorkspace || fallbackAt > canonicalAt || (fallbackAt === canonicalAt && fallbackAt > 0)))
   const storedValue = useFallback ? fallbackValue : canonicalValue
   const stored = useFallback ? fallbackWorkspace : canonicalWorkspace
   const storedAt = Date.parse(storedValue?.savedAt || '') || 0
-  const restoredAt = Date.parse(restoredWorkspace?.savedAt || '') || 0
   if (restored && (!stored || restoredAt >= storedAt)) return restored
 
   if (stored) return stored

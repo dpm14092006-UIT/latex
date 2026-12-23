@@ -1,18 +1,15 @@
 import { previewRegex } from '../../services/review/RegexPreview.js'
 import { searchFormats } from '../../services/review/ProseSearch.js'
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { X } from 'lucide-react'
 import { findFormulas, planReplacement, reviewProject, sameSnapshot } from '../../services/review/ProjectReview.js'
 import { abbreviationsToLatex } from '../../services/review/AcronymCatalog.js'
 import { createProjectReviewSnapshot } from '../../services/review/ProjectReviewSnapshot.js'
 import MathSymbolCatalog from '../math/MathSymbolCatalog.jsx'
+import { downloadBlob } from '../../services/workspace/ArchiveService.js'
 
 function downloadAbbreviations(rows) {
-  const url = URL.createObjectURL(new Blob([abbreviationsToLatex(rows)], { type: 'application/x-tex;charset=utf-8' }))
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = 'danh-muc-tu-viet-tat.tex'
-  anchor.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  downloadBlob(new Blob([abbreviationsToLatex(rows)], { type: 'application/x-tex;charset=utf-8' }), 'danh-muc-tu-viet-tat.tex')
 }
 
 export default function ProjectTools({ tool, read, apply, locked, open, close }) {
@@ -141,16 +138,16 @@ export default function ProjectTools({ tool, read, apply, locked, open, close })
     setPlan(null)
     setNotice(revert ? 'Đã hoàn tác.' : 'Đã thay thế. Có thể hoàn tác trước khi đóng.')
   }
-  return <section style={{padding:16, maxHeight:'72vh', overflow:'auto'}}>
-    <button className="btn" style={{float:'right'}} onClick={close}>Đóng</button>
-    <h3 id="command-title">{review ? 'Kiểm tra dự án trước khi xuất' : 'Tìm và thay thế toàn dự án'}</h3>
+  return <>
+    <div className="studio-dialog-head"><h2 id="command-title">{review ? 'Kiểm tra dự án trước khi xuất' : 'Tìm và thay thế toàn dự án'}</h2><button type="button" className="modal-close" onClick={close} aria-label="Đóng"><X size={18} /></button></div>
+    <section className="project-tools" aria-labelledby="command-title">
     {review ? report ? <>
       <p>Kiểm tra cấu trúc và văn bản của các chương được tổng hợp. Chưa biên dịch PDF.</p>
       {report.stats.map(row => <p key={row.id}><strong>{row.title}</strong> · {row.skipped || [row.words+' từ', row.math+' công thức', row.tables+' bảng', row.images+' hình'].join(' · ')}</p>)}
       {report.abbreviations.length > 0 && <section aria-labelledby="abbreviation-catalog-title">
         <h4 id="abbreviation-catalog-title">Danh mục từ viết tắt · {report.abbreviations.length}</h4>
         <p>Tự nhận diện dạng “Tên đầy đủ (ABC)” và “ABC (Tên đầy đủ)” trong chương thuộc bản tổng hợp. Bỏ qua mã, công thức, liên kết, source LaTeX riêng và chương đã loại khỏi bản tổng hợp. Kiểm tra cảnh báo trước khi dùng.</p>
-        <button type="button" className="btn" onClick={() => downloadAbbreviations(report.abbreviations)}>Tải danh mục LaTeX</button>
+        <button type="button" className="sheet-outline" onClick={() => downloadAbbreviations(report.abbreviations)}>Tải danh mục LaTeX</button>
         {report.abbreviations.length > 200 && <p>Đang hiển thị 200 mục đầu tiên. Tệp tải xuống chứa các mục đã nhận diện.</p>}
         <ul>{report.abbreviations.slice(0, 200).map(row => <li key={row.acronym}>
           <strong>{row.acronym}</strong> · {row.expansions.join(' / ')}
@@ -167,45 +164,49 @@ export default function ProjectTools({ tool, read, apply, locked, open, close })
         : citation ? 'Chỉ tìm theo khóa hoặc văn bản gốc của trích dẫn. Mỗi trích dẫn hiện một lần.'
           : 'Bỏ qua mã riêng, công thức, liên kết và khối mã. Khi thay qua nhiều định dạng, chữ mới dùng định dạng đầu cụm.'}</p>
       <form onSubmit={preview} onChange={() => { job.current?.abort(); setPlan(null); setNotice('') }}>
-        <select className="field" name="chapter" aria-label="Phạm vi tìm">
+        <select name="chapter" aria-label="Phạm vi tìm">
           <option value="all">Toàn dự án</option>
           <option value="included">Trong bản tổng hợp</option>
           <option value="excluded">Ngoài bản tổng hợp</option>
           {chapters.map(item => <option key={item.id} value={'task:' + item.id}>{item.title}</option>)}
         </select>
-        {!math && <select className="field" name="contentType" aria-label="Loại nội dung tìm" value={contentType} onChange={event => setContentType(event.target.value)}>
+        {!math && <select name="contentType" aria-label="Loại nội dung tìm" value={contentType} onChange={event => setContentType(event.target.value)}>
           <option value="all">Văn bản, tiêu đề và bảng</option>
           <option value="body">Đoạn văn</option>
           <option value="heading">Tiêu đề</option>
           <option value="table">Ô trong bảng</option>
           <option value="citation">Trích dẫn (chỉ tìm)</option>
         </select>}
-        {!math && !citation && <select className="field" name="format" aria-label="Định dạng tìm">
+        {!math && !citation && <select name="format" aria-label="Định dạng tìm">
           {Object.entries(searchFormats).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>}
-        <p><label><input type="checkbox" checked={math} onChange={event => setMath(event.target.checked)} /> Tìm công thức và mã LaTeX</label></p>
-        <input required name="query" maxLength={256} placeholder="Tìm nội dung" aria-label="Tìm nội dung" />
+        <div className="tool-texts">
+        <input autoFocus required name="query" maxLength={256} placeholder="Tìm nội dung" aria-label="Tìm nội dung" />
         {!math && !citation && !locked && <input name="replacement" maxLength={512} placeholder="Thay bằng (trống để xóa)" aria-label="Thay bằng" />}
-        <p><label><input type="checkbox" name="case" /> Phân biệt hoa thường</label>
-          {!math && <label> <input type="checkbox" name="ignoreAccents" disabled={regex} /> Bỏ qua dấu tiếng Việt</label>}
-        </p>
-        {!math && <p><label><input type="checkbox" name="regex" checked={regex} onChange={event => setRegex(event.target.checked)} /> Biểu thức chính quy (regex)</label>{!citation && ' · Văn bản thay thế được giữ nguyên.'}</p>}
-        <button className="btn">Xem trước</button>
+        </div>
+        <div className="tool-checks">
+          <label><input type="checkbox" name="case" /> Phân biệt hoa thường</label>
+          {!math && <label><input type="checkbox" name="ignoreAccents" disabled={regex} /> Bỏ qua dấu tiếng Việt</label>}
+          {!math && <label title={citation ? undefined : 'Văn bản thay thế được giữ nguyên'}><input type="checkbox" name="regex" checked={regex} onChange={event => setRegex(event.target.checked)} /> Biểu thức chính quy (regex)</label>}
+          <label><input type="checkbox" checked={math} onChange={event => setMath(event.target.checked)} /> Tìm công thức và mã LaTeX</label>
+        </div>
+        <div className="tool-submit"><button className="sheet-primary">Xem trước</button></div>
       </form>
-      <p role="status">{notice}</p>
-      {locked && <p>Chỉ tìm kiếm khi đang đồng bộ, dùng AI, xem tổng hợp hoặc dùng mã riêng.</p>}
-      {plan?.changed && !locked && <button className="btn" onClick={() => commit(false)}>Áp dụng {plan.count} thay thế</button>}
-      {undo && !locked && <button className="btn" onClick={() => commit(true)}>Hoàn tác lần thay thế cuối</button>}
+      {notice && <p role="status">{notice}</p>}
+      {locked && <p>Chỉ tìm kiếm khi đang dùng AI, xem tổng hợp hoặc dùng mã riêng.</p>}
+      {plan?.changed && !locked && <button className="sheet-outline" onClick={() => commit(false)}>Áp dụng {plan.count} thay thế</button>}
+      {undo && !locked && <button className="sheet-outline" onClick={() => commit(true)}>Hoàn tác lần thay thế cuối</button>}
     </>}
     {pages > 1 && <nav aria-label="Trang kết quả">
-      <button className="btn" disabled={!page} onClick={() => setPage(page-1)}>Trang trước</button>
+      <button className="sheet-outline" disabled={!page} onClick={() => setPage(page-1)}>Trang trước</button>
       <span aria-live="polite"> {page+1} / {pages} </span>
-      <button className="btn" disabled={page+1 >= pages} onClick={() => setPage(page+1)}>Trang sau</button>
+      <button className="sheet-outline" disabled={page+1 >= pages} onClick={() => setPage(page+1)}>Trang sau</button>
     </nav>}
-    <div key={page} className="mono-command-results">
+    {results.length > 0 && <div key={page} className="mono-command-results">
       {results.slice(page*pageSize,(page+1)*pageSize).map((row, i) => <button key={i} disabled={!row.id} onClick={() => openResult(row)}>
         <span>{row.title && row.title + ' · '}{row.kind && ({body:'Đoạn văn',heading:'Tiêu đề',table:'Bảng',citation:'Trích dẫn'}[row.kind] + ' · ')}{row.message}{row.change && !locked && <strong> · {row.change}</strong>}</span>
       </button>)}
-    </div>
-  </section>
+    </div>}
+    </section>
+  </>
 }

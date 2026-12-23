@@ -49,17 +49,25 @@ function mockImageEncoder(bitmapFactory) {
   return { encoder, rendered }
 }
 
+// createImageBitmap works out the side that is not given from the picture's own shape.
+function resized(width, height, { resizeWidth, resizeHeight } = {}) {
+  return {
+    width: resizeWidth ?? (resizeHeight ? Math.round(width * resizeHeight / height) : width),
+    height: resizeHeight ?? (resizeWidth ? Math.round(height * resizeWidth / width) : height),
+  }
+}
+
 test('image encoder reads PNG dimensions from a bounded header and requests an aspect-preserving resize', async () => {
   const file = fakeImageFile('image/png', pngHeader(6000, 3000, 64 * 1024), 100_000)
   const calls = []
   let closed = 0
   const { encoder, rendered } = mockImageEncoder(async (_file, options) => {
     calls.push(options)
-    return { width: options?.resizeWidth ?? 6000, height: options?.resizeHeight ?? 3000, close() { closed++ } }
+    return { ...resized(6000, 3000, options), close() { closed++ } }
   })
 
   assert.equal(await encoder.encode(file), 'data:image/png;base64,AA==')
-  assert.deepEqual(calls, [{ resizeWidth: 1800, resizeHeight: 900, resizeQuality: 'high' }])
+  assert.deepEqual(calls, [{ resizeWidth: 1800, resizeQuality: 'high' }])
   assert.deepEqual(file.reads, [[0, 64 * 1024]])
   assert.deepEqual(rendered.map(({ width, height }) => ({ width, height })), [{ width: 1800, height: 900 }])
   assert.equal(closed, 1)
@@ -70,12 +78,20 @@ test('image encoder reads JPEG frame dimensions and keeps the source aspect rati
   let options
   const { encoder, rendered } = mockImageEncoder(async (_file, resizeOptions) => {
     options = resizeOptions
-    return { width: resizeOptions.resizeWidth, height: resizeOptions.resizeHeight, close() {} }
+    return { ...resized(4000, 1000, resizeOptions), close() {} }
   })
 
   await encoder.encode(file)
-  assert.deepEqual(options, { resizeWidth: 1800, resizeHeight: 450, resizeQuality: 'high' })
+  assert.deepEqual(options, { resizeWidth: 1800, resizeQuality: 'high' })
   assert.deepEqual(rendered.map(({ width, height }) => ({ width, height })), [{ width: 1800, height: 450 }])
+})
+
+// A phone photo: the header says 4000 × 3000, the orientation tag turns it upright.
+test('image encoder keeps the shape of a photo that its orientation tag turns', async () => {
+  const { encoder, rendered } = mockImageEncoder(async (_file, options) => ({ ...resized(3000, 4000, options), close() {} }))
+  await encoder.encode(fakeImageFile('image/jpeg', jpegHeader(4000, 3000)))
+  const { width, height } = rendered[0]
+  assert.ok(Math.abs(width / height - 3 / 4) < .01, `${width} × ${height}`)
 })
 
 test('image encoder falls back when metadata is unavailable or resize options are unsupported', async () => {
@@ -99,7 +115,7 @@ test('image encoder falls back when metadata is unavailable or resize options ar
   })
   await unsupportedEncoder.encoder.encode(png)
   assert.equal(unsupportedCalls.length, 2)
-  assert.deepEqual(unsupportedCalls[0][1], { resizeWidth: 1800, resizeHeight: 900, resizeQuality: 'high' })
+  assert.deepEqual(unsupportedCalls[0][1], { resizeWidth: 1800, resizeQuality: 'high' })
   assert.equal(unsupportedCalls[1].length, 1)
   assert.deepEqual(unsupportedEncoder.rendered.map(({ width, height }) => ({ width, height })), [{ width: 1800, height: 900 }])
 })

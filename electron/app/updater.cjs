@@ -20,6 +20,7 @@ const CHECK_DELAY_MS = 15_000
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
 const MAX_INSTALLER_BYTES = 2 * 1024 ** 3
 const QUIT_WAIT_SECONDS = 120
+const STALL_MS = 60_000
 
 function parseVersion(value) {
   const match = /^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})$/.exec(String(value ?? '').trim())
@@ -103,12 +104,12 @@ function createUpdater({
   app, shell, fetch, directory, currentVersion = app.getVersion(), feedUrl = DEFAULT_FEED,
   platform = process.platform, run = promisify(execFile), launch = spawn, onStatus = () => {},
   beforeInstall = async () => {}, requestQuit = () => app.quit(), onQuit = callback => { app.once('quit', callback); return () => app.removeListener('quit', callback) },
-  env = process.env, exists = existsSync,
+  env = process.env, exists = existsSync, stallMs = STALL_MS,
 }) {
   const settingsPath = join(directory, 'settings.json')
   let settings = { autoCheck: true, skippedVersion: null }
   let state = { status: 'idle', currentVersion, autoCheck: true }
-  let release = null, downloadPath = null, checking = null, downloading = null, installing = false, timers = []
+  let release = null, downloadPath = null, downloadHash = null, checking = null, downloading = null, installing = false, timers = []
   let activeInstall = null
   // start({ automatic: false }) (development builds) never runs timed checks.
   let scheduling = true
@@ -155,6 +156,21 @@ function createUpdater({
     onStatus(snapshot())
   }
 
+  // Runs a transfer and stops it once the network has been silent for stallMs;
+  // otherwise a dead connection would leave the updater busy until a restart.
+  async function withStallLimit(transfer) {
+    const controller = new AbortController()
+    let timer
+    const received = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => controller.abort(new Error('Máy chủ cập nhật không phản hồi.')), stallMs)
+    }
+    received()
+    try { return await transfer(controller.signal, received) }
+    catch (error) { throw controller.signal.aborted ? controller.signal.reason : error }
+    finally { clearTimeout(timer) }
+  }
+
   async function fetchOk(url, init) {
     const response = await fetch(url, { ...init, headers: { ...headers, ...init?.headers } })
     if (!response.ok) throw new Error(`Máy chủ cập nhật trả về HTTP ${response.status}.`)
@@ -170,10 +186,12 @@ function createUpdater({
     checking = (async () => {
       update({ status: 'checking', error: null })
       try {
-        const response = await fetch(feedUrl, { headers })
-        // GitHub answers 404 for /releases/latest until the first release is published.
-        if (!response.ok && response.status !== 404) throw new Error(`Máy chủ cập nhật trả về HTTP ${response.status}.`)
-        const found = response.ok ? selectRelease(await response.json(), currentVersion, platform) : null
+        const found = await withStallLimit(async signal => {
+          const response = await fetch(feedUrl, { headers, signal })
+          // GitHub answers 404 for /releases/latest until the first release is published.
+          if (!response.ok && response.status !== 404) throw new Error(`Máy chủ cập nhật trả về HTTP ${response.status}.`)
+          return response.ok ? selectRelease(await response.json(), currentVersion, platform) : null
+        })
         const checkedAt = new Date().toISOString()
         if (!found || (!manual && found.version === settings.skippedVersion)) {
           release = null
@@ -199,7 +217,7 @@ function createUpdater({
     if (downloading) return downloading
     if (checking) return checking.then(() => download())
     if (installing || state.status === 'installing') return Promise.reject(new Error('Đang cài bản cập nhật.'))
-    if (!release?.installer) return Promise.reject(new Error('Chưa có bộ cài macOS cho bản cập nhật này.'))
+    if (!release?.installer) return Promise.reject(new Error(`Chưa có bộ cài ${platform === 'win32' ? 'Windows' : 'macOS'} cho bản cập nhật này.`))
     const { installer, version } = release
     downloading = (async () => {
       const folder = join(directory, 'downloads')
@@ -208,32 +226,37 @@ function createUpdater({
       try {
         await mkdir(folder, { recursive: true })
         for (const name of await readdir(folder)) if (name !== installer.name) await rm(join(folder, name), { recursive: true, force: true })
-        const expected = parseChecksum(await (await fetchOk(installer.checksumUrl)).text(), installer.name)
+        const expected = parseChecksum(await withStallLimit(async signal => (await fetchOk(installer.checksumUrl, { signal })).text()), installer.name)
         let existing = null
         try { existing = await stat(target) } catch (error) { if (error.code !== 'ENOENT') throw error }
         if (existing?.size === installer.size && await fileHash(target) === expected) {
           downloadPath = target
+          downloadHash = expected
           update({ status: 'ready', progress: 1 })
           return snapshot()
         }
-        const response = await fetchOk(installer.url, { headers: { Accept: 'application/octet-stream' } })
-        const length = Number(response.headers.get('content-length'))
-        if (length && length !== installer.size) throw new Error('Kích thước bộ cài không khớp với bản phát hành.')
         const hash = createHash('sha256')
         let received = 0, lastReport = 0
-        await pipeline(Readable.fromWeb(response.body), async function* (source) {
-          for await (const chunk of source) {
-            received += chunk.length
-            if (received > installer.size) throw new Error('Bộ cài lớn hơn kích thước đã công bố.')
-            hash.update(chunk)
-            if (received - lastReport > 4 * 1024 * 1024) { lastReport = received; update({ progress: received / installer.size }) }
-            yield chunk
-          }
-        }, createWriteStream(partial))
+        await withStallLimit(async (signal, onData) => {
+          const response = await fetchOk(installer.url, { headers: { Accept: 'application/octet-stream' }, signal })
+          const length = Number(response.headers.get('content-length'))
+          if (length && length !== installer.size) throw new Error('Kích thước bộ cài không khớp với bản phát hành.')
+          await pipeline(Readable.fromWeb(response.body), async function* (source) {
+            for await (const chunk of source) {
+              onData()
+              received += chunk.length
+              if (received > installer.size) throw new Error('Bộ cài lớn hơn kích thước đã công bố.')
+              hash.update(chunk)
+              if (received - lastReport > 4 * 1024 * 1024) { lastReport = received; update({ progress: received / installer.size }) }
+              yield chunk
+            }
+          }, createWriteStream(partial), { signal })
+        })
         if (received !== installer.size) throw new Error('Bộ cài tải về chưa đầy đủ.')
         if (hash.digest('hex') !== expected) throw new Error('SHA-256 của bộ cài không khớp; đã hủy bản tải về.')
         await rename(partial, target)
         downloadPath = target
+        downloadHash = expected
         update({ status: 'ready', progress: 1, version })
       } catch (error) {
         await rm(partial, { force: true })
@@ -249,6 +272,15 @@ function createUpdater({
     const hash = createHash('sha256')
     for await (const chunk of createReadStream(path)) hash.update(chunk)
     return hash.digest('hex')
+  }
+
+  // The installer may have waited on disk for days since it was downloaded.
+  async function verifyDownload() {
+    if (await fileHash(downloadPath).catch(() => null) === downloadHash) return
+    downloadPath = null
+    const error = 'Bộ cài trên máy đã bị thay đổi hoặc bị xóa. Hãy tải lại bản cập nhật.'
+    update({ status: 'available', progress: 0, error })
+    throw new Error(error)
   }
 
   async function plist(bundle, key, signal) {
@@ -330,6 +362,8 @@ function createUpdater({
   async function install() {
     if (installing) throw new Error('Đang cài bản cập nhật.')
     if (state.status !== 'ready' || !downloadPath) throw new Error('Hãy tải bản cập nhật trước.')
+    installing = true
+    try { await verifyDownload() } finally { installing = false }
     const target = installTarget()
     if (!target) {
       // Unpackaged, translocated or portable runs: open the verified installer for a manual install.
@@ -421,7 +455,18 @@ function createUpdater({
     timers = [first, repeat]
   }
 
+  // An installer of this version or older is never used again, and each one
+  // is as large as the app. A locked one is removed on a later start.
+  async function removeInstalledDownloads() {
+    const folder = join(directory, 'downloads')
+    for (const name of await readdir(folder).catch(() => [])) {
+      const version = /^Viet-Latex-Studio-(\d{1,6}\.\d{1,6}\.\d{1,6})-/.exec(name)?.[1]
+      if (version && compareVersions(version, currentVersion) <= 0) await rm(join(folder, name), { force: true }).catch(() => {})
+    }
+  }
+
   async function start({ automatic = true } = {}) {
+    await removeInstalledDownloads().catch(error => console.warn('Không dọn được bộ cài cũ:', error.message))
     await loadSettings().catch(error => console.error('Không đọc được thiết lập cập nhật:', error))
     scheduling = automatic
     if (automatic) schedule()

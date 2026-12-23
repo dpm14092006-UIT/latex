@@ -20,9 +20,14 @@ Trong menu **⋯** của từng bản:
 
 ## Soạn CV
 
+Form thêm CV giữ nội dung đang gõ khi bạn bấm Esc hoặc rời màn hình; bấm **Hủy** mới xóa.
+
 CV mở thẳng ở mã LaTeX, PDF nằm bên cạnh. Không có chế độ bản thảo, nên thiết kế của form không bị ứng dụng viết lại. Khi cửa sổ đủ rộng, cột trái liệt kê các CV để chuyển nhanh.
+
+## Xuất Word và Markdown
+
+**Tệp → Tải xuống** đọc mã CV rồi chuyển sang Word hoặc Markdown. Nội dung được giữ, kiểu trình bày riêng của form thì không. Khổ giấy của PDF do mã LaTeX quyết định nên hộp Xuất PDF không cho chọn.
 
 ## Giới hạn
 
 - Danh sách mục nhận các lệnh có tên kết thúc bằng `section` (`\section`, `\cvsection`…), môi trường như `rSection`, hoặc mỗi mục một tệp `\input`. Form dùng lệnh khác thì vẫn tách bản được, chỉ không có danh sách để ẩn.
-- Đồng bộ giữa các máy (đang tạm ẩn) chưa mang theo quan hệ giữa CV gốc và các bản.

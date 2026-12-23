@@ -1,6 +1,6 @@
 # Kế hoạch redesign giao diện
 
-Cập nhật ngày 22/12/2026. Giao diện mới đã chạy trong app và là mặc định; bản cũ mở lại ở Cài đặt → Giao diện → Bản cũ.
+Cập nhật ngày 22/12/2026. Giao diện mới là giao diện duy nhất từ ngày 23/12/2026; bản cũ đã gỡ.
 
 Ảnh chụp app thật: <https://claude.ai/artifact/BciJwRVg89GBAm98tque1K> (riêng tư), trang **Mới: Trắng và đen**. Các trang có chữ "Cũ:" chỉ để đối chiếu.
 
@@ -27,7 +27,7 @@ Cập nhật ngày 22/12/2026. Giao diện mới đã chạy trong app và là m
 
 ## Giữ nguyên
 
-Editor, phân trang bản thảo, nội dung LaTeX sinh ra, dữ liệu tài liệu, đồng bộ, lựa chọn sáng/tối đã lưu và mọi phím tắt. Mọi lệnh hiện có phải tới được trong bản mới.
+Editor, phân trang bản thảo, nội dung LaTeX sinh ra, dữ liệu tài liệu, lựa chọn sáng/tối đã lưu và mọi phím tắt. Mọi lệnh hiện có phải tới được trong bản mới.
 
 ## Kết quả thử trước khi lập kế hoạch
 
@@ -60,22 +60,21 @@ Chưa thử: hình ảnh, chú thích chân trang, trích dẫn, tài liệu tha
 | Kiểu đoạn, căn lề, thanh công cụ bảng, thư viện bảng, nhãn | Thẻ cạnh khối |
 | Trình soạn và thư viện công thức, ký hiệu, nhận dạng công thức | Mở từ thẻ công thức; giữ hộp thoại hiện có |
 | Tài liệu tham khảo, quét trích dẫn, Zotero | Mở từ thẻ đoạn văn; giữ hộp thoại hiện có |
-| Chính tả, rà soát dự án | Gợi ý ở lề; danh sách đầy đủ mở từ số gợi ý cuối cột trái |
+| Chính tả, rà soát dự án | Gợi ý ở lề; danh sách chính tả mở từ số lỗi cuối cột trái; rà soát dự án ở menu Công cụ |
 | Trợ lý AI | Thẻ cạnh khối và Ctrl K; chỉ hiện khi app có AI |
-| Ghi chú bản thảo | Cạnh đoạn, cùng kiểu với gợi ý |
+| Ghi chú bản thảo | Cạnh đoạn, cùng kiểu với gợi ý; danh sách đầy đủ là ngăn bên phải |
 | Cây thư mục, tab chương, mục lục | Bản đồ tài liệu; chuyển tài liệu cùng thư mục ở đầu bản đồ |
 | Khung tài liệu, thiết lập trang, mẫu, tài nguyên | Cài đặt, phần "Tài liệu này" |
 | Lịch sử phiên bản, khôi phục một phần, sao lưu | Thanh thời gian dưới trang; so sánh và khôi phục một phần giữ màn hình hiện có |
-| PDF cửa sổ riêng, bảng điều hướng | Menu, nhóm Xem. Cuộn/Từng trang chỉ còn ở khung PDF; mục cùng tên cho bản thảo không có tác dụng nên đã bỏ 22/12/2026 |
+| PDF cửa sổ riêng, bảng điều hướng | Menu, nhóm Xem. Cuộn/Từng trang chỉ còn trong menu của khung PDF; mục cùng tên cho bản thảo không có tác dụng nên đã bỏ 22/12/2026 |
 | Số từ | Thanh đáy |
 | Trạng thái PDF, lỗi biên dịch | Cuối cột trái |
 | Số trang, thu phóng | Thanh đáy, bên phải |
 | Xác nhận tài liệu ngoài, thông báo lưu, bản cập nhật | Dải thông báo ngay dưới hàng công cụ |
-| Đồng bộ | Giữ ẩn như hiện nay |
 
 ## Các bước
 
-Giao diện mới là mặc định từ ngày 22/12/2026 theo yêu cầu của người dùng. Chọn "Bản cũ" thì giao diện trước đây không đổi.
+Giao diện mới là mặc định từ ngày 22/12/2026 theo yêu cầu của người dùng; ngày 23/12/2026 người dùng quyết định xóa bản cũ. Các mục bên dưới ghi lại quá trình.
 
 | ID | Trạng thái | Việc | Tệp chính | Đạt khi |
 | --- | --- | --- | --- | --- |
@@ -87,7 +86,7 @@ Giao diện mới là mặc định từ ngày 22/12/2026 theo yêu cầu của 
 | UI-L5 | Đã chạy trong app, chưa nghiệm thu | Vị trí khối trong PDF bằng SyncTeX, rồi Soi bản in | `compile.go`, tiến trình chờ sẵn, bộ nhớ đệm PDF, `backend-client.cjs`, `PdfViewer.jsx`, `PdfNavigation.js` | Đúng khối trên bộ tài liệu mẫu, gồm các loại chưa thử; biên dịch chậm thêm dưới 5%; không có SyncTeX thì dùng cách tìm chữ hiện nay |
 | UI-L6 | Đã chạy trong app, chưa nghiệm thu | Bản đồ có trang thu nhỏ; gợi ý và ghi chú cạnh đoạn | `StudioNavigation.jsx`, `PdfPageCanvas.jsx`, `SpellcheckTools.jsx`, `DraftNotes.jsx` | Tài liệu 3.000 đoạn cuộn và gõ không chậm hơn `PERFORMANCE-0.8.0.md`; gợi ý bám đúng đoạn khi sửa |
 | UI-L7 | Đã chạy trong app, chưa nghiệm thu | Màn hình chính, thư viện bìa, thanh thời gian phiên bản, xuất PDF, cài đặt | `HomeScreen.jsx`, `VersionHistory.jsx`, `StudioManager.jsx` | 200 tài liệu mở mượt; khôi phục phiên bản vẫn hoàn tác được |
-| UI-L8 | Một phần: đã đặt làm mặc định, chưa bỏ bản cũ | Đặt làm mặc định, bỏ giao diện và các lớp CSS cũ | `src/styles/`, `UI-MONOCHROME.md`, `tests/ui/` | Toàn bộ `tests/ui` đạt trên giao diện mới; người dùng đã dùng thử và đồng ý |
+| UI-L8 | Đã làm (23/12/2026) | Đặt làm mặc định, bỏ giao diện và các lớp CSS cũ | `src/styles/`, `UI-MONOCHROME.md`, `tests/ui/` | Toàn bộ `tests/ui` đạt trên giao diện mới; người dùng đã dùng thử và đồng ý |
 
 ### Trạng thái ngày 22/12/2026
 

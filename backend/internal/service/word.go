@@ -354,7 +354,7 @@ func wordASTPageBreakCount(value any) int {
 }
 
 func (s *wordService) parseLatex(ctx context.Context, input []byte) ([]byte, error) {
-	if len(input) == 0 || len(input) > 800<<10 || !utf8.Valid(input) {
+	if len(input) == 0 || len(input) > maxLatexBytes || !utf8.Valid(input) {
 		return nil, appError(http.StatusBadRequest, "Source LaTeX vượt 800 KB hoặc không hợp lệ.")
 	}
 	ctx, untrack := s.track(ctx)

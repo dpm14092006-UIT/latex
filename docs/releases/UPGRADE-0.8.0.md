@@ -1,10 +1,10 @@
 # Viet LaTeX Studio 0.8.0
 
-Bản thử nghiệm cục bộ. Bố cục làm việc hiện tại được giữ nguyên.
+Bản thử nghiệm cục bộ với giao diện mới. Đồng bộ LAN/Internet đã được gỡ; tài liệu trên máy không đổi, chuyển máy bằng gói .vls.
 
 ## Dữ liệu cần lưu ý khi nâng cấp
 
-Ghi chú mới và đoạn trích được lưu cùng tài liệu trong gói .vls và đi theo đồng bộ nếu dự án đã ghép máy. Nếu có ghi chú riêng từ bản cũ, chỉ chọn gộp trong TODO khi bạn đồng ý đưa chúng vào dự án. Giữ cả hai thiết bị ở phiên bản mới khi dùng tính năng này.
+Ghi chú mới và đoạn trích được lưu cùng tài liệu trong gói .vls. Nếu có ghi chú riêng từ bản cũ, chỉ chọn gộp trong TODO khi bạn đồng ý đưa chúng vào dự án.
 
 Trong lịch sử phiên bản, chọn Ghim bản lưu để giữ một mốc ngoài 15 bản gần nhất. Hãy kiểm tra dung lượng ổ đĩa nếu ghim nhiều tài liệu có ảnh.
 

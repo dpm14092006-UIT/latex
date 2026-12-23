@@ -4,7 +4,7 @@ import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { createProject, createTask } from '../../src/services/workspace/WorkspaceData.js'
 import { MAX_LATEX_SOURCE_BYTES } from '../../src/services/document/DocumentLimits.js'
-import { useClassicUi } from '../support/classic-ui.mjs'
+import { openDocument } from '../support/sheet-ui.mjs'
 /* global window, getComputedStyle */
 
 const ref = 'Avogaro, A., Capogrosso, L., Fummi, F., Cristani, M. (2025). MDiFF: Exploiting Multimodal Score-Based Diffusion Models for New Fashion Product Performance Forecasting. In: Del Bue, A., Canton, C., Pont-Tuset, J., Tommasi, T. (eds) Computer Vision – ECCV 2024 Workshops. ECCV 2024. Lecture Notes in Computer Science, vol 15623. Springer, Cham. https://doi.org/10.1007/978-3-031-91569-7_21'
@@ -52,7 +52,6 @@ try {
     if (!localStorage.getItem('latex-workspace-v1')) localStorage.setItem('latex-workspace-v1', JSON.stringify(data))
     localStorage.setItem('latex-pdf-batch-mode', 'manual')
   }, { version: 1, projects: [project], activeProjectId: project.id, mode: 'write', activeTab: 'write' })
-  await useClassicUi(page)
   await page.goto('http://127.0.0.1:5192')
   const editor = page.locator('.tiptap')
   await editor.waitFor()
@@ -103,7 +102,7 @@ try {
   assert.ok(bib.includes('year = {2025}'))
   assert.ok(bib.includes('publisher = {Springer}'))
 
-  await page.locator('.mono-doc-item').filter({ hasText: manual.title }).click()
+  await openDocument(page, manual.title)
   await editor.click()
   await page.keyboard.press(`${primaryKey}+Shift+c`)
   dialog = page.getByRole('dialog')
@@ -162,6 +161,7 @@ try {
   assert.match(await page.locator('.cm-content').innerText(), /source-sync-ui/)
   assert.doesNotMatch(await page.locator('.cm-content').innerText(), /parser failure/)
 
+  await page.getByRole('button', { name: 'Về màn hình chính' }).click()
   await page.getByRole('button', { name: 'Thư mục mới', exact: true }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByLabel('Tên thư mục', { exact: true }).fill('Khung nghiên cứu')
@@ -181,9 +181,8 @@ try {
   await page.getByRole('button', { name: 'Sửa Abstract', exact: true }).click()
   dialog = page.getByRole('dialog')
   assert.equal(await dialog.getByLabel('Nội dung Abstract').inputValue(), 'Fast fashion forecasting.\n\nMethods and contributions.')
-  await dialog.getByRole('button', { name: 'Tiêu đề phần tóm tắt' }).click()
   await dialog.getByRole('button', { name: 'Đóng', exact: true }).click()
-  assert.equal(await page.locator('.studio-abstract-heading').innerText(), 'Tóm tắt')
+  assert.equal(await page.locator('.studio-abstract-heading').innerText(), 'Abstract')
   assert.deepEqual(errors, [])
   console.log('Review fixes UI passed: LaTeX-to-draft sync, failed-parse retention, source backup/restore, bulk cite undo, offline DOI fallback, UTF-8 limits and abstract persistence/alignment.')
 } finally {

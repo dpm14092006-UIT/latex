@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { X } from 'lucide-react'
 import { aiResultToContent, selectionForAi } from '../../services/editing/AiSelection.js'
 
 const ai = () => window.desktopAPI?.ai
@@ -128,24 +129,24 @@ export default function AiTools({ editor, sourceView, sourceMode, compileError, 
   const useAsAbstract = () => {
     if (!result || readOnly) return
     onSettings(previous => ({ ...previous, abstract: result.text.slice(0, 20_000), abstractEnabled: true }))
-    setNotice('Đã đặt làm Abstract (xem Quản lý → Trang & tác giả).')
+    setNotice('Đã đặt làm Abstract (xem Cài đặt → Trang & tác giả).')
   }
 
   if (!available) return null
   const canReplace = result && !readOnly && action !== 'explain-error' && request && !request.whole && request.kind !== 'error'
   return <>
     {open && <aside ref={panel} className="tool-drawer ai-panel" aria-label="Trợ lý AI Gemini">
-      <div className="tool-drawer-head"><strong>Trợ lý AI · Gemini</strong><button type="button" className="btn btn--icon btn--ghost" aria-label="Đóng trợ lý AI" title="Đóng" disabled={busy} onClick={() => setOpen(false)}>×</button></div>
-      {configured === false ? <p>Chưa kết nối Gemini. <button type="button" onClick={() => { setOpen(false); onOpenSettings() }}>Nhập API key</button></p> : <>
+      <div className="tool-drawer-head"><strong>Trợ lý AI · Gemini</strong><button type="button" className="sheet-icon" aria-label="Đóng trợ lý AI" title="Đóng" disabled={busy} onClick={() => setOpen(false)}><X size={17} /></button></div>
+      {configured === false ? <p>Chưa kết nối Gemini. <button type="button" className="sheet-outline" onClick={() => { setOpen(false); onOpenSettings() }}>Nhập API key</button></p> : <>
         <label className="ai-row">Thao tác<select value={action} disabled={busy} onChange={event => { setAction(event.target.value); capture(event.target.value) }}>{ACTION_LABELS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
         {request
           ? <details className="ai-preview"><summary>Sẽ gửi {request.text.length.toLocaleString('vi-VN')} ký tự{request.context ? ' kèm đoạn source quanh lỗi' : ''}{request.whole ? ' (toàn bộ bản thảo)' : ''} tới Google</summary><pre>{request.text.slice(0, 4000)}{request.text.length > 4000 ? '\n…' : ''}</pre></details>
           : <p>{action === 'explain-error' ? 'Chưa có lỗi biên dịch để giải thích.' : sourceMode ? 'Chọn đoạn source cần xử lý rồi mở lại.' : 'Đặt con trỏ vào đoạn văn hoặc chọn nội dung cần xử lý.'}</p>}
         {request?.tooLong && <p role="status">Nội dung vượt 20.000 ký tự; hãy chọn đoạn ngắn hơn.</p>}
         <div className="ai-actions">
-          <button type="button" disabled={busy || !request || request.tooLong} onClick={send}>Gửi tới Gemini</button>
-          {busy && <button type="button" onClick={() => void ai().cancel()}>Hủy</button>}
-          <button type="button" disabled={busy} onClick={() => capture(action)}>Lấy lại vùng chọn</button>
+          <button type="button" className="sheet-primary" disabled={busy || !request || request.tooLong} onClick={send}>Gửi tới Gemini</button>
+          {busy && <button type="button" className="sheet-action" onClick={() => void ai().cancel()}>Hủy</button>}
+          <button type="button" className="sheet-action" disabled={busy} onClick={() => capture(action)}>Lấy lại vùng chọn</button>
         </div>
         {busy && <p role="status">Đang chờ Gemini…</p>}
         {notice && <p role="status">{notice}</p>}
@@ -153,9 +154,9 @@ export default function AiTools({ editor, sourceView, sourceMode, compileError, 
           <textarea className="ai-result" aria-label="Kết quả từ Gemini" value={result.text} onChange={event => setResult({ ...result, text: event.target.value })} rows={Math.min(14, result.text.split('\n').length + 2)} />
           {result.truncated && <p role="status">Kết quả bị cắt do quá dài; nên chọn đoạn ngắn hơn.</p>}
           <div className="ai-actions">
-            {canReplace && <button type="button" onClick={replace}>Thay vùng đã chọn</button>}
-            {action === 'abstract' && !readOnly && <button type="button" onClick={useAsAbstract}>Đặt làm Abstract</button>}
-            <button type="button" onClick={() => void navigator.clipboard?.writeText(result.text).then(() => setNotice('Đã sao chép.'), () => setNotice('Không sao chép được.'))}>Sao chép</button>
+            {canReplace && <button type="button" className="sheet-outline" onClick={replace}>Thay vùng đã chọn</button>}
+            {action === 'abstract' && !readOnly && <button type="button" className="sheet-outline" onClick={useAsAbstract}>Đặt làm Abstract</button>}
+            <button type="button" className="sheet-outline" onClick={() => void navigator.clipboard?.writeText(result.text).then(() => setNotice('Đã sao chép.'), () => setNotice('Không sao chép được.'))}>Sao chép</button>
           </div>
           <small>{result.model.replace(/^models\//, '')} · {(result.elapsedMs / 1000).toFixed(1)} giây · Hãy kiểm tra lại trước khi dùng; AI có thể sai.</small>
         </>}

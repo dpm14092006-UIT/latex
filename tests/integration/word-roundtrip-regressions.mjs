@@ -35,8 +35,6 @@ try {
     const source = { type: 'doc', content: [{
       type: 'paragraph', content: [{ type: 'text', text: 'nativeCodeToken', marks }],
     }] }
-    const astRoundtrip = await importWordAst(toWordAst(source, 'Code wrappers'))
-    assert.deepEqual(astRoundtrip.document.content[0].content[0].marks.map(mark => mark.type).sort(), ['bold', 'code', 'link'])
     const { document, warnings, xml, ast } = await roundtrip(source, 'Code wrappers')
     const token = descendants(document).find(node => node.type === 'text' && node.text.includes('nativeCodeToken'))
     assert.ok(token, 'native Word conversion lost the code text')

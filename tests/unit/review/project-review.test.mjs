@@ -198,7 +198,7 @@ test('abbreviation LaTeX export escapes text and excludes conflicting entries', 
     { acronym: 'AI', expansion: 'Artificial Intelligence', inconsistent: true },
   ]), [
     '% Danh mục từ viết tắt được tạo từ bản thảo.',
-    '\\section*{Danh mục từ viết tắt}',
+    '\\section*{List of Abbreviations}',
     '\\begin{description}',
     '\\item[CPU] C \\& Program\\_Unit',
     '\\end{description}',

@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { createTask, createProject } from '../../src/services/workspace/WorkspaceData.js'
 import { normalizeDocumentSpacing } from '../../src/services/document/DocumentSpacing.js'
-import { useClassicUi } from '../support/classic-ui.mjs'
+import { openMenu } from '../support/sheet-ui.mjs'
 const previewTextKey = text => String(text || '').normalize('NFC').replace(/[^\p{L}\p{N}]/gu, '').toLocaleLowerCase()
 
 const output = resolve('artifacts/preview-layout')
@@ -46,7 +46,6 @@ try {
     if (!page) await new Promise(resolve => setTimeout(resolve, 100))
   }
   assert.ok(page, 'renderer starts')
-  await useClassicUi(page)
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   await page.locator('.tiptap').waitFor()
@@ -58,7 +57,7 @@ try {
   const openTools = page.getByRole('button', { name: 'Mở công cụ PDF', exact: true })
   if (await openTools.count()) await openTools.click()
   await (async () => { await page.getByTestId('pdf-mode').click(); await page.getByTestId('pdf-mode-live').click() })()
-  // Incoming LAN documents keep their trust gate. Only this isolated, known
+  // Imported documents keep their trust gate. Only this isolated, known
   // prose fixture is approved for the PDF layout regression.
   const trustFixture = page.getByRole('button', { name: 'Tin cậy và biên dịch', exact: true })
   if (await trustFixture.count()) await trustFixture.click()
@@ -129,7 +128,7 @@ try {
   assert.equal(zoomGeometry.clippedLeft, false, 'zoomed PDF left edge remains reachable')
   assert.ok(Math.max(...zoomGeometry.widths) - Math.min(...zoomGeometry.widths) < 2, 'placeholder and rendered pages use identical scaled dimensions')
   await page.getByRole('combobox', { name: 'Thu phóng PDF', exact: true }).selectOption('1')
-  await (async () => { await page.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: 'Xem', exact: true }).click(); await page.getByRole('menuitem', { name: 'Nền sáng' }).click() })()
+  await (async () => { await openMenu(page, 'view'); await page.getByRole('menuitem', { name: 'Nền sáng' }).click() })()
   // Hidden Windows windows may not produce compositor frames; the capture is only an artifact.
   await page.screenshot({ path: join(output, 'preview.png'), timeout: 10_000 }).catch(() => {})
   // Check paste handling and automatic compile by editing the end of the document.

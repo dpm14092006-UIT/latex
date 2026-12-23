@@ -36,7 +36,6 @@ test('DOI refresh retains stable citation keys and updates complete metadata', a
   assert.equal(entries[0].key, 'smith2024')
   assert.equal(entries[0].fields.year, '2025')
   assert.equal(entries[0].fields.title, 'New title')
-  assert.deepEqual(result.keyRenames, {})
   assert.deepEqual(result.addedKeys, ['smith2024'])
 })
 

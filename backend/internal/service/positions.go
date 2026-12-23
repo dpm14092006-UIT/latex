@@ -28,6 +28,7 @@ type positionsKey struct{}
 const (
 	maxSynctexBytes     = 128 << 20
 	maxPositionEntries  = 32
+	maxPositionBytes    = 32 << 20
 	maxPositionsPerFile = 60_000
 	maxRecordsPerPage   = 200_000
 	furnitureGap        = 24 // points between the text and a running head or page number
@@ -173,36 +174,46 @@ func baseName(path string) string {
 	return path[strings.LastIndexAny(path, `/\`)+1:]
 }
 
-// recordPositions is best effort: a PDF without them is still a valid PDF.
+// recordPositions keeps the compressed SyncTeX data; reading it can take longer
+// than the rest of the work after typesetting, so that waits until the
+// renderer asks. Best effort: a PDF without positions is still a valid PDF.
 func recordPositions(ctx context.Context, directory string) {
 	out, ok := ctx.Value(positionsKey{}).(*[]byte)
 	if !ok {
 		return
 	}
-	file, err := os.Open(filepath.Join(directory, "document.synctex.gz"))
-	if err != nil {
-		return
-	}
-	defer file.Close()
-	reader, err := gzip.NewReader(file)
-	if err != nil {
-		return
-	}
-	defer reader.Close()
-	if positions := parseSynctex(reader, "document.tex"); len(positions) > 0 {
-		*out, _ = json.Marshal(map[string]any{"lines": positions})
+	path := filepath.Join(directory, "document.synctex.gz")
+	if info, err := os.Stat(path); err == nil && info.Size() <= maxPositionBytes {
+		*out, _ = os.ReadFile(path)
 	}
 }
 
+func positionsJSON(compressed []byte) []byte {
+	reader, err := gzip.NewReader(bytes.NewReader(compressed))
+	if err != nil {
+		return nil
+	}
+	defer reader.Close()
+	positions := parseSynctex(reader, "document.tex")
+	if len(positions) == 0 {
+		return nil
+	}
+	data, _ := json.Marshal(map[string]any{"lines": positions})
+	return data
+}
+
+// positionStore holds SyncTeX data of recent PDFs, bounded by count and bytes.
 type positionStore struct {
 	mu      sync.Mutex
 	order   *list.List
 	entries map[string]*list.Element
+	bytes   int
 }
 
 type positionEntry struct {
-	key  string
-	data []byte
+	key    string
+	size   int
+	decode func() []byte // reads the SyncTeX data once, on first use
 }
 
 func newPositionStore() *positionStore {
@@ -215,32 +226,39 @@ func pdfDigest(pdf []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (p *positionStore) put(key string, data []byte) {
-	if len(data) == 0 {
+func (p *positionStore) put(key string, compressed []byte) {
+	if len(compressed) == 0 {
 		return
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if old := p.entries[key]; old != nil {
-		p.order.Remove(old)
+		p.removeLocked(old)
 	}
-	p.entries[key] = p.order.PushBack(&positionEntry{key, bytes.Clone(data)})
-	for p.order.Len() > maxPositionEntries {
-		oldest := p.order.Front()
-		p.order.Remove(oldest)
-		delete(p.entries, oldest.Value.(*positionEntry).key)
+	entry := &positionEntry{key: key, size: len(compressed), decode: sync.OnceValue(func() []byte { return positionsJSON(compressed) })}
+	p.entries[key] = p.order.PushBack(entry)
+	p.bytes += entry.size
+	for p.order.Len() > maxPositionEntries || p.bytes > maxPositionBytes {
+		p.removeLocked(p.order.Front())
 	}
+}
+
+func (p *positionStore) removeLocked(element *list.Element) {
+	entry := p.order.Remove(element).(*positionEntry)
+	delete(p.entries, entry.key)
+	p.bytes -= entry.size
 }
 
 func (p *positionStore) get(key string) []byte {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	element := p.entries[key]
 	if element == nil {
+		p.mu.Unlock()
 		return nil
 	}
 	p.order.MoveToBack(element)
-	return element.Value.(*positionEntry).data
+	p.mu.Unlock()
+	return element.Value.(*positionEntry).decode()
 }
 
 func (s *Service) positions(w http.ResponseWriter, r *http.Request) {

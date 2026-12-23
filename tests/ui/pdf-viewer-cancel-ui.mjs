@@ -76,7 +76,7 @@ try {
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto(server.resolvedUrls.local[0] + 'tests/fixtures/pdf-viewer-cancel.html')
-  await page.waitForFunction(() => window.__pdfApiRef?.current?.pageCount === 12)
+  await page.waitForFunction(() => window.__pdfApiRef?.current && document.querySelectorAll('[data-pdf-page]').length === 12)
   await page.waitForFunction(() => window.__pdfRenderTasks.filter(task => task.pageNumber <= 2).length >= 2)
   await page.waitForFunction(() => new Set(window.__pdfPageRequests).size === 12)
   const initialRequests = await page.evaluate(() => window.__pdfPageRequests.length)

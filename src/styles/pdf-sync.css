@@ -21,7 +21,3 @@
   70% { opacity: .85; }
   100% { opacity: 0; }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .pdf-sync-flash { animation-timing-function: steps(1, end); }
-}

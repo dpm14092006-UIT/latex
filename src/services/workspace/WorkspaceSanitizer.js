@@ -137,7 +137,7 @@ function sanitizeTask(value, seenIds) {
   const document = sanitizeDocument(value.document)
   let notes
   // Local recovery must not lose the manuscript if a note was damaged.
-  // Explicit imports and sync reject malformed notes before applying.
+  // Explicit imports reject malformed notes before applying.
   try { notes = workspaceNotes(value.notes) } catch { notes = undefined }
   seenIds.add(value.id)
   return {

@@ -11,9 +11,8 @@ import { normalizeDocumentSpacing } from './DocumentSpacing.js'
 
 import { normalizeColor, normalizeTextColor, normalizeFontSize } from './RichTextFormats.js'
 
-export { TEXT_COLORS, HIGHLIGHT_COLORS, FONT_SIZES, TEXT_SYMBOLS, MATH_SYMBOLS } from './RichTextFormats.js'
 
-export const PageBreak = TiptapNode.create({
+const PageBreak = TiptapNode.create({
   name: 'pageBreak',
   group: 'block',
   atom: true,
@@ -54,7 +53,7 @@ const SafeHighlight = Highlight.extend({
 
 // Gõ "1. " ở đầu dòng chỉ là văn bản (ví dụ "1. Mở đầu"), không tự đổi thành
 // danh sách thụt lề. Danh sách đánh số vẫn tạo được bằng nút trên thanh công cụ.
-export const ManualOrderedList = OrderedList.extend({
+const ManualOrderedList = OrderedList.extend({
   addInputRules() { return [] },
 })
 

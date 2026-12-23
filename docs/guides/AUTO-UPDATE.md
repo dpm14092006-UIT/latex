@@ -20,7 +20,7 @@
 
 ## Trong app (người dùng)
 
-- Bản đã cài tự kiểm tra `releases/latest` của repo 15 giây sau khi mở và mỗi 6 giờ (tắt được trong **Quản lý → Hệ thống → Cập nhật ứng dụng**). Khi có bản mới, thanh thông báo xuất hiện phía trên vùng soạn thảo. App chỉ chọn bộ cài của đúng hệ điều hành.
+- Bản đã cài tự kiểm tra `releases/latest` của repo 15 giây sau khi mở và mỗi 6 giờ (tắt được trong **Công cụ → Cài đặt → Cập nhật & hệ thống**). Khi có bản mới, thanh thông báo xuất hiện phía trên vùng soạn thảo. App chỉ chọn bộ cài của đúng hệ điều hành.
 - **Tải bản X.Y.Z**: tải bộ cài về `<hồ sơ>/updates/downloads`, kiểm tra kích thước và SHA-256 theo tệp `.sha256` của release.
 - **Cài và khởi động lại**: luôn tạo điểm khôi phục workspace và đi qua luồng lưu-rồi-thoát bình thường (Cmd+Q / đóng cửa sổ). Nếu lưu thất bại, app không thoát và không thay bản cài.
   - **macOS**: mount DMG chỉ đọc, kiểm tra `codesign --verify --deep --strict`, đúng version, đúng bundle id `vn.vietlatex.studio` và (nếu bản đang cài ký Developer ID) cùng Team ID; chép app vào cạnh app hiện tại. Script tách rời chờ app thoát, chuyển app cũ sang `~/Library/Application Support/VietLatex Upgrade Backups/<thời điểm>-auto-<bản cũ>/`, đặt app mới vào chỗ cũ rồi mở lại; thay thất bại thì khôi phục app cũ. Giữ 1 bản app cũ tự động gần nhất. Log: `<hồ sơ>/updates/install.log`.

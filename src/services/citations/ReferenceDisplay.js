@@ -56,7 +56,7 @@ export function splitAuthors(value) {
   return authors.filter(Boolean).map(name => /^\{[^{}]+\}$/u.test(name) ? name : stripLatex(name))
 }
 
-const SURNAME_PARTICLES = new Set(['af', 'al', 'ap', 'abu', 'ben', 'bin', 'da', 'de', 'del', 'der', 'di', 'do', 'dos', 'du', 'el', 'ibn', 'la', 'le', 'st', 'ter', 'ten', 'van', 'von', 'zu', 'zum', 'zur'])
+export const SURNAME_PARTICLES = new Set(['af', 'al', 'ap', 'abu', 'ben', 'bin', 'da', 'de', 'del', 'der', 'di', 'do', 'dos', 'du', 'el', 'ibn', 'la', 'le', 'st', 'ter', 'ten', 'van', 'von', 'zu', 'zum', 'zur'])
 
 export function familyName(name) {
   const text = String(name || '').trim()

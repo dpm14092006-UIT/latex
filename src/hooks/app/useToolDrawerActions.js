@@ -22,11 +22,14 @@ export function useToolDrawerActions({ aiBusy }) {
     setToolDrawer(current => current === tool ? null : tool)
   }
 
+  // Links that lead to a drawer keep it open when it already is.
+  const showTool = tool => { if (toolDrawer !== tool) openTool(tool) }
+
   const toggleFrame = () => {
     if (aiBusy) return
     setToolDrawer(null)
     setFrameOpen(value => !value)
   }
 
-  return { toolDrawer, setToolDrawer, frameOpen, setFrameOpen, openTool, toggleFrame }
+  return { toolDrawer, setToolDrawer, frameOpen, setFrameOpen, openTool, showTool, toggleFrame }
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { createTask, createProject } from '../../src/services/workspace/WorkspaceData.js'
-import { useClassicUi } from '../support/classic-ui.mjs'
+import { openMenu } from '../support/sheet-ui.mjs'
 
 const server = await createServer({ server: { host: '127.0.0.1', port: 5186, strictPort: true } })
 await server.listen()
@@ -21,7 +21,6 @@ try {
   })
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
-  await useClassicUi(page)
   await page.goto('http://127.0.0.1:5186')
   await page.locator('.tiptap').waitFor()
   await page.getByRole('button', { name: 'Chèn công thức toán học', exact: true }).first().click()
@@ -65,7 +64,7 @@ try {
   await page.locator('.tiptap .katex').nth(1).waitFor()
   assert.equal(await page.locator('.studio-trust-banner').count(), 0)
   await page.locator('.tiptap').fill('The score is x^2 + y^2 = z^2 for all cases.')
-  await page.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: 'Công cụ', exact: true }).click()
+  await openMenu(page, 'tools')
   await page.getByRole('menuitem', { name: /Quét công thức và gợi ý LaTeX/ }).click()
   const scanDialog = page.getByRole('dialog', { name: 'Quét gợi ý LaTeX' })
   await scanDialog.getByText('x^2 + y^2 = z^2', { exact: true }).waitFor()
@@ -75,7 +74,7 @@ try {
   await page.locator('.tiptap .katex').waitFor()
   assert.equal(await page.getByRole('dialog', { name: 'Quét gợi ý LaTeX' }).count(), 0)
   await page.locator('.tiptap').fill('x^2 + y^2 = z^2')
-  await page.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: 'Công cụ', exact: true }).click()
+  await openMenu(page, 'tools')
   await page.getByRole('menuitem', { name: /Quét công thức và gợi ý LaTeX/ }).click()
   const blockScanDialog = page.getByRole('dialog', { name: 'Quét gợi ý LaTeX' })
   const blockSuggestion = blockScanDialog.getByRole('checkbox', { name: 'Duyệt x^2 + y^2 = z^2' })

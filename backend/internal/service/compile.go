@@ -15,9 +15,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
@@ -39,18 +41,11 @@ const (
 
 var (
 	imageFilenamePattern       = regexp.MustCompile(`^image-\d+\.(?:png|jpg)$`)
-	bibliographyPattern        = regexp.MustCompile(`\\(?:bibliography|addbibresource)(?:\[[^\]]*\])?\s*\{`)
 	latexLinePattern           = regexp.MustCompile(`(?:document\.tex:|\bl\.)(\d+)`)
 	latexDetailPattern         = regexp.MustCompile(`(?i)not found|cannot find|Fatal error|\.tex:\d+|^l\.\d+|found no \\citation commands|couldn't open (?:database|style) file`)
 	unresolvedCitationsPattern = regexp.MustCompile(`(?is)(?:warning:\s*[^\r\n]*citation\s+[^\r\n]*(?:\r?\n[^\r\n]*)?undefined|there were undefined citations)`)
 	allowedAssets              = map[string]bool{".tex": true, ".bib": true, ".bst": true, ".sty": true, ".cls": true, ".png": true, ".jpg": true, ".jpeg": true, ".pdf": true, ".eps": true, ".csv": true, ".txt": true}
 )
-
-// Commands that read .aux/.toc data back and need another pass: the \ref
-// family (\autoref, \cref, \nameref, \hyperref[...], but not \href), the
-// \cite family and lists. Longtable also reads column widths from .aux;
-// stopping after its first pass can leave rules only a few points wide.
-var rerunPattern = regexp.MustCompile(`\\(?:(?:ref|[a-zA-Z]*[a-gi-zA-Z]ref|[a-zA-Z]*cite[a-zA-Z]*|tableofcontents|listof[a-zA-Z]+|bibliography)\b|begin\s*\{\s*longtable\s*\})`)
 
 type encodedAsset struct {
 	Filename string `json:"filename"`
@@ -85,6 +80,7 @@ type latexService struct {
 	queue          *compileQueue
 	cache          *pdfCache
 	positions      *positionStore
+	seeds          *auxSeedStore
 	controllers    map[uint64]context.CancelFunc
 	nextController uint64
 	flights        map[string]*compileFlight
@@ -93,6 +89,7 @@ type latexService struct {
 	compileTimes   *durationStats
 	coalesced      int
 	compileFailed  int
+	texPasses      atomic.Int64
 	stopMaintain   chan struct{}
 	stopOnce       sync.Once
 	startOnce      sync.Once
@@ -107,7 +104,7 @@ func newLatexService() *latexService {
 	restrictTexFileAccess()
 	preferTexOnPath()
 	workers := newWorkerController()
-	s := &latexService{queue: newCompileQueue(workers.initial, 8), cache: newPDFCache(), positions: newPositionStore(), controllers: make(map[uint64]context.CancelFunc), flights: make(map[string]*compileFlight), workers: workers, compileTimes: newDurationStats(), stopMaintain: make(chan struct{})}
+	s := &latexService{queue: newCompileQueue(workers.initial, 8), cache: newPDFCache(), positions: newPositionStore(), seeds: newAuxSeedStore(), controllers: make(map[uint64]context.CancelFunc), flights: make(map[string]*compileFlight), workers: workers, compileTimes: newDurationStats(), stopMaintain: make(chan struct{})}
 	s.warm = newWarmPool(currentWarmConfig())
 	s.warm.setWorkerLimit(workers.initial)
 	s.compileFn = s.compileDocument
@@ -167,6 +164,9 @@ func (s *latexService) stats() map[string]any {
 	stats["cacheBytes"] = cacheBytes
 	stats["cacheEntries"] = cacheEntries
 	stats["cacheHits"] = cacheHits
+	seeds, reused := s.seeds.stats()
+	stats["auxSeeds"] = map[string]int{"entries": seeds, "reused": reused}
+	stats["texPasses"] = s.texPasses.Load()
 	s.mu.Lock()
 	stats["coalesced"] = s.coalesced
 	stats["compileFailed"] = s.compileFailed
@@ -212,14 +212,23 @@ func (s *latexService) start() {
 func (s *latexService) maintain(interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
-	for {
+	for tick := 1; ; tick++ {
 		select {
 		case <-s.stopMaintain:
 			return
 		case <-ticker.C:
-			s.maintainOnce(time.Now())
+			if tick%idleMaintenanceTicks == 0 || s.busy() {
+				s.maintainOnce(time.Now())
+			}
 		}
 	}
+}
+
+// busy reports compiles in progress or warm processes to look after. Otherwise
+// free memory is read less often: on macOS each reading starts vm_stat.
+func (s *latexService) busy() bool {
+	stats := s.queue.stats()
+	return stats["active"]+stats["queued"] > 0 || s.warm.stats().active
 }
 
 func (s *latexService) maintainOnce(now time.Time) {
@@ -235,7 +244,7 @@ func (s *latexService) maintainOnce(now time.Time) {
 // sweepStaleWorkDirectories removes compile directories left behind by
 // crashed or force-killed sessions.
 func sweepStaleWorkDirectories(age time.Duration) {
-	for _, pattern := range []string{"viet-latex-*", "vietlatex-word-*", "vietlatex-source-*"} {
+	for _, pattern := range []string{"viet-latex-*", "vietlatex-word-*", "vietlatex-source-*", "vietlatex-markdown-*", "vietlatex-biber-*"} {
 		matches, _ := filepath.Glob(filepath.Join(os.TempDir(), pattern))
 		for _, path := range matches {
 			if info, err := os.Stat(path); err == nil && info.IsDir() && time.Since(info.ModTime()) > age {
@@ -331,7 +340,7 @@ func (s *latexService) compile(parent context.Context, input compileRequest) ([]
 				return cached, nil
 			}
 		}
-		flight = s.startFlight(cacheKey, input.Latex, append(images, assets...))
+		flight = s.startFlight(cacheKey, input.Latex, append(images, assets...), input.Fresh)
 	}
 	flight.waiters++
 	s.mu.Unlock()
@@ -357,8 +366,12 @@ func (s *latexService) compile(parent context.Context, input compileRequest) ([]
 }
 
 // startFlight must be called with s.mu held.
-func (s *latexService) startFlight(key, latex string, files []fileAsset) *compileFlight {
-	ctx, cancel := context.WithCancel(context.Background())
+func (s *latexService) startFlight(key, latex string, files []fileAsset, fresh bool) *compileFlight {
+	base := context.Background()
+	if fresh {
+		base = context.WithValue(base, freshKey{}, true)
+	}
+	ctx, cancel := context.WithCancel(base)
 	s.nextController++
 	controllerID := s.nextController
 	s.controllers[controllerID] = cancel
@@ -396,7 +409,7 @@ func (s *latexService) runFlight(ctx context.Context, key, latex string, files [
 	if ctx.Err() != nil {
 		return nil, errClientCancelled
 	}
-	if !errors.Is(err, errClientCancelled) && ctx.Err() == nil {
+	if !errors.Is(err, errClientCancelled) {
 		s.compileTimes.add(time.Since(started))
 		if err != nil {
 			s.mu.Lock()
@@ -408,7 +421,9 @@ func (s *latexService) runFlight(ctx context.Context, key, latex string, files [
 		return nil, err
 	}
 	s.cache.putLayout(key, pdf, layoutValue(ctx))
-	s.positions.put(pdfDigest(pdf), positions)
+	if len(positions) > 0 {
+		s.positions.put(pdfDigest(pdf), positions)
+	}
 	return pdf, nil
 }
 
@@ -593,6 +608,9 @@ func randomID() (string, error) {
 	return hex.EncodeToString(bytes[:]), nil
 }
 
+// freshKey marks a compile the user asked to run from scratch.
+type freshKey struct{}
+
 func (s *latexService) compileDocument(ctx context.Context, latex string, files []fileAsset) ([]byte, error) {
 	run := &texRun{ctx: ctx, first: s.warm.take()}
 	if run.first != nil {
@@ -605,155 +623,84 @@ func (s *latexService) compileDocument(ctx context.Context, latex string, files 
 		run.directory = created
 	}
 	defer run.cleanup()
-	directory := run.directory
-	source := filepath.Join(directory, "document.tex")
-	pdf := filepath.Join(directory, "document.pdf")
-	if err := os.WriteFile(source, []byte(latex), 0o600); err != nil {
-		return nil, appError(http.StatusInternalServerError, "Không ghi được tài liệu LaTeX tạm.")
+	defer func() { s.texPasses.Add(int64(run.total)) }()
+	run.source = filepath.Join(run.directory, "document.tex")
+	if err := writeCompileInputs(run.directory, latex, files); err != nil {
+		return nil, err
+	}
+
+	key := auxSeedKey(latex, files)
+	var seed *auxSeed
+	if ctx.Value(freshKey{}) == nil {
+		seed = s.seeds.get(key)
+	}
+	log, err := run.document(latex, seed)
+	if seed != nil && staleSeedFailure(err) {
+		// Auxiliary files of an earlier version can break a valid document, for
+		// example after switching citation styles. Only a clean run may report
+		// an error, and the seed is dropped so a real error costs this once.
+		s.seeds.put(key, nil)
+		if err := run.reset(); err != nil {
+			return nil, appError(http.StatusInternalServerError, "Không dọn được thư mục biên dịch tạm.")
+		}
+		if err := writeCompileInputs(run.directory, latex, files); err != nil {
+			return nil, err
+		}
+		log, err = run.document(latex, nil)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if out, ok := ctx.Value(layoutKey{}).(*string); ok {
+		*out = layoutWarnings(log, latex)
+	}
+	recordPositions(ctx, run.directory)
+	pdf, err := readCompiledPDF(filepath.Join(run.directory, "document.pdf"))
+	if err != nil {
+		return nil, err
+	}
+	// A document that settles in one pass gains nothing from a seed.
+	if seed != nil || run.passes > 1 {
+		if auxiliary, err := readAuxiliaryFiles(run.directory); err == nil {
+			s.seeds.put(key, &auxSeed{files: auxiliary, bibliography: run.bibliography})
+		}
+	}
+	return pdf, nil
+}
+
+func writeCompileInputs(directory, latex string, files []fileAsset) error {
+	if err := os.WriteFile(filepath.Join(directory, "document.tex"), []byte(latex), 0o600); err != nil {
+		return appError(http.StatusInternalServerError, "Không ghi được tài liệu LaTeX tạm.")
 	}
 	for _, file := range files {
 		target := filepath.Join(directory, filepath.FromSlash(file.filename))
 		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-			return nil, appError(http.StatusInternalServerError, "Không tạo được thư mục tài nguyên tạm.")
+			return appError(http.StatusInternalServerError, "Không tạo được thư mục tài nguyên tạm.")
 		}
 		if err := os.WriteFile(target, file.data, 0o600); err != nil {
-			return nil, appError(http.StatusInternalServerError, "Không ghi được tài nguyên tạm.")
+			return appError(http.StatusInternalServerError, "Không ghi được tài nguyên tạm.")
 		}
 	}
+	return nil
+}
 
-	run.source = source
-	needsBibliography := bibliographyPattern.MatchString(latex)
-	var compileErr error
-	if !needsBibliography && !rerunPattern.MatchString(latex) {
-		compileErr = run.singlePass()
-	} else {
-		compileErr = run.multiPass(needsBibliography)
+// document typesets the directory and returns the last pass's log.
+func (r *texRun) document(latex string, seed *auxSeed) ([]byte, error) {
+	if err := r.typeset(latex, seed); err != nil {
+		return nil, latexError(err)
 	}
-	if compileErr != nil {
-		return nil, latexError(compileErr)
-	}
-	log, logErr := os.ReadFile(filepath.Join(directory, "document.log"))
-	if logErr == nil && unresolvedCitationsPattern.Match(log) {
+	log, err := os.ReadFile(filepath.Join(r.directory, "document.log"))
+	if err == nil && unresolvedCitationsPattern.Match(log) {
 		return nil, &serviceError{status: http.StatusUnprocessableEntity, message: "Trích dẫn chưa được giải quyết trong PDF. Kiểm tra khóa REF và danh mục BibTeX; không thể xuất bản có trích dẫn [?].", log: logTail(string(log))}
 	}
-	if out, ok := ctx.Value(layoutKey{}).(*string); ok && logErr == nil {
-		*out = layoutWarnings(log, latex)
-	}
-	recordPositions(ctx, directory)
-	return readCompiledPDF(pdf)
+	return log, nil
 }
 
-// texRun drives the XeLaTeX passes for one document directory, using warm
-// processes when available and pre-starting the next pass while one runs.
-type texRun struct {
-	ctx       context.Context
-	source    string
-	directory string
-	first     *warmTeX
-	next      *warmTeX
-}
-
-func (r *texRun) close() {
-	for _, warm := range []*warmTeX{r.first, r.next} {
-		if warm != nil {
-			warm.discard()
-		}
-	}
-	r.first, r.next = nil, nil
-}
-
-// cleanup stops leftover warm processes before removing the work directory.
-// Windows refuses to delete a directory that is a live process's working
-// directory, so removing it first leaked the directory whenever a pass failed
-// or was cancelled after the next pass had been prestarted.
-func (r *texRun) cleanup() {
-	r.close()
-	if r.directory != "" {
-		_ = removeWorkDirectory(r.directory)
-	}
-}
-
-// pass runs one -no-pdf XeLaTeX pass. prestart spawns the following pass's
-// process in the same directory so its startup overlaps this pass.
-func (r *texRun) pass(prestart bool) error {
-	warm := r.first
-	r.first = nil
-	if warm == nil {
-		warm, r.next = r.next, nil
-	}
-	if prestart && warmEnabled() {
-		if next, err := spawnWarmXeLatex(r.directory); err == nil {
-			r.next = next
-		}
-	}
-	if warm != nil {
-		if err := warm.run(r.ctx, maxTexCommandTime); !errors.Is(err, errWarmUnavailable) {
-			return err
-		}
-	}
-	return runXeLatex(r.ctx, r.source, r.directory, true)
-}
-
-func (r *texRun) singlePass() error {
-	if !warmEnabled() {
-		// Docker sandbox: one container run that also writes the PDF.
-		return runXeLatex(r.ctx, r.source, r.directory, false)
-	}
-	if err := r.pass(false); err != nil {
-		return err
-	}
-	return runXdvipdfmx(r.ctx, r.source, r.directory)
-}
-
-// Upper bound on XeLaTeX passes for one document; guards against packages
-// whose auxiliary output never settles.
-const maxXeLatexPasses = 4
-
-// multiPass runs intermediate passes with -no-pdf (skipping font
-// embedding), reruns only while cross-reference files still change, then
-// converts the final XDV to PDF once.
-func (r *texRun) multiPass(needsBibliography bool) error {
-	previous := auxiliaryState(r.directory)
-	if err := r.pass(true); err != nil {
-		return err
-	}
-	passes := 1
-	if needsBibliography {
-		if err := runBibtex(r.ctx, r.directory); err != nil {
-			return err
-		}
-		if err := r.pass(true); err != nil {
-			return err
-		}
-		passes++
-	}
-	for current := auxiliaryState(r.directory); current != previous && passes < maxXeLatexPasses; current = auxiliaryState(r.directory) {
-		previous = current
-		if err := r.pass(passes+1 < maxXeLatexPasses); err != nil {
-			return err
-		}
-		passes++
-	}
-	if r.next != nil {
-		r.next.discard()
-		r.next = nil
-	}
-	return runXdvipdfmx(r.ctx, r.source, r.directory)
-}
-
-// auxiliaryState fingerprints the files that feed back into the next pass.
-func auxiliaryState(directory string) string {
-	hash := sha256.New()
-	for _, extension := range []string{".aux", ".toc", ".lof", ".lot", ".out"} {
-		data, err := os.ReadFile(filepath.Join(directory, "document"+extension))
-		if err != nil {
-			writeHashField(hash, []byte("-"))
-			continue
-		}
-		writeHashField(hash, []byte("+"))
-		writeHashField(hash, data)
-	}
-	return string(hash.Sum(nil))
+// staleSeedFailure reports document errors; cancellation, timeouts and missing
+// programs would only repeat.
+func staleSeedFailure(err error) bool {
+	var known *serviceError
+	return errors.As(err, &known) && known.status == http.StatusUnprocessableEntity
 }
 
 // MiKTeX's Windows Biber launcher extracts thousands of Perl modules on a
@@ -801,7 +748,7 @@ func runBibtex(ctx context.Context, directory string) error {
 	return err
 }
 
-func runXdvipdfmx(ctx context.Context, source, directory string) error {
+func runXdvipdfmx(ctx context.Context, directory string) error {
 	args := []string{"-q", "-E", "-o", "document.pdf", "document.xdv"}
 	if os.Getenv("VIETLATEX_SANDBOX") == "docker" {
 		return runSandboxProgram(ctx, "xdvipdfmx", args, directory)
@@ -810,7 +757,6 @@ func runXdvipdfmx(ctx context.Context, source, directory string) error {
 	if err == nil {
 		_, err = runCommand(ctx, executable, args, directory, maxTexCommandTime)
 	}
-
 	return err
 }
 
@@ -848,12 +794,12 @@ func readCompiledPDF(pdf string) ([]byte, error) {
 	return data, nil
 }
 
-func runXeLatex(ctx context.Context, source, directory string, noPDF bool) error {
-	args := []string{"-interaction=nonstopmode", "-halt-on-error", "-file-line-error", "-no-shell-escape", "-synctex=1"}
+// Flags shared by one-shot runs and warm processes.
+var xelatexFlags = []string{"-interaction=nonstopmode", "-halt-on-error", "-file-line-error", "-no-shell-escape", "-synctex=1"}
+
+func runXeLatex(ctx context.Context, source, directory string) error {
+	args := append(slices.Clone(xelatexFlags), "-no-pdf")
 	if os.Getenv("VIETLATEX_SANDBOX") == "docker" {
-		if noPDF {
-			args = append(args, "-no-pdf")
-		}
 		return runSandboxProgram(ctx, "xelatex", append(args, "document.tex"), directory)
 	}
 	executable, err := findXeLatex()
@@ -863,15 +809,8 @@ func runXeLatex(ctx context.Context, source, directory string, noPDF bool) error
 	// Keep the TeX file name relative: absolute paths may contain ~ or %.
 	// Invoke the PDF driver directly. XeTeX's shell-based output driver
 	// strips quotes from app bundle paths containing spaces on macOS.
-	args = append(args, "-no-pdf", "-output-directory", directory, filepath.Base(source))
-	if _, err = runCommand(ctx, executable, args, directory, maxTexCommandTime); err != nil || noPDF {
-		return err
-	}
-	driver, err := texCompanion("xdvipdfmx")
-	if err != nil {
-		return err
-	}
-	_, err = runCommand(ctx, driver, []string{"-q", "-E", "-o", "document.pdf", "document.xdv"}, directory, maxTexCommandTime)
+	args = append(args, "-output-directory", directory, filepath.Base(source))
+	_, err = runCommand(ctx, executable, args, directory, maxTexCommandTime)
 	return err
 }
 
@@ -1033,11 +972,11 @@ func (s *latexService) environment(ctx context.Context) map[string]any {
 	}
 	executable, err := findXeLatex()
 	if err != nil {
-		return map[string]any{"available": false, "error": "Không tìm thấy XeLaTeX. Cài " + texDistribution + " rồi khởi động lại ứng dụng.", "help": "Cài " + texDistribution + " rồi khởi động lại ứng dụng."}
+		return map[string]any{"available": false, "error": "Không tìm thấy XeLaTeX. Cài " + texDistribution + " rồi khởi động lại ứng dụng."}
 	}
 	version, err := runCommand(ctx, executable, []string{"--version"}, "", 5*time.Second)
 	if err != nil {
-		return map[string]any{"available": false, "executable": executable, "error": err.Error(), "help": "Cài " + texDistribution + " rồi khởi động lại ứng dụng."}
+		return map[string]any{"available": false, "executable": executable, "error": err.Error()}
 	}
 	firstLine := strings.SplitN(strings.TrimSpace(string(version)), "\n", 2)[0]
 	return map[string]any{"available": true, "executable": executable, "version": strings.TrimSuffix(firstLine, "\r"), "sandbox": "local"}

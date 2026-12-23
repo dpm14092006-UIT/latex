@@ -6,13 +6,12 @@ import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { zipSync, strToU8, unzipSync, strFromU8 } from 'fflate'
 import { createTask, createProject, editWorkspace, mergeWorkspace, sanitizeWorkspace } from '../../src/services/workspace/WorkspaceData.js'
-import { toLatex, normalizeDocumentDelimiters } from '../../src/services/latex/DocumentSerializer.js'
+import { builtInDocumentTemplates, toLatex, normalizeDocumentDelimiters } from '../../src/services/latex/DocumentSerializer.js'
 import { validateAssets, safeAssetPath, bytesToBase64 } from '../../src/services/workspace/ProjectAssets.js'
 import { exportLatexProject, importWorkspace, importLatexProject, readZip } from '../../src/services/workspace/ArchiveService.js'
 import { toWordAst, importWordAst } from '../../src/services/exchange/WordDocument.js'
 import { startGoBackendForTests } from '../support/go-backend-test-client.mjs'
-import { bibtexForCompile } from '../../src/services/citations/Bibliography.js'
-import { citationLabel, citationNumbers, parseBibtex } from '../../src/services/citations/Bibliography.js'
+import { bibtexForCompile, citationLabel, citationNumbers, parseBibtex } from '../../src/services/citations/Bibliography.js'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { unicodeScriptFormulas } from '../../src/services/math/MathInput.js'
 const require = createRequire(import.meta.url)
@@ -282,7 +281,6 @@ test('APA same-year labels and BibTeX string expansion agree across editor, PDF 
 })
 
 test('real PDFs retain manual journal captions and references without automatic table prefixes', async () => {
-  const { builtInDocumentTemplates } = await import('../../src/services/latex/DocumentSerializer.js')
   const cell = value => ({ type: 'tableCell', content: [paragraph(value)] })
   const table = (tableNumber, caption, label, captionPosition) => ({ type: 'table', attrs: { tableNumber, caption, label, captionPosition, note: 'Values in percent.' }, content: [
     { type: 'tableRow', content: [cell('Forecast'), cell('8.7')] },
@@ -321,7 +319,6 @@ test('real PDFs retain manual journal captions and references without automatic 
 })
 
 test('real XeLaTeX paginates long tables and repeats headers in single-column and IEEE documents', async () => {
-  const { builtInDocumentTemplates } = await import('../../src/services/latex/DocumentSerializer.js')
   const cell = (type, value) => ({ type, content: [paragraph(value)] })
   const document = { type: 'doc', content: [{ type: 'table', attrs: { caption: 'Long table regression', label: 'tab:long' }, content: [
     { type: 'tableRow', content: [cell('tableHeader', 'Record'), cell('tableHeader', 'Description')] },

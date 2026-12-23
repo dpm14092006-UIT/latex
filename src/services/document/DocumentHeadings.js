@@ -151,6 +151,3 @@ export function imageStats(doc) {
   visit(doc)
   return { count, storedBytes }
 }
-
-// "[n = 30 participants]" is prose; "[x^2 + y^2]" or "[\\frac{a}{b}]" is a
-// formula that lost its backslash (common when pasting from chat tools).

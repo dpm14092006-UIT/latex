@@ -3,7 +3,6 @@ import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { startGoBackendForTests } from '../support/go-backend-test-client.mjs'
-import { useClassicUi } from '../support/classic-ui.mjs'
 
 let server, browser, backend
 let startThird, releaseHeld, compileStarted, compileEnded
@@ -16,12 +15,10 @@ try {
   browser = await chromium.launch({ ...(process.env.PDF_SMOKE_BROWSER && process.env.PDF_SMOKE_BROWSER !== 'chromium' ? { channel: process.env.PDF_SMOKE_BROWSER } : {}), headless: true })
   const context = await browser.newContext({ acceptDownloads: true, viewport: { width: 1440, height: 1000 } })
   const page = await context.newPage()
-  await useClassicUi(page)
   page.setDefaultTimeout(20000)
   await page.addInitScript(() => {
     if (localStorage.getItem('latex-pdf-batch-mode') === null) {
       localStorage.setItem('latex-pdf-batch-mode', '2')
-      localStorage.setItem('latex-pdf-live-default-v1', '1')
     }
   })
   page.on('pageerror', error => errors.push(error.message))
@@ -55,13 +52,14 @@ try {
   assert.match(await page.getByTestId('pdf-mode').innerText(), /Khi ngừng gõ/)
   await (async () => { await page.getByTestId('pdf-mode').click(); await page.getByTestId('pdf-mode-manual').click() })()
   await page.getByTestId('pdf-update').click()
-  await page.locator('.studio-panel-status[data-tone="ready"]').filter({ hasText: 'Đã khớp bản thảo' }).waitFor({ timeout: 30000 })
+  await page.locator('.studio-panel-status[data-tone="ready"]').filter({ hasText: 'Đã cập nhật' }).waitFor({ timeout: 30000 })
   assert.equal(requests.length, 1)
   await page.locator('.studio-pdf-page canvas').first().waitFor({ timeout: 15000 })
 
   await page.locator('.tiptap').fill(String.raw`Latest export marker \(\frac{a}{b}\).`)
   const downloaded = page.waitForEvent('download')
   await page.getByTestId('export-pdf').click()
+  await page.getByTestId('export-confirm').click()
   const download = await downloaded
   assert.match(requests.at(-1).latex, /Latest export marker/)
   assert.equal(requests.length, 2)
@@ -69,7 +67,7 @@ try {
   assert.equal(bytes.subarray(0, 5).toString(), '%PDF-')
 
   await page.locator('.tiptap').fill('Third version before a slow compile.')
-  await page.locator('.studio-panel-status').filter({ hasText: 'Có thay đổi chưa cập nhật' }).waitFor()
+  await page.locator('.studio-panel-status').filter({ hasText: 'Chưa cập nhật' }).waitFor()
   await page.getByTestId('pdf-update').click()
   const timeout = Date.now() + 15000
   while (!startThird && Date.now() < timeout) await page.waitForTimeout(20)
@@ -106,14 +104,14 @@ try {
   await page.locator('button[aria-label="Cập nhật PDF ngay"][title="Xếp bản mới nhất"]').waitFor()
   await updatePdfButton.click()
   releaseHeld()
-  await page.locator('.studio-panel-status[data-tone="ready"]').filter({ hasText: 'Đã khớp bản thảo' }).waitFor({ timeout: 30000 })
+  await page.locator('.studio-panel-status[data-tone="ready"]').filter({ hasText: 'Đã cập nhật' }).waitFor({ timeout: 30000 })
   assert.equal(requests.length, 4)
   assert.match(requests.at(-1).latex, /Fourth version/)
 
   // An explicit update recompiles even an unchanged document. This replaces
   // the old global cache-clear action without evicting other documents.
   await updatePdfButton.click()
-  await page.locator('.studio-panel-status[data-tone="ready"]').filter({ hasText: 'Đã khớp bản thảo' }).waitFor({ timeout: 30000 })
+  await page.locator('.studio-panel-status[data-tone="ready"]').filter({ hasText: 'Đã cập nhật' }).waitFor({ timeout: 30000 })
   assert.equal(requests.length, 5, 'explicit update must bypass an unchanged cached PDF')
   assert.equal(requests.at(-1).fresh, true)
   assert.match(requests.at(-1).latex, /Fourth version/)
@@ -122,7 +120,7 @@ try {
   await page.locator('.pdf-sync-flash').waitFor({ state: 'attached' })
 
   await page.locator('.tiptap').fill(String.raw`Uncompiled draft \(E=mc^2\).`)
-  await page.locator('.studio-panel-status').filter({ hasText: 'Có thay đổi chưa cập nhật' }).waitFor()
+  await page.locator('.studio-panel-status').filter({ hasText: 'Chưa cập nhật' }).waitFor()
   await page.locator('.tiptap .katex').waitFor()
   await mkdir('artifacts/pdf-batching', { recursive: true })
   const duringCompile = samples.filter(sample => sample.at >= compileStarted && sample.at <= compileEnded)

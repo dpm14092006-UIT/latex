@@ -7,7 +7,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { createProject, createTask } from '../../src/services/workspace/WorkspaceData.js'
-import { useClassicUi } from '../support/classic-ui.mjs'
 
 const userData = await mkdtemp(join(tmpdir(), 'vietlatex-pdf-restore-'))
 const task = createTask('PDF giữ lại')
@@ -23,7 +22,6 @@ async function open() {
   const child = app.process(), compiles = []
   child.stdout?.on('data', chunk => { for (const line of String(chunk).split(/\r?\n/)) if (line.startsWith('[compile]')) compiles.push(line) })
   const page = await app.firstWindow()
-  await useClassicUi(page)
   page.on('pageerror', error => errors.push(error.message))
   await page.locator('.tiptap').waitFor({ timeout: 60_000 })
   return { app, child, page, compiles }
@@ -43,7 +41,7 @@ try {
   assert.equal(await session.page.locator('.studio-pdf-page canvas').count(), 0)
   await session.page.getByTestId('pdf-update').click()
   await canvasReady(session.page)
-  await session.page.locator('.studio-panel-status').filter({ hasText: 'Đã khớp bản thảo' }).waitFor()
+  await session.page.locator('.studio-panel-status').filter({ hasText: 'Đã cập nhật' }).waitFor()
   assert.equal(session.compiles.length, 1)
   for (let i = 0; i < 50 && !(await readdir(join(userData, 'pdf-cache')).catch(() => [])).some(name => name.endsWith('.json')); i++) await session.page.waitForTimeout(100)
   await close(session)
@@ -51,7 +49,7 @@ try {
   // Second session: the stored PDF is current and appears without compiling.
   session = await open()
   await canvasReady(session.page)
-  await session.page.locator('.studio-panel-status').filter({ hasText: 'Đã khớp bản thảo' }).waitFor()
+  await session.page.locator('.studio-panel-status').filter({ hasText: 'Đã cập nhật' }).waitFor()
   await session.page.waitForTimeout(1500)
   assert.equal(session.compiles.length, 0, 'the restored PDF is used as is')
   assert.equal(await session.page.getByTestId('export-pdf').isEnabled(), true)
@@ -60,7 +58,7 @@ try {
   await session.page.locator('.tiptap').click()
   await session.page.keyboard.press('End')
   await session.page.keyboard.type(' Thêm một câu.')
-  await session.page.locator('.studio-panel-status').filter({ hasText: 'Có thay đổi chưa cập nhật' }).waitFor()
+  await session.page.locator('.studio-panel-status').filter({ hasText: 'Chưa cập nhật' }).waitFor()
   assert.ok(await session.page.locator('.studio-pdf-page canvas').count() > 0, 'the previous PDF stays on screen')
   assert.equal(session.compiles.length, 0, 'typing does not compile')
   await close(session)
@@ -68,7 +66,7 @@ try {
   // Third session: the document changed since its PDF, which still shows as stale.
   session = await open()
   await canvasReady(session.page)
-  await session.page.locator('.studio-panel-status').filter({ hasText: 'Có thay đổi chưa cập nhật' }).waitFor()
+  await session.page.locator('.studio-panel-status').filter({ hasText: 'Chưa cập nhật' }).waitFor()
   assert.equal(session.compiles.length, 0)
   assert.deepEqual(errors, [])
   console.log('PDF restore passed: no compile on open or typing, current PDF restored as ready, stale PDF restored with pending changes.')

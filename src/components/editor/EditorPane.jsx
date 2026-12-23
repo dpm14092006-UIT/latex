@@ -1,29 +1,29 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { EditorContent, useEditorState } from '@tiptap/react'
-import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, ChevronDown, ImagePlus, IndentDecrease, IndentIncrease, Italic, List, ListOrdered, MoreHorizontal, Omega, Redo2, TextQuote, RemoveFormatting, Sigma, Subscript, Superscript, Table2, Underline, Undo2, X } from 'lucide-react'
-import { FONT_SIZES, MATH_SYMBOLS, TEXT_SYMBOLS, normalizeLinkInput } from '../../services/document/RichTextFormats.js'
+import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, ChevronDown, ImagePlus, Italic, List, ListOrdered, Omega, Redo2, TextQuote, Sigma, Table2, Undo2, X } from 'lucide-react'
+import { MATH_SYMBOLS, TEXT_SYMBOLS, normalizeLinkInput } from '../../services/document/RichTextFormats.js'
+import PopoverMenu from '../shared/PopoverMenu.jsx'
 import ZoomControls, { ZOOM_LEVELS } from '../shared/ZoomControls.jsx'
 import { formatShortcut, matchesShortcut, shortcutKeys } from '../../services/editing/KeyboardShortcuts.js'
 import { useEditorPages } from '../../hooks/editor/useEditorPages.js'
-import { useSteadyToolbar } from '../../hooks/editor/useSteadyToolbar.js'
 import { PAGE_STEP, PAGE_GAP, PAGE_HEIGHT } from '../../editor/PageLayout.js'
 import { editorFormat } from '../../editor/EditorFormat.js'
 import { findTextMatches } from '../../services/editing/TextSearch.js'
 import { isSlashCommandAvailable } from '../../services/editing/SlashCommands.js'
 import SlashMenu, { useSlashMenu } from './SlashMenu.jsx'
-import PopoverMenu from '../shared/PopoverMenu.jsx'
 import BlockCard from '../sheet/BlockCard.jsx'
-import { TABLE_MENU } from '../../editor/TableCommands.js'
 
 // Marks the format painter copies; links and code are content, not formatting.
 const PAINTABLE_MARKS = new Set(['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript', 'textStyle', 'highlight'])
 
-function ToolButton({ title, active, onClick, children, prominent = false, ariaExpanded, shortcutId, extra = false }) {
+const ALIGNMENTS = [['left', 'Căn trái', AlignLeft], ['center', 'Căn giữa', AlignCenter], ['right', 'Căn phải', AlignRight], ['justify', 'Căn đều hai bên', AlignJustify]]
+
+function ToolButton({ title, active, onClick, children, prominent = false, ariaExpanded, shortcutId }) {
   return (
     <button
       type="button"
-      className={'studio-ribbon-tool' + (active ? ' is-active' : '') + (prominent ? ' is-prominent' : '') + (extra ? ' is-extra' : '')}
+      className={'studio-ribbon-tool' + (active ? ' is-active' : '') + (prominent ? ' is-prominent' : '')}
       title={formatShortcut(shortcutId ? `${title} (${shortcutKeys(shortcutId).join(' / ')})` : title)}
       aria-label={formatShortcut(title)}
       aria-pressed={active === undefined ? undefined : active}
@@ -51,7 +51,6 @@ export default function EditorPane({
   onFormat,
   onPageCountChange,
   uploadInputRef,
-  imageError,
   onImageChange,
   onRequestImage,
   onOpenFormula,
@@ -61,7 +60,6 @@ export default function EditorPane({
 }) {
   const { stageRef, paperRef, pageCount, activePage, setActivePage, pageBridges, goToPage, zoom, setZoom } = useEditorPages({ editor, documentId, title, settings, onPageCountChange })
   const format = useEditorState({ editor, selector: editorFormat }) || {}
-  const tableTools = useSteadyToolbar(Boolean(format.inTable) && !card, stageRef)
   const findInputRef = useRef(null)
   const replacementInputRef = useRef(null)
   const linkInputRef = useRef(null)
@@ -207,11 +205,12 @@ export default function EditorPane({
     apiRef.current = {
       openFind, insertDate, formatPainter, insertTable,
       openLink: () => { setLinkUrl(editor?.getAttributes('link').href || ''); setShowLink(true) },
-      page: activePage, pageCount, goToPage, stage: stageRef.current, paper: paperRef.current,
+      page: activePage, goToPage, stage: stageRef.current, paper: paperRef.current,
     }
     return () => { apiRef.current = null }
   })
 
+  const AlignIcon = ALIGNMENTS.find(([value]) => value === format.align)?.[2] || AlignLeft
   const toolbar = (
       <div className="studio-ribbon doc-toolbar-wrap" hidden={readOnly || focusMode}>
         <div id="editor-format-toolbar" onScroll={() => setOpenMenu(null)} className="studio-ribbon-panel doc-toolbar" role="toolbar" aria-label="Công cụ soạn thảo">
@@ -220,7 +219,7 @@ export default function EditorPane({
             <ToolButton title="Làm lại (Ctrl+Shift+Z)" onClick={() => editor?.chain().focus().redo().run()}><Redo2 size={16} /></ToolButton>
           </RibbonGroup>
           <ToolDivider />
-          <RibbonGroup label="Kiểu đoạn và cỡ chữ">
+          <RibbonGroup label="Kiểu đoạn">
             <label className="sr-only" htmlFor="editor-paragraph-style">Kiểu đoạn văn</label>
             <select id="editor-paragraph-style" className="studio-ribbon-select" value={paragraphStyle} onChange={event => applyParagraphStyle(event.target.value)} aria-label="Kiểu đoạn văn">
               <option value="paragraph">Đoạn văn</option>
@@ -228,30 +227,17 @@ export default function EditorPane({
               <option value="heading-2">Tiêu đề 2</option>
               <option value="heading-3">Tiêu đề 3</option>
             </select>
-            <label className="sr-only" htmlFor="editor-font-size">Cỡ chữ</label>
-            <select id="editor-font-size" className="studio-ribbon-select studio-ribbon-select-narrow" value={format.fontSize || ''} onChange={event => event.target.value ? chain()?.setFontSize(event.target.value).run() : chain()?.unsetFontSize().run()} title="Cỡ chữ" aria-label="Cỡ chữ">
-              <option value="">Cỡ mặc định</option>
-              {FONT_SIZES.map(size => <option key={size} value={size}>{size.replace('pt', '')}</option>)}
-            </select>
           </RibbonGroup>
           <ToolDivider />
           <RibbonGroup label="Định dạng chữ">
             <ToolButton title="In đậm (Ctrl+B)" active={format.bold} onClick={() => onFormat('toggleBold')}><Bold size={16} /></ToolButton>
             <ToolButton title="In nghiêng (Ctrl+I)" active={format.italic} onClick={() => onFormat('toggleItalic')}><Italic size={16} /></ToolButton>
-            <ToolButton extra title="Gạch chân (Ctrl+U)" active={format.underline} onClick={() => onFormat('toggleUnderline')}><Underline size={16} /></ToolButton>
-            <ToolButton extra title="Chỉ số dưới (Ctrl+,)" active={format.subscript} onClick={() => onFormat('toggleSubscript')}><Subscript size={16} /></ToolButton>
-            <ToolButton extra title="Chỉ số trên (Ctrl+.)" active={format.superscript} onClick={() => onFormat('toggleSuperscript')}><Superscript size={16} /></ToolButton>
-            <ToolButton extra title="Xóa định dạng" shortcutId="clear-format" onClick={clearFormatting}><RemoveFormatting size={16} /></ToolButton>
           </RibbonGroup>
           <ToolDivider />
           <RibbonGroup label="Đoạn văn">
             <ToolButton title="Danh sách" shortcutId="bullet-list" active={format.bulletList} onClick={() => onFormat('toggleBulletList')}><List size={17} /></ToolButton>
-            <ToolButton extra title="Danh sách đánh số" shortcutId="ordered-list" active={format.orderedList} onClick={() => onFormat('toggleOrderedList')}><ListOrdered size={16} /></ToolButton>
-            <ToolButton extra title="Giảm mức thụt lề (Shift+Tab)" onClick={() => chain()?.liftListItem('listItem').run()}><IndentDecrease size={16} /></ToolButton>
-            <ToolButton extra title="Tăng mức thụt lề (Tab)" onClick={() => chain()?.sinkListItem('listItem').run()}><IndentIncrease size={16} /></ToolButton>
-            <ToolButton extra title="Căn trái (Ctrl+Shift+L)" active={format.align === 'left'} onClick={() => chain()?.setTextAlign('left').run()}><AlignLeft size={16} /></ToolButton>
-            <ToolButton extra title="Căn giữa (Ctrl+Shift+E)" active={format.align === 'center'} onClick={() => chain()?.setTextAlign('center').run()}><AlignCenter size={16} /></ToolButton>
-            <ToolButton extra title="Căn đều hai bên (Ctrl+Shift+J)" active={format.align === 'justify'} onClick={() => chain()?.setTextAlign('justify').run()}><AlignJustify size={16} /></ToolButton>
+            <ToolButton title="Danh sách đánh số" shortcutId="ordered-list" active={format.orderedList} onClick={() => onFormat('toggleOrderedList')}><ListOrdered size={17} /></ToolButton>
+            <PopoverMenu className="studio-ribbon-tool" label="Căn lề" title="Căn lề" items={ALIGNMENTS.map(([value, label, Icon]) => ({ label, Icon, current: format.align === value, run: () => onFormat('setTextAlign', value) }))}><AlignIcon size={17} /><ChevronDown size={11} /></PopoverMenu>
           </RibbonGroup>
           <ToolDivider />
           <RibbonGroup label="Chèn">
@@ -291,7 +277,7 @@ export default function EditorPane({
   </>
 
   return (
-    <section className={`flex h-full min-h-0 w-full flex-col overflow-hidden ${focusMode ? 'studio-editor-focus' : ''}`} aria-label="Soạn thảo tài liệu" onKeyDown={event => {
+    <section className="flex h-full min-h-0 w-full flex-col overflow-hidden" aria-label="Soạn thảo tài liệu" onKeyDown={event => {
       // Inputs, captions, IME composition and dialogs own their keyboard events.
       if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 || event.target.closest?.('input, textarea, select, math-field') || !event.target.closest?.('.tiptap') || document.querySelector('.modal-backdrop [role="dialog"], dialog[open]')) return
       if (!readOnly && matchesShortcut(event, 'formula')) { event.preventDefault(); onOpenFormula(); return }
@@ -320,18 +306,7 @@ export default function EditorPane({
       {toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar}
       {!readOnly && showFind && <div className="studio-inline-tools" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setShowFind(false); editor?.view.focus() } }}><input ref={findInputRef} aria-label="Tìm trong bản thảo" placeholder="Tìm nội dung…" value={findText} onChange={event => setFindText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); search() } }} /><input ref={replacementInputRef} aria-label="Thay bằng" placeholder="Thay bằng…" value={replacement} onChange={event => setReplacement(event.target.value)} /><button type="button" onClick={() => search()}>Tìm tiếp</button><button type="button" onClick={() => { if (editor && findText && findTextMatches(editor.state.doc, findText).some(match => match.from === editor.state.selection.from && match.to === editor.state.selection.to)) editor.chain().focus().insertContent(replacement).run(); search() }}>Thay</button><button type="button" onClick={() => search(true)}>Thay tất cả</button><span role="status">{findMessage}</span><button type="button" className="noir-inline-close" aria-label="Đóng tìm kiếm" title="Đóng tìm kiếm · Esc" onClick={() => { setShowFind(false); editor?.view.focus() }}><X size={14} /></button></div>}
       {!readOnly && showLink && <div className="studio-inline-tools" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setShowLink(false); editor?.view.focus() } }}><input ref={linkInputRef} aria-label="Địa chỉ liên kết" placeholder="example.com hoặc email…" value={linkUrl} onChange={event => setLinkUrl(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && linkHref) { event.preventDefault(); applyLink() } }} /><button type="button" disabled={!linkHref} title={linkUrl.trim() && !linkHref ? 'Nhập địa chỉ web (ví dụ example.com) hoặc email' : undefined} onClick={() => { applyLink() }}>Áp dụng</button><button type="button" onClick={() => { editor?.chain().focus().unsetLink().run(); setShowLink(false) }}>Gỡ liên kết</button><button type="button" className="noir-inline-close" aria-label="Đóng công cụ liên kết" title="Đóng công cụ liên kết · Esc" onClick={() => { setShowLink(false); editor?.view.focus() }}><X size={14} /></button></div>}
-      {!readOnly && tableTools && <div className="studio-inline-tools" role="toolbar" aria-label="Công cụ bảng">
-        <button type="button" onClick={onOpenTableLibrary} title="Chọn kiểu bảng, căn cột, cỡ chữ, giãn dòng và xem mã LaTeX"><Table2 size={14} /> Kiểu bảng</button>
-        <label className="studio-table-meta-field studio-table-meta-field-label"><span>Nhãn</span><input aria-label="Nhãn bảng LaTeX" maxLength={100} placeholder="tab:budget" defaultValue={format.tableLabel} key={`table-label-${format.tableLabel}`} onBlur={event => {
-          const label = event.currentTarget.value.trim().replace(/[^A-Za-z0-9:._-]/g, '').slice(0, 100)
-          if (label !== format.tableLabel) editor?.chain().updateAttributes('table', { label }).run()
-        }} /></label>
-        {[['left', 'Căn trái ô', AlignLeft], ['center', 'Căn giữa ô', AlignCenter], ['right', 'Căn phải ô', AlignRight]].map(([value, label, Icon]) => <button type="button" key={value} title={label} aria-label={label} onClick={() => editor.chain().focus().setCellAttribute('align', value).run()}><Icon size={14} /></button>)}
-        <PopoverMenu label="Thêm lệnh bảng" title="Hàng, cột, gộp/tách ô và xóa bảng" className="studio-table-more" items={TABLE_MENU.map(item => item === 'separator' ? item : { label: item[1], danger: item[2], run: () => editor?.chain().focus()[item[0]]().run() })}><MoreHorizontal size={14} /> Thêm</PopoverMenu>
-      </div>}
-
       <input ref={uploadInputRef} type="file" accept="image/*" hidden onChange={onImageChange} />
-      {imageError && <div className="studio-alert" role="status">{imageError}</div>}
       <div ref={stageRef} className="studio-paper-stage min-h-0 flex-1 overflow-auto px-3 py-6 sm:px-5 sm:py-7 lg:px-6" onScroll={() => {
         const stage = stageRef.current
         if (!stage) return
@@ -344,18 +319,18 @@ export default function EditorPane({
             <div className="studio-frontmatter-title">{title}</div>
             {settings.author && <p className="studio-frontmatter-meta">{settings.author}</p>}
             {settings.date && <p className="studio-frontmatter-meta">{settings.date}</p>}
-            <section className="studio-abstract-preview" aria-label={settings.abstractTitle || 'Abstract'}>
-              <div className="studio-abstract-heading">{settings.abstractTitle || 'Abstract'}</div>
+            <section className="studio-abstract-preview" aria-label="Abstract">
+              <div className="studio-abstract-heading">Abstract</div>
               {settings.abstract?.trim() ? settings.abstract.trim().split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>) : <p className="studio-abstract-placeholder">Nhập nội dung Abstract trong Thiết lập tài liệu.</p>}
               <button type="button" className="studio-abstract-edit" disabled={readOnly} onClick={onEditAbstract}>Sửa Abstract</button>
             </section>
           </div>}
           <EditorContent editor={editor} />
         </div>
-        {card && editor && <BlockCard {...card} editor={editor} stageRef={stageRef} paperRef={paperRef} format={format} zoom={zoom} hidden={readOnly || focusMode} onFormat={onFormat} onOpenTableLibrary={onOpenTableLibrary} onOpenReferences={onOpenReferences} onOpenLink={() => apiRef.current.openLink()} onClearFormat={clearFormatting} />}
+        {card && editor && <BlockCard {...card} editor={editor} stageRef={stageRef} paperRef={paperRef} format={format} zoom={zoom} hidden={readOnly || focusMode} onFormat={onFormat} onOpenTableLibrary={onOpenTableLibrary} onOpenLink={() => apiRef.current.openLink()} onClearFormat={clearFormatting} />}
       </div>
       <SlashMenu editor={editor} menu={slash.menu} onApply={slash.apply} onHover={slash.setActive} />
-      {statusSlot ? createPortal(statusContent, statusSlot) : !focusMode && <footer className="studio-panel-foot mono-editor-foot">{statusContent}</footer>}
+      {statusSlot && createPortal(statusContent, statusSlot)}
     </section>
   )
 }

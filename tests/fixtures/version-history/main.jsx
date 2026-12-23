@@ -6,8 +6,7 @@ import { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import StudioManager from '../../../src/components/app/StudioManager.jsx'
 import '../../../src/styles/styles.css'
-import '../../../src/styles/monochrome.css'
-import '../../../src/styles/obsidian.css'
+import '../../../src/styles/shell.css'
 
 const fixture = window.__versionFixture || {}
 document.documentElement.dataset.theme = fixture.theme || 'light'

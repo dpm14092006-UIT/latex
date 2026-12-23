@@ -43,7 +43,7 @@ try {
     ...builtInDocumentTemplates.map(template => ({ name: template.name, source: template.source })),
   ]
   for (const item of cases) {
-    const { latex, images } = toLatex(doc, 'Kiểm tra \\ serializer {}', item.source, { bibliography, abstractEnabled: true, abstractTitle: 'Tóm tắt', abstract: 'Mục tiêu nghiên cứu: dự báo xu hướng. Phương pháp A_B & kết quả 95%.\n\nĐóng góp thứ hai.', tableOfContents: true })
+    const { latex, images } = toLatex(doc, 'Kiểm tra \\ serializer {}', item.source, { bibliography, abstractEnabled: true, abstract: 'Mục tiêu nghiên cứu: dự báo xu hướng. Phương pháp A_B & kết quả 95%.\n\nĐóng góp thứ hai.', tableOfContents: true })
     const assets = [{ filename: 'references.bib', data: Buffer.from(bibliography).toString('base64') }]
     const pdf = await backend.compileLatex(latex, images, { assets, fresh: true })
     assert.equal(pdf.subarray(0, 5).toString(), '%PDF-', `${item.name} phải tạo PDF hợp lệ`)

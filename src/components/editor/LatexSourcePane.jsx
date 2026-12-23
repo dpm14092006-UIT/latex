@@ -1,8 +1,9 @@
 import { lazy, Suspense, useState } from 'react'
 import { AlertCircle, CircleCheck, Copy, FileCode2, RotateCcw } from 'lucide-react'
+import CompileIssue from '../pdf/CompileIssue.jsx'
 const SourceEditor = lazy(() => import('./SourceEditor.jsx'))
 
-export default function LatexSourcePane({ sourceOnly = false, readOnly = false, effectiveLatex, sourceEdited, sourceSyncStatus, onChange, onReset, identity, errorLine, onSourceReady, wrap = false }) {
+export default function LatexSourcePane({ sourceOnly = false, readOnly = false, effectiveLatex, sourceEdited, sourceSyncStatus, onChange, onReset, identity, errorLine, issue, onIssue, onSourceReady }) {
   const [copyState, setCopyState] = useState('Sao chép')
   const [fileMessage, setFileMessage] = useState(null)
   const copy = async () => {
@@ -25,7 +26,8 @@ export default function LatexSourcePane({ sourceOnly = false, readOnly = false, 
         </div>
       </div>
 
-      <Suspense fallback={<p className="studio-panel-bar" role="status">Đang tải trình sửa LaTeX…</p>}><SourceEditor wrap={wrap} onReady={onSourceReady} readOnly={readOnly} value={effectiveLatex} onChange={value => { setCopyState('Sao chép'); setFileMessage(null); onChange(value) }} onLimitError={text => setFileMessage({ kind: 'error', text })} identity={identity} errorLine={errorLine} /></Suspense>
+      {issue && <CompileIssue text={issue} line={errorLine} onOpen={onIssue} />}
+      <Suspense fallback={<p className="studio-panel-bar" role="status">Đang tải trình sửa LaTeX…</p>}><SourceEditor onReady={onSourceReady} readOnly={readOnly} value={effectiveLatex} onChange={value => { setCopyState('Sao chép'); setFileMessage(null); onChange(value) }} onLimitError={text => setFileMessage({ kind: 'error', text })} identity={identity} errorLine={errorLine} /></Suspense>
 
       {(sourceSyncStatus?.kind !== 'idle' || fileMessage || copyState !== 'Sao chép') && <div className="studio-panel-foot">
         {sourceSyncStatus?.kind !== 'idle' && <span role={sourceSyncStatus.kind === 'error' ? 'alert' : 'status'} aria-live="polite" data-tone={sourceSyncStatus.kind === 'error' ? 'error' : sourceSyncStatus.kind === 'ready' ? 'ready' : 'busy'}>

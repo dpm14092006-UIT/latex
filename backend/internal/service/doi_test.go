@@ -3,9 +3,11 @@ package service
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestNormalizeDOI(t *testing.T) {
@@ -27,6 +29,51 @@ func TestLookupDOIRejectsInvalidInputWithoutNetwork(t *testing.T) {
 		if !errors.As(err, &serviceErr) || serviceErr.status != http.StatusBadRequest {
 			t.Fatalf("lookupDOI(%q) = %v, want 400", input, err)
 		}
+	}
+}
+
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestLookupDOIPrintYear(t *testing.T) {
+	previousClient, previousWait := doiClient, crossrefExtraWait
+	t.Cleanup(func() { doiClient, crossrefExtraWait = previousClient, previousWait })
+	const online = `@article{Doe_2020, title={T}, year={2020}}`
+	record := func(padding int) string {
+		return `{"message":{"type":"journal-article","reference":"` + strings.Repeat("x", padding) + `","published-print":{"date-parts":[[2021]]}}}`
+	}
+	for _, test := range []struct {
+		name, crossref string
+		hang           bool
+		want           string
+	}{
+		{"small record", record(0), false, "2021"},
+		{"record with many references", record(1 << 20), false, "2021"},
+		{"oversized record", record(maxCrossrefBytes), false, "2020"},
+		{"silent Crossref", "", true, "2020"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			crossrefExtraWait = 10 * time.Second
+			if test.hang {
+				crossrefExtraWait = 20 * time.Millisecond
+			}
+			doiClient = &http.Client{Transport: roundTripper(func(r *http.Request) (*http.Response, error) {
+				body := online
+				if r.URL.Host == "api.crossref.org" {
+					if test.hang {
+						<-r.Context().Done()
+						return nil, r.Context().Err()
+					}
+					body = test.crossref
+				}
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+			})}
+			got, err := lookupDOI(t.Context(), "10.1000/x")
+			if err != nil || !strings.Contains(got, "Doe_"+test.want) || !strings.Contains(got, "year={"+test.want+"}") {
+				t.Fatalf("got %q, %v; want year %s", got, err, test.want)
+			}
+		})
 	}
 }
 

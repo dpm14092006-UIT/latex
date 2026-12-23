@@ -1,7 +1,7 @@
 const { open, readFile, rename, rm, mkdir, readdir, lstat } = require('node:fs/promises')
 const { join } = require('node:path')
 const { randomUUID } = require('node:crypto')
-const { gzip, gunzip } = require('node:zlib')
+const { constants, gzip, gunzip } = require('node:zlib')
 const { promisify } = require('node:util')
 
 const gzipAsync = promisify(gzip)
@@ -40,7 +40,9 @@ function createRecoveryJournal(app, {
   maxBytes = 64 * 1024 * 1024,
   maxWorkspaceBytes = MAX_WORKSPACE_BYTES,
   now = Date.now,
-  compress = gzipAsync,
+  // Embedded images make up most of a large workspace. They are base64, where
+  // searching for repeats costs most of the time and saves nothing.
+  compress = text => gzipAsync(text, { strategy: constants.Z_HUFFMAN_ONLY, chunkSize: 1024 * 1024 }),
   decompress = gunzipAsync,
 } = {}) {
   const directory = join(app.getPath('userData'), 'recovery-journal')
@@ -160,4 +162,4 @@ function createRecoveryJournal(app, {
   return { record, save, latest, recover, whenIdle: () => writes }
 }
 
-module.exports = { createRecoveryJournal, hasTransientWorkspaceReadFailure, MAX_WORKSPACE_BYTES }
+module.exports = { createRecoveryJournal, hasTransientWorkspaceReadFailure, MAX_WORKSPACE_BYTES, TRANSIENT_WORKSPACE_READ_CODES }

@@ -14,7 +14,7 @@ Runtime đi kèm: Electron cần macOS 13+, Pandoc cần macOS 15+, Biber arm64 
 
 Không cần cài Node.js, Go, Pandoc hoặc MacTeX riêng để dùng các mẫu có sẵn, xuất PDF và chuyển đổi Word. Mẫu LaTeX tự thêm có thể yêu cầu gói hoặc font chưa có trong bộ TeX gọn. Khi cần dùng bộ TeX khác, có thể đặt `XELATEX_PATH` đến executable của MacTeX/TeX Live trong môi trường khởi chạy.
 
-Ứng dụng tự tìm công cụ khi mở bằng Finder. Cache TeX nằm trong `~/Library/Caches/vn.vietlatex.studio`; cấu hình TeX trong `~/Library/Application Support/vn.vietlatex.studio`. Workspace và sao lưu nằm trong hồ sơ Electron của người dùng, không nằm trong app hoặc DMG. Dùng **Quản lý tài liệu → Sao lưu** để xuất `.vls` khi chuyển máy.
+Ứng dụng tự tìm công cụ khi mở bằng Finder. Cache TeX nằm trong `~/Library/Caches/vn.vietlatex.studio`; cấu hình TeX trong `~/Library/Application Support/vn.vietlatex.studio`. Workspace và sao lưu nằm trong hồ sơ Electron của người dùng, không nằm trong app hoặc DMG. Dùng **Tệp → Tải xuống → Gói sao lưu toàn bộ (.vls)** để xuất `.vls` khi chuyển máy.
 
 Đóng cửa sổ giữ ứng dụng chạy theo hành vi macOS. **Cmd+Q** thoát ứng dụng sau khi lưu tài liệu và dừng backend/XeLaTeX. Thanh menu hỗ trợ thao tác sửa và cửa sổ theo macOS.
 
@@ -41,7 +41,7 @@ npm run test:go:race
 npm run desktop:build:mac
 ```
 
-Build chạy xác minh chữ ký, kiến trúc universal, PDF các mẫu/APA, Word round-trip, lưu/khôi phục và đồng bộ hai app đã đóng gói trước khi sao chép DMG sang `release-desktop/mac`. App trung gian nằm trong `artifacts/mac-package/mac-universal`. Build không publish lên GitHub.
+Build chạy xác minh chữ ký, kiến trúc universal, PDF các mẫu/APA, Word round-trip, lưu/khôi phục của app đã đóng gói trước khi sao chép DMG sang `release-desktop/mac`. App trung gian nằm trong `artifacts/mac-package/mac-universal`. Build không publish lên GitHub.
 
 Kiểm tra file nhận được:
 
@@ -62,7 +62,6 @@ Nếu home nằm trên volume khác Applications, script sao chép/xác minh app
 
 Nếu đã đặt vị trí dữ liệu riêng trong `user-data-location.json`, script dùng đúng đường dẫn đó. Với `VIETLATEX_USER_DATA`, cần giữ cùng biến khi chạy script để kiểm tra hồ sơ tương ứng.
 
-Quyền mạng nội bộ có mô tả trong Info.plist. Chỉ bật **Đồng bộ LAN** khi cần ghép máy. Kiểm thử hai app trên một Mac không thay thế kiểm thử quyền mạng và kết nối Wi-Fi giữa hai Mac thật. Tham khảo [Apple TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy).
 
 ## GitHub Actions và chữ ký nhà phát hành
 

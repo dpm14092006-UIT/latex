@@ -2,6 +2,8 @@
 
 Tài liệu này theo dõi các mục trong bản đánh giá kỹ thuật được gửi ngày 13/12/2026. Trạng thái chỉ được chuyển sang hoàn thành khi có mã nguồn hoặc phép kiểm tra xác nhận. Giữ nguyên giao diện ứng dụng.
 
+Đợt nâng cấp backend, lưu trữ và CI ngày 23/12/2026 có bảng riêng: [BACKEND-UPGRADE-PLAN.md](BACKEND-UPGRADE-PLAN.md). Lỗi giao diện, các màn phụ và phần gộp cùng ngày: [SYSTEM-UPGRADE-PLAN.md](SYSTEM-UPGRADE-PLAN.md).
+
 ## Giai đoạn 1 — Hiệu năng và tài nguyên
 
 | ID | Hạng mục | Trạng thái | Tiêu chí hoàn tất |
@@ -36,7 +38,7 @@ Tài liệu này theo dõi các mục trong bản đánh giá kỹ thuật đư�
 | DATA-01 | Nhật ký chỉnh sửa để khôi phục | Hoàn thành | Nhật ký checkpoint (`electron/storage/recovery-journal.cjs`) ghi nền sau lần lưu chính; nếu lần lưu chính lỗi thì ghi ngay. Lưu 40 MB: 1.878 → 221 ms. Chưa thử mất điện thật |
 | DATA-02 | Mô phỏng crash, mất điện, hết dung lượng, tệp khóa | Đã thêm fault tests; môi trường thật còn thiếu | Mô phỏng ENOSPC sau ghi một phần và EBUSY lúc rename; workspace cũ còn nguyên, temp được dọn, queue hồi phục. Chưa thử ổ đĩa thật/mất điện/khóa tiến trình thật |
 | DATA-03 | Phiên bản ghim, đặt tên và so sánh | Đã làm | Ghim snapshot trên máy, đặt tên, diff và khôi phục; kiểm thử ghim qua retention/restart đạt |
-| DATA-04 | Hợp nhất xung đột đồng bộ | Hoàn thành; chưa thử trên nhiều thiết bị thật | Hợp nhất phần không xung đột và giữ cả hai phía khi cùng sửa. Gộp ba chiều theo ghi chú, trường, tệp tài nguyên, khối bản thảo tới từng câu/ô bảng, và bản ghi dự án; sửa trùng câu vẫn là xung đột có **Giữ cả hai**. Chi tiết ở mục [Phiên backend](#phiên-backend) |
+| DATA-04 | Hợp nhất xung đột đồng bộ | Đã gỡ cùng tính năng đồng bộ (23/12/2026) | Chi tiết cũ ở commit `0da9d6b` |
 | DATA-05 | Xác minh gói .vls và di trú định dạng | Hoàn thành | CRC32 kiểm tra sau giải nén; test archive hỏng, CRC sai, encrypted, ZIP64/multi-disk, symlink, traversal, duplicate, >300 entry, size limit, MIME và legacy migration đạt 10/10 |
 | DATA-06 | Khôi phục theo chương hoặc đoạn | Hoàn thành | Khôi phục theo chương hoặc đoạn, có xem trước và Undo. Ghép đoạn theo nội dung, đoạn đã xóa được chèn lại thay vì ghi đè đoạn bên cạnh |
 
@@ -192,7 +194,7 @@ Mỗi việc xong được cập nhật ngay tại đây: kết quả, cách ki�
 | BUG-03 `tests/ui/spellcheck-ui.mjs` hết thời gian ở dòng 101 | Đã sửa | Hai lỗi thật. (1) Thanh "Công cụ bảng" (cao 100–165 px, nằm trên khung giấy) biến mất giữa mousedown và mouseup khi click từ bảng ra đoạn văn: tài liệu nhảy lên, cú click rơi vào chỗ khác (ở đây: click vào từ sai không mở gợi ý). `src/hooks/editor/useSteadyToolbar.js` giữ trạng thái thanh tới khi nhả chuột và cuộn bù tức thời (khung giấy cuộn mượt; `PageMeasure.run` khôi phục vị trí cũ nếu dùng cuộn mượt). Ở đầu tài liệu không có chỗ để bù nên vẫn dịch, nhưng cú click không bị lạc. (2) `SpellcheckClient` chỉ chạy một việc: lượt quét nền hủy yêu cầu gợi ý và ngược lại, hộp gợi ý có thể kẹt ở "Đang tìm gợi ý…". Tách hai luồng `scan`/`suggest` trong client và `spellcheck.worker.js`; gợi ý giữ theo từ đang mở thay vì `revision`. Kiểm tra: `spellcheck-ui` đạt 2/2 lần, `tests/ui/table-toolbar-steady-ui.mjs` mới đạt, `tests/unit/spellcheck/spellcheck-client.test.mjs` mới 2/2 |
 | UI-01 Rà soát giao diện bằng ảnh chụp, lập danh sách vấn đề | Đã làm (lượt 1) | Chụp sáng/tối 1440 px, trong bảng, bảng lệnh, 1024 px, 390 px. Tìm thấy: (a) ô cỡ chữ cắt thành "Cỡ mặc đị"; (b) biểu tượng dính chữ trong nút thanh công cụ bảng; (c) thanh công cụ và menu tràn ngang ở ≤1024 px — cuộn được nhưng không có dấu hiệu còn nội dung; (d) thanh trạng thái 390 px xuống dòng, ô zoom bị che; (e) nhãn trong bảng tiếng Anh ("Table No.", "Caption", "Table title…") trong khi thanh công cụ bảng dùng "Số", "Chú thích"; (f) thanh "Công cụ bảng" cao 100–165 px chiếm chỗ trên khung giấy (xem BUG-03) |
 | UI-02 Sửa các vấn đề giao diện tìm được | Một phần | Đã sửa (a): `.studio-ribbon-select-narrow` 94 → 112 px (`monochrome.css`); (b): `gap: 5px` cho nút `.studio-inline-tools` (`styles.css`); (f) giảm giật bằng `useSteadyToolbar`. Kiểm tra bằng ảnh chụp lại, `monochrome-ui-smoke`, `editor-pane-ui`, `keyboard-shortcuts-ui` đạt. (e) làm ở UI-04, thu gọn thanh ở UI-05; (c), (d) chuyển sang UI-06 |
-| UI-03 Redesign giao diện | Một phần: đã là giao diện mặc định, chờ người dùng nghiệm thu | Nền trắng khi sáng, đen khi tối; chi tiết, kết quả kiểm tra và giới hạn ở [UI-REDESIGN-PLAN.md](UI-REDESIGN-PLAN.md). Bản cũ còn trong Cài đặt → Giao diện; chưa kiểm tra trên macOS |
+| UI-03 Redesign giao diện | Đã làm: là giao diện duy nhất từ 23/12/2026 | Nền trắng khi sáng, đen khi tối; chi tiết, kết quả kiểm tra và giới hạn ở [UI-REDESIGN-PLAN.md](UI-REDESIGN-PLAN.md). Chưa kiểm tra trên macOS |
 | UI-04 Nhãn bảng tiếng Việt (người dùng duyệt 22/12) | Đã làm | Ô trên trang giấy: "Số bảng", "Tên bảng", gợi ý "Tên bảng…" (aria-label "… trong bản thảo" để phân biệt với hộp thoại); hộp thoại Kiểu bảng cùng tên; danh sách lỗi chính tả ghi "Tên hình"/"Tên bảng" thay "Caption" (trước đây trùng "Chú thích" với chú thích cuối trang). LaTeX/Word xuất ra không đổi ("Table 5.2.2. …"). Tệp: `AcademicNodes.js`, `TableLibrary.jsx`, `SpellcheckSegments.js`, các kịch bản UI liên quan |
 | UI-05 Thanh công cụ bảng một hàng (người dùng duyệt 22/12) | Đã làm | Còn: Kiểu bảng, Nhãn, ba nút căn ô, menu "Thêm" (`PopoverMenu`) chứa Hàng tiêu đề / thêm hàng-cột / gộp-tách ô / xóa (Xóa bảng tô đỏ). Bỏ hai ô Số và Chú thích khỏi thanh vì trùng với ô "Số bảng", "Tên bảng" ngay trên trang giấy. Thanh cao một hàng ở 1200 px (kiểm tra trong `table-toolbar-steady-ui`, cả thao tác thêm hàng qua menu). Sửa thêm: quy tắc `.studio-inline-tools input { min-width: 110px }` đè độ rộng ô Nhãn |
 | UI-06 Màn hẹp: dấu hiệu tràn thanh công cụ/menu, thanh trạng thái 390 px | Chưa bắt đầu | Mục (c), (d) của UI-01 |
@@ -202,154 +204,13 @@ Mỗi việc xong được cập nhật ngay tại đây: kết quả, cách ki�
 | USAGE-01 Bộ đếm mức sử dụng tính năng (người dùng yêu cầu 22/12) | Đã làm | 81 tính năng trong `src/services/usage/UsageCatalog.js`; đếm từ nút, menu, phím tắt, Ctrl+K và "/". Lưu ở `latex-usage-v1` (localStorage): mã tính năng, số lần, lần cuối; không có tên hay nội dung tài liệu. Xem ở Trợ giúp → Mức sử dụng tính năng, [hướng dẫn](../guides/USAGE-METER.md). Kiểm tra: `usage-meter.test.mjs`, `tests/ui/usage-ui.mjs` (hai giao diện, sáng và tối). Giới hạn: khớp theo tên nút nên đổi tên phải sửa danh mục (có kiểm thử báo); chưa thử trong bản đóng gói |
 | BUG-04 Tiến trình chính báo `EPIPE: broken pipe` khi nơi mở app đóng trước | Đã sửa | `backend-client.cjs` ghi nhật ký vào `stderr` đã đóng. `electron/app/log-output.cjs` bỏ qua đúng lỗi này cho cả macOS và Windows. `tests/electron/app/log-output.test.cjs` tái hiện lỗi khi thiếu bản sửa |
 | TEST-02 `test:upgrade` khi nhiều phiên chạy cùng lúc | Cần theo dõi | Hai lần chạy với `build/backend` chung, backend dừng giữa chừng ở hai chỗ khác nhau (14/23 và 20/23 đạt). Chín bài từng trượt đạt 9/9 với một bản backend riêng (`VIETLATEX_TEST_BACKEND_EXE`), thoát mã 0. Chưa xác định được thứ đã dừng backend chung |
-| BE-01 Phiên backend: DATA-04 và nâng cấp đồng bộ cho cả macOS lẫn Windows | Chưa bắt đầu | Ghi tiến độ vào mục "Phiên backend" bên dưới |
+| BE-01 Phiên backend: DATA-04 và nâng cấp đồng bộ cho cả macOS lẫn Windows | Đã gỡ (23/12/2026) | Mục "Phiên backend" bên dưới chỉ còn là lịch sử |
 
 Kiểm tra chung sau mỗi việc: `npm run lint`, `npm run test:unit`, kịch bản `tests/ui` liên quan.
 
 ### Phiên backend
 
-Phạm vi: `electron/sync/`, `src/services/sync/`, `tests/electron/sync/`. Go backend không tham gia đồng bộ nên không đổi. Mã đồng bộ là JavaScript thuần, không có nhánh riêng cho macOS/Windows.
-
-**Hiện trạng DATA-04 (22/12/2026).** `reconcileTask` chỉ gộp ghi chú khác id khi bản thảo chỉ đổi ở một phía. Hai máy cùng sửa một tài liệu, dù khác trường (tiêu đề, cài đặt) hay khác đoạn văn, vẫn thành xung đột. Máy chủ cũng chỉ thử gộp khi tài liệu có ghi chú.
-
-**Kế hoạch:**
-
-1. Gộp theo trường: mỗi trường cấp cao của tài liệu (trừ `document` và `notes`) so ba chiều riêng. Một phía đổi thì lấy phía đó; cả hai đổi khác nhau thì vẫn là xung đột.
-2. Gộp bản thảo theo khối: `taskBase` gửi thêm digest từng khối cấp cao của `document.content`. Diff3 theo khối: vùng chỉ một phía sửa thì nhận; hai phía sửa cùng vùng khác nhau thì xung đột (giữ lựa chọn **Giữ cả hai** như cũ). Không gộp khối khi một phía dùng source LaTeX riêng hoặc đổi các trường source, vì bản thảo và source phải khớp nhau.
-3. Máy chủ luôn thử gộp khi có `taskBase`, không chỉ khi có ghi chú. Peer cũ gửi `taskBase` không có digest theo trường/khối thì giữ cách xử lý cũ.
-4. Test: unit cho gộp trường, gộp khối (sửa/chèn/xóa khác vùng), xung đột cùng vùng, source riêng, peer cũ; test hai máy LAN sửa hai đoạn khác nhau của cùng tài liệu được gộp không tạo xung đột.
-
-**Kết quả DATA-04 (22/12/2026): xong cả bốn bước.**
-
-- `src/services/sync/BlockMerge.js` (mới): diff3 trên digest khối cấp cao. Cắt phần đầu/cuối chung rồi tìm LCS; vượt 4 triệu ô thì trả xung đột thay vì tính lâu. Hai phía sửa hai khối liền kề mà không chèn/xóa thì gộp theo vị trí. Cùng chèn vào một chỗ là xung đột vì không có thứ tự an toàn. Tối đa 20.000 khối.
-- `src/services/sync/LanSyncData.js`: `taskBase` gửi thêm `fields` (digest từng trường) và `document` (digest vỏ tài liệu và từng khối). `reconcileTask` gộp trường độc lập, coi bản thảo cùng `sourceDraft`/`sourceEdited`/`sourceDraftBackup` là một nhóm: chỉ gộp khối khi không phía nào đổi source và không dùng source riêng. Base thiếu `fields` (peer cũ) hoặc digest sai kiểu thì giữ xung đột như trước. Ghi chú vẫn gộp theo id.
-- `electron/sync/lan-sync.cjs`: máy chủ thử gộp mọi thay đổi task có `taskBase`, không chỉ task có ghi chú. Đồng bộ Internet dùng chung dịch vụ này. Renderer (`rebaseSyncWorkspace`) cũng dùng `reconcileTask` nên sửa trong lúc chờ mạng được gộp theo cùng luật.
-- `docs/guides/LAN-SYNC.md`: mô tả lại khi nào được gộp, khi nào thành xung đột.
-- Test: `tests/electron/sync/task-merge.test.cjs` (mới, 6 test) và test hai máy LAN sửa hai đoạn và tên của cùng tài liệu trong `lan-sync.test.cjs`. Test tích hợp này đỏ khi trả điều kiện cũ của máy chủ, xanh với mã mới.
-
-Lệnh đã chạy: `npm run test:sync` 60/60; `npm run test:unit` 568 bài, 565 đạt, 3 bỏ qua; `npm run test:go` đạt (Go không đổi); ESLint trên mã và test đồng bộ đạt. `npm run lint` toàn repo lỗi 83 chỗ, tất cả trong `test-results/probe*.mjs` là tệp thăm dò của phiên giao diện (thư mục bị `.gitignore` nhưng ESLint vẫn quét); `npx eslint . --ignore-pattern "test-results/**"` đạt.
-
-Còn lại:
-
-- Chưa thử trên nhiều máy thật; test chạy nhiều peer qua HTTP cục bộ.
-- ~~Gộp chỉ ở mức khối cấp cao; `assets` chưa gộp theo tệp.~~ Đã làm ở đợt 2 bên dưới.
-- Peer phiên bản cũ không gửi digest theo trường/khối, nên sửa hai phía từ peer đó vẫn thành xung đột như trước.
-- Không có mục backend nào khác đang dở trong phạm vi này; các mục `Một phần` còn lại thuộc giao diện, hiệu năng hoặc phát hành.
-
-**Đợt 2 (22/12/2026), kế hoạch.** Người dùng yêu cầu gộp cả hai câu khác nhau trong cùng một đoạn và nâng cấp tiếp. Thử nghiệm cho thấy thêm một lỗ hổng: hai máy cùng thêm tài liệu vào một dự án thì `project:<id>` thành xung đột treo, dù cả hai tài liệu vẫn hiện.
-
-1. Gộp trong khối: với khối mà máy gửi đã sửa, `taskBase` gửi thêm cấu trúc digest lồng nhau (khối con, và câu với khối chứa chữ). Hai phía sửa cùng một đoạn thì diff3 theo câu; bảng, danh sách, trích dẫn khối thì diff3 đệ quy theo hàng/ô/mục. Chỉ gửi cho khối máy gửi đã đổi để giữ wire nhỏ; có trần số digest.
-2. Gộp bản ghi dự án: op của `project:` gửi kèm bản base (nhỏ, không chứa nội dung tài liệu). Gộp ba chiều tên, thứ tự tài liệu (thêm/xóa/đổi chỗ), từ điển cá nhân của dự án (thêm/bớt theo tập) và nghĩa ký hiệu (theo khóa).
-3. Gộp `assets` theo tên tệp (không phân biệt hoa thường), như ghi chú theo id.
-4. Test cho từng việc, cả unit và hai máy LAN.
-
-**Kết quả đợt 2 (22/12/2026): xong cả bốn bước.**
-
-- `src/services/sync/BlockMerge.js`: `blockDetail` dựng cấu trúc digest lồng nhau cho một khối (vỏ khối, digest khối con hoặc digest câu với khối chỉ chứa nút lá). `mergeNode` gộp vỏ khối ba chiều rồi gộp con: diff3 theo câu cho đoạn văn, đệ quy theo hàng/ô/mục cho bảng, danh sách. Tách câu sau `. ! ? …` kèm khoảng trắng, sau xuống dòng và `hardBreak`; ghép lại thì nối các nút chữ liền kề cùng định dạng. `mergeBlocks` nhận thêm hàm gộp một phần tử mà hai phía cùng sửa. Trần 100.000 digest và độ sâu 24, kiểm tra lại cả hai khi nhận.
-- `src/services/sync/LanSyncData.js`: `taskBase(task, digest, current)` chỉ gửi digest câu/khối con cho khối mà máy gửi đã sửa, để giữ wire nhỏ. Gửi thêm `assets` (digest theo tên tệp, không phân biệt hoa thường). Ghi chú và tài nguyên dùng chung `mergeKeyed`. `reconcileProject` (đợt 4: `reconcileRecord`) gộp tên, thứ tự tài liệu (diff3; nếu chồng nhau thì giữ thứ tự đang chia sẻ, bỏ ID bị xóa, đặt ID mới sau tài liệu đứng trước nó và sau phần phía kia vừa thêm), từ điển dự án theo tập và nghĩa ký hiệu theo khóa. `rebaseSyncWorkspace` dùng `reconcileProject`, nên đổi tên dự án từ máy khác không còn bị ghi đè khi máy này vừa thêm tài liệu trong lúc chờ mạng.
-- `electron/sync/lan-sync.cjs`: op của `project:` gửi base của bản ghi (đợt 4 đổi tên thành `recordBase`, dùng cả cho mẫu) (bản ghi dự án ở lần đồng bộ trước, không chứa nội dung tài liệu); máy chủ gộp task và dự án cùng một nhánh. Peer cũ không gửi `projectBase` nên vẫn thành xung đột như trước.
-- `docs/guides/LAN-SYNC.md`: cập nhật danh sách trường hợp được gộp.
-- Test: `task-merge.test.cjs` thêm 6 test (câu trong đoạn với định dạng đậm và xuống dòng, ô bảng/mục danh sách, chỉ gửi digest cho khối đã sửa và giới hạn độ sâu/số digest/chỉ số, tài nguyên theo tệp, bản ghi dự án, rebase đổi tên dự án). `lan-sync.test.cjs` thêm hai test hai máy: sửa hai câu của một đoạn (và cùng một câu vẫn là xung đột), cùng thêm tài liệu vào một dự án và đổi tên dự án. Trước đợt này kịch bản thêm tài liệu để lại xung đột `project:project-a` (đã thử bằng script tạm, đã xóa).
-
-Lệnh đã chạy: `npm run test:sync` 68/68; `npm run test:unit` 578 bài, 575 đạt, 3 bỏ qua; `npm run lint` đạt (tệp thăm dò của phiên giao diện đã được dọn); `npm run test:go` đạt (Go không đổi).
-
-Còn lại:
-
-- Chưa thử trên nhiều máy thật.
-- Tách câu theo dấu câu: viết tắt như "TS. Nguyễn" bị coi là hai câu. Chỉ làm gộp mịn hơn, không làm sai nội dung.
-- Hai máy sửa hai từ khác nhau của cùng một câu, hoặc cùng chèn câu/đoạn vào một vị trí, vẫn là xung đột.
-- Khối mà máy gửi đã sửa nhưng vượt trần 100.000 digest thì không có digest con; sửa cùng khối đó ở hai phía vẫn là xung đột.
-- ~~Xung đột mẫu chưa gộp theo trường.~~ Đã làm ở đợt 4.
-
-#### Hiệu năng backend và lộ trình nâng cấp (đợt 3, 22/12/2026)
-
-**Số đo ban đầu.** `node tests/benchmarks/sync-exchange-bench.cjs --rounds 7` (Windows, Node 24, host và client trong một tiến trình qua HTTP cục bộ, 20 tài liệu × 1.000 đoạn, workspace 4,1 MB, hồ sơ đồng bộ 12,4 MB): trung vị lượt poll rảnh 437 ms ở máy chủ và 725 ms ở máy khách; máy khách gửi một sửa đổi 1.754 ms; máy chủ nhận sửa đổi 768 ms. Renderer poll 5 giây một lần, nên tiến trình chính Electron bận gần 10–15% thời gian dù không ai sửa gì. Lưu ở `tests/benchmarks/results/sync-exchange-before.json`.
-
-Profile CPU: `structuredClone` (sao toàn bộ trạng thái để rollback và cho `pending`), `stableJSON` (tuần tự hóa cả baseline lẫn workspace mỗi lượt), `persist` (ghi lại 12,4 MB), `validateWorkspace` chạy hai lần mỗi lượt, `os.networkInterfaces` mỗi lần dựng trạng thái.
-
-**Làm ngay (BE-PERF-01 → 05), phạm vi `electron/sync`, `src/services/sync`:**
-
-1. BE-PERF-01 Lượt poll rảnh: không có thay đổi cục bộ và không có revision mới thì trả `workspace: null` (renderer đã bỏ qua trường hợp này), bỏ kiểm tra workspace, dựng lại workspace và sao chép record. Máy khách chỉ kiểm tra lại record khi máy chủ gửi record mới.
-2. BE-PERF-02 Chỉ kiểm tra snapshot khi có thay đổi; tuần tự hóa baseline một lần và giữ lại tới lần xác nhận sau.
-3. BE-PERF-03 Rollback và `pending` dùng bản sao nông: record, máy ghép và cache PDF chỉ thay entry chứ không sửa tại chỗ.
-4. BE-PERF-04 `bases` chỉ cần số revision: hồ sơ không còn chứa bản sao thứ ba của workspace. Hồ sơ cũ vẫn đọc được; bản cũ đọc hồ sơ mới cũng được vì chỉ dùng `.rev`.
-5. BE-PERF-05 Giữ danh sách địa chỉ mạng 10 giây thay vì hỏi hệ điều hành mỗi lần.
-
-Mỗi bước có test bảo vệ hành vi và chạy lại benchmark; kết quả sau ghi vào `tests/benchmarks/results/sync-exchange-after.json`.
-
-**Lộ trình (chưa làm, cần phiên khác hoặc quyết định):**
-
-- BE-PLAN-01 Renderer chỉ gửi tài liệu đã đổi kể từ lần xác nhận, hoặc bỏ hẳn lượt IPC khi workspace không đổi (`src/hooks/workspace/useWorkspaceSync.js`, thuộc phiên giao diện). Hiện mỗi 5 giây vẫn sao toàn bộ workspace qua IPC hai chiều.
-- BE-PLAN-02 Chuyển dịch vụ đồng bộ sang `utilityProcess` để tiến trình chính không bị chặn khi workspace rất lớn.
-- BE-PLAN-03 Hồ sơ đồng bộ v2: lưu theo record (mỗi tài liệu một tệp, hoặc nhật ký ghi nối) thay vì ghi lại cả tệp sau mỗi thay đổi. Cần di trú và test hạ cấp.
-- BE-PLAN-04 Pipeline biên dịch Go: đã có hàng đợi thích ứng, tiến trình XeLaTeX khởi động sẵn, cache PDF và gộp yêu cầu trùng. Bước tiếp theo nên đo bằng `npm run test:bench` trước: cache PDF trên đĩa qua lần khởi động, và biên dịch tăng dần theo chương (gắn với ACAD-06).
-- BE-PLAN-05 CI: tách job Ubuntu (Go/unit, UI, TeX) để chạy song song, thêm job Windows cho `test:go`/`test:unit`/`test:sync`, cache Playwright, và đưa benchmark đồng bộ vào cổng ngân sách như `bench-budget.json`. Tệp workflow đang có thay đổi của phiên khác nên chưa sửa.
-
-**Kết quả BE-PERF (22/12/2026): xong 01–05, thêm 06.**
-
-| Lượt (trung vị, 7 vòng) | Trước | Sau |
-| --- | ---: | ---: |
-| Máy chủ poll rảnh | 436,8 ms | 8,5 ms |
-| Máy khách poll rảnh | 724,9 ms | 53,7 ms |
-| Máy khách gửi một sửa đổi | 1.754,1 ms | 514,5 ms |
-| Máy chủ nhận sửa đổi | 767,9 ms | 147,0 ms |
-| Hồ sơ đồng bộ | 12,4 MB | 8,3 MB |
-
-Cùng máy, cùng lệnh; số liệu trong `tests/benchmarks/results/sync-exchange-{before,after}.json`. Lượt poll rảnh của máy khách còn lại chủ yếu là HTTP cục bộ, mã hóa và xử lý ở máy chủ.
-
-- `electron/sync/lan-sync.cjs`: lượt rảnh trả `workspace: null`; chỉ kiểm tra snapshot khi có thay đổi; máy khách chỉ kiểm tra lại record khi máy chủ gửi record mới; rollback/`pending` dùng bản sao nông (`checkpoint`); `bases` chỉ giữ revision; địa chỉ mạng giữ 10 giây.
-- BE-PERF-06 `src/services/sync/LanSyncData.js`: `sameRecord` so sánh cấu trúc, dừng ở khác biệt đầu tiên, không dựng chuỗi. `stableJSON` giữ nguyên vì digest gửi giữa các máy phải trùng khớp với phiên bản cũ. Renderer cũng dùng `sameRecord` nên lượt rebase/áp dụng phía renderer nhanh hơn mà không sửa mã giao diện.
-- `tests/benchmarks/sync-exchange-bench.cjs` (mới): `node tests/benchmarks/sync-exchange-bench.cjs [--tasks 20] [--paragraphs 1000] [--rounds 5] [--out tệp.json]`.
-- Test mới: poll rảnh trả `null` cho tới khi có dữ liệu mới, lượt chưa xác nhận vẫn được gửi lại, sửa cục bộ sau poll rảnh vẫn được kiểm tra và gửi, snapshot hỏng vẫn bị từ chối, hồ sơ chỉ giữ revision trong `bases`; thay đổi bị từ chối giữ nguyên record, xung đột và tệp hồ sơ; `sameRecord` khớp `stableJSON` trên 15 cặp giá trị (thứ tự khóa, khóa undefined, khóa số, mảng/đối tượng rỗng, kiểu khác nhau). Helper `sync` trong `lan-sync.test.cjs` bỏ qua xác nhận khi không có workspace, giống renderer.
-
-Lệnh đã chạy: `npm run test:sync` 71/71; `npm run test:unit` 581 bài, 578 đạt, 3 bỏ qua; `npm run test:go` đạt (Go không đổi). `npm run lint` lỗi chỉ ở `test-results/capture.mjs` của phiên giao diện; `npx eslint . --ignore-pattern "test-results/**"` đạt. Nên thêm `test-results/` vào danh sách bỏ qua của ESLint (tệp cấu hình ở gốc, ngoài phạm vi phiên này).
-
-Còn lại: chưa đo trong ứng dụng Electron đóng gói (IPC renderer ↔ main chưa nằm trong benchmark); lượt có thay đổi vẫn ghi lại cả hồ sơ hai lần (BE-PLAN-03); renderer vẫn gửi toàn bộ workspace mỗi 5 giây (BE-PLAN-01). Các mục BE-PLAN-01 → 05 ở trên là lộ trình, chưa làm.
-
-#### Đợt 4 (22/12/2026): làm nốt phần còn dở trong phạm vi backend
-
-**BE-PERF-07 Lượt có sửa đổi.** Profile sau đợt 3 cho thấy hai phần lớn: `validateWorkspace` gọi `sanitizeWorkspace`, hàm này sửa lại toàn bộ tài liệu chỉ để đếm dự án/tài liệu bị loại; và `persist` tuần tự hóa lại toàn bộ hồ sơ 8 MB sau mỗi thay đổi.
-
-- `workspaceShapeValid` thay `sanitizeWorkspace` trong `validateWorkspace`: cùng kết luận (sanitizer chỉ loại id sai/trùng và dự án rỗng, còn nội dung tài liệu thì chỉ sửa chứ không từ chối), nội dung tài liệu vẫn do `isValidDocument` kiểm khi nhận record. Test so kết luận của hai hàm trên 13 workspace hỏng/hợp lệ.
-- `isValidDocument` không chạy lại cho tài liệu đã kiểm (record được thay chứ không sửa tại chỗ).
-- `persist` tuần tự hóa mỗi record/baseline một lần (`WeakMap` theo đối tượng) và chỉ mã hóa UTF-8 một lần.
-- Giới hạn 128 MB đo kích thước từng tài liệu một lần (`workspaceBytes`), sai số tối đa vài byte so với `JSON.stringify`; có test.
-
-A/B xen kẽ 3 cặp cho riêng thay đổi đo kích thước: gửi sửa đổi 475/476/513 → 392/401/421 ms. Số liệu cuối (9 vòng) trong `sync-exchange-after.json`: poll rảnh máy chủ 10,3 ms, máy khách 16,9 ms, gửi sửa đổi 378 ms, nhận sửa đổi 124 ms. So với ban đầu: 437 / 725 / 1.754 / 768 ms. Máy đang chạy song song phiên khác nên từng lượt dao động ±30%.
-
-**Đồng bộ Internet.** `project-sync.cjs` dùng chung dịch vụ nên được hưởng lượt rảnh; test mới trong `project-sync.test.cjs` xác nhận poll rảnh qua relay trả `null`, sửa đổi từ máy chủ vẫn tới, dự án riêng giữ nguyên.
-
-**Gộp mẫu theo trường.** `reconcileProject` tổng quát thành `reconcileRecord` cho dự án và mẫu (`customTemplates`, `documentTemplates`); op gửi `recordBase` cho cả hai loại. Hai máy sửa tên và source của cùng một mẫu thì gộp; cùng sửa một trường vẫn là xung đột. Renderer rebase không tạo bản sao "— bản sao" khi gộp được. Test unit và test hai máy LAN.
-
-**BE-PLAN-04 Pipeline biên dịch Go, đã đo.** `npm run test:bench` (Windows, MiKTeX XeLaTeX, 3 vòng, bỏ cache): một lượt 1.655 ms; tham chiếu chéo 3.261 ms (1,97×, ngân sách 2,2×); tài liệu tham khảo 4.087 ms (2,47×, ngân sách 3,4×); hai yêu cầu trùng gộp thành một (1.484 ms); hai yêu cầu khác nhau song song 1.486 ms; 8/12 lượt dùng tiến trình XeLaTeX khởi động sẵn. Đều trong `bench-budget.json`. Thời gian chủ yếu nằm ở chính XeLaTeX, nên không sửa mã Go trong đợt này. Cache PDF trên đĩa và biên dịch tăng dần theo chương là tính năng mới, giữ trong lộ trình.
-
-Lệnh đã chạy sau đợt 4: `npm run lint` đạt toàn repo; `npm run test:go` đạt; `npm run test:sync` 76/76; `npm run test:unit` 586 bài, 583 đạt, 3 bỏ qua.
-
-**Còn lại sau đợt 4 (không làm được trong phạm vi phiên backend):**
-
-- BE-PLAN-01 (renderer gửi toàn bộ workspace mỗi 5 giây qua IPC): thuộc `src/hooks/workspace/useWorkspaceSync.js`, phiên giao diện.
-- BE-PLAN-02 (`utilityProcess`): cần sửa `electron/main.cjs` và `electron/preload.cjs`, ngoài phạm vi.
-- BE-PLAN-03 phần còn lại: lượt có thay đổi vẫn ghi lại cả hồ sơ (8 MB với workspace 4 MB) hai lần ở mỗi máy. Tuần tự hóa đã được cache; muốn bớt ghi đĩa cần định dạng hồ sơ v2 (theo record), kèm di trú và test hạ cấp.
-- BE-PLAN-05 (CI): tệp `.github/workflows/*.yml` đang có thay đổi chưa commit của phiên khác.
-- Chưa đo trong ứng dụng Electron đóng gói; không chạy app thật từ Claude vì AppData bị ảo hóa (MSIX).
-- Không gộp hai sửa đổi trong cùng một câu: cố ý, để tránh ghép từ sai nghĩa.
-
-#### Đợt 5 (22/12/2026): đồng bộ theo bản vá và tự hồi phục hồ sơ, kế hoạch
-
-**Vấn đề.** Mỗi lượt có sửa, máy khách gửi lại nguyên bản ghi tài liệu (cả bản thảo), còn máy chủ gửi lại nguyên bản ghi cho mọi máy, kể cả cho chính máy vừa gửi. Gõ trong tài liệu 1 MB qua relay Internet là khoảng 1 MB mỗi chiều mỗi 5 giây cho mỗi máy. Ngoài ra, hồ sơ đồng bộ hỏng (lỗi đĩa, phần mềm diệt virus, thư mục đồng bộ đám mây) làm dịch vụ dừng hẳn cho tới khi người dùng xử lý tay.
-
-1. BE-SYNC-01 Bản vá bản ghi: `recordPatch`/`applyRecordPatch` trong `LanSyncData.js` mô tả thay đổi của một tài liệu bằng các trường đổi và một đoạn cắt/chèn khối bản thảo (cắt phần đầu/cuối giống nhau). Kiểm tra hình dạng khi nhận.
-2. BE-SYNC-02 Giao thức delta hai chiều, bật theo cờ `deltaVersion: 1` mà mỗi phía quảng bá; phía cũ không thấy cờ thì vẫn gửi/nhận bản đầy đủ. Lên: máy khách gửi bản vá so với bản đã xác nhận, kèm digest bản đích; máy chủ dựng lại từ bản hiện tại hoặc bản ngay trước đó (giữ trong bộ nhớ), sai digest hoặc thiếu bản gốc thì yêu cầu gửi đầy đủ, không sửa gì. Xuống: máy chủ gửi bản vá khi máy khách đang giữ đúng bản ngay trước; máy khách áp dụng sai thì hỏi lại bản đầy đủ.
-3. BE-SYNC-03 Hồ sơ máy khách hỏng: giữ bản trước (`.bak`) khi ghi; khởi động mà tệp chính hỏng thì máy khách dùng khóa ghép từ bản dự phòng và đồng bộ lại từ đầu với máy chủ (mọi khác biệt thành xung đột giữ cả hai, không mất dữ liệu). Máy chủ là nguồn gốc revision nên không tự lùi về bản cũ; vẫn báo lỗi và giữ cả hai tệp.
-4. Đo byte truyền mỗi lượt trước/sau trong `sync-exchange-bench.cjs`; test cho từng việc, kể cả peer không có cờ delta.
-
-#### Đợt 5: kết quả (tạm gác theo yêu cầu người dùng ngày 22/12/2026)
-
-- BE-SYNC-01 xong: `recordPatch`/`applyRecordPatch` trong `LanSyncData.js`; test `record patches rebuild the target record and reject malformed input`.
-- BE-SYNC-02 xong: giao thức delta theo cờ `deltaVersion: 1`, hai chiều, máy cũ vẫn dùng bản đầy đủ; sai digest hoặc mất bản gốc thì gửi lại đầy đủ, không sửa gì. Test: `delta sync sends one paragraph each way...`, `the host sends patches only to peers that announce delta sync`. Benchmark (`sync-delta-before.json` → `sync-delta-after.json`, 20 tài liệu × 1.000 đoạn): máy khách gửi một sửa đổi 640.916 → 1.540 byte; máy khách nhận sửa đổi của máy chủ 275.292 → 1.028 byte; poll rảnh 484 → 524 byte. Thời gian CPU đo A/B xen kẽ 3 cặp: ngang nhau trong nhiễu.
-- BE-SYNC-03 xong: hồ sơ cũ thành `lan-sync-v1.json.bak` bằng đổi tên (không ghi thêm byte); máy khách hỏng hồ sơ thì tự dùng bản dự phòng và giữ tệp hỏng `lan-sync-v1.corrupt-*.json`; máy chủ không tự lùi. Test `a damaged client profile falls back to its backup...` (đã thử bỏ phần hồi phục thì test đỏ).
-- Đã chạy: `npm run lint` đạt; `npm run test:go` đạt; `npm run test:sync` 80/80; `npm run test:unit` 590 bài, 587 đạt, 3 bỏ qua; `git diff --check` đạt.
-- Chưa làm (tạm gác): cập nhật `docs/guides/LAN-SYNC.md` cho delta và bản dự phòng; thử trên nhiều thiết bị thật.
+Đợt 1–5 (DATA-04: gộp xung đột và nâng cấp đồng bộ) nói về mã đã xóa ngày 23/12/2026; bản ghi đầy đủ nằm trong tệp này ở commit `0da9d6b`. Các đợt còn lại bên dưới vẫn đang dùng.
 
 #### Đợt 6 (22/12/2026): tạm dừng đồng bộ, nhập Word/PDF thành bản thảo
 
@@ -371,3 +232,37 @@ Người dùng yêu cầu nhập PDF giữ cả công thức và bảng, dùng d
 - **Đo trên máy này (Windows, 16 luồng):** cài từ đầu 106 giây; PDF 8 trang 92 giây bằng CPU, 85 giây khi để MinerU tự chọn thiết bị, nên cố định CPU. Ba PDF mẫu có lớp chữ (tiếng Việt, hai cột tiếng Anh, có hình): công thức và bảng khớp bản gốc, biên dịch lại bằng XeLaTeX được cả ba.
 - **Kiểm tra:** `npm run lint` đạt; `npm run test:unit` 608 bài, 605 đạt, 3 bỏ qua (mới: `pdf-engine.test.cjs` 8 bài, `pdf-structure.test.mjs` 7 bài); `npm run test:sync` 80/80; `npm run test:word:roundtrip` đạt (Word giữ công thức và bảng qua Pandoc, không đổi); `npm run build` đạt. Trên giao diện web với lớp desktop giả lập: nhập ba PDF, gõ và chuyển tài liệu trong lúc chờ, hủy; đều đúng.
 - **Còn lại / giới hạn:** chưa chạy trong app Electron thật (hộp thoại hỏi cài, IPC) và chưa chạy trên macOS; bản khóa cho Mac chip Apple mới được kiểm tra là giải được phụ thuộc. Mac Intel chỉ lấy được chữ. OCR bản quét tiếng Việt mất dấu nhiều. Mô hình tải từ Hugging Face chưa khóa phiên bản. Mẫu thử ít và do LaTeX tạo; chưa thử PDF xuất từ Word hay bài báo dài. Xem [hướng dẫn](../guides/PDF-IMPORT.md).
+
+## Dọn dẹp toàn hệ thống — 23/12/2026
+
+Người dùng yêu cầu rà toàn bộ mã và tệp để làm app nhẹ, và đã chọn: xóa hẳn Bản cũ, xóa toàn bộ đồng bộ LAN/Internet, giữ Pandoc trong bộ cài. Bản đầy đủ cuối trước khi xóa là commit `0da9d6b`.
+
+- **Đã xóa:** mã, giao diện, test, benchmark, gói máy chủ trung chuyển và hướng dẫn của đồng bộ; giao diện Bản cũ; bốn lớp CSS đè nhau (gộp thành `src/styles/shell.css`); hơn 300 rule và khai báo CSS không còn tác dụng; `docs/archive/`; ba script đo một lần; phông MathLive trùng phông KaTeX; phông WOFF/TTF dự phòng; `dm-sans`, `newsreader`, `@electron/fuses`; dấu vết từng bước cuộn trong hai tệp kết quả đo ảnh.
+- **Số đo:** 603 → 551 tệp do git quản lý (tính cả hai tệp mới); mã JS/JSX/CSS/Python 48.966 → 43.329 dòng; giao diện đã dựng 7,6 → 6,8 MB; CSS 173 → 144 KB. `app.asar` bản Windows mới 7,3 MB.
+- **Kiểm tra trên Windows:** `npm run check:full` 36/37 đạt (unit 545 đạt, 3 bỏ qua); 32 test giao diện trình duyệt đạt; `test:preview-layout` và `test:pdf-restore` đạt; `desktop:build:win:dir` và `verify-win-package.mjs` đạt. So kiểu hiển thị 99 trạng thái trước và sau khi gộp CSS: khác biệt nhìn thấy chỉ do bỏ lựa chọn Bản cũ; phông khối mã bị lệch đã trả về như cũ, sau đó chưa chụp so lại.
+- **Test phải chuyển sang giao diện mới:** các bài Electron còn bấm menu Bản cũ; bài gộp PDF cần bấm xác nhận xuất; bài desktop mở ngăn thư viện vì chế độ chia đôi dưới 1680 px không có cột bên.
+- **Còn lại / giới hạn:** `test:go:race` không chạy được (máy này chưa bật cgo). Chưa dựng và chạy trên macOS; `mac-packaged-smoke.mjs` đã đổi bộ chọn nhưng chưa chạy. Dung lượng bộ cài gần như không đổi: khoảng 560 MB, trong đó Electron 237 MB và Pandoc 223 MB. Dữ liệu đồng bộ cũ trong hồ sơ người dùng được để nguyên, app không đọc nữa.
+
+### Đợt hai: mở từng tệp — cùng ngày
+
+Người dùng yêu cầu rà thêm một lượt, mở từng tệp. Cây mã được chia chín khu, đọc hết rồi mới sửa những phát hiện đã kiểm chứng.
+
+- **Đã dọn:** mười nút thanh công cụ luôn bị ẩn và ô cỡ chữ đi kèm; thuộc tính, ref và export không còn ai dùng; các hàm chép lặp (tên tệp an toàn, tải Blob, bỏ trích dẫn, tiểu từ trong họ, bỏ dấu khi tìm); khoảng 850 dòng CSS bị lớp sau đè; một độ đậm phông không dùng; việc lặp trong backend; test trùng; liên kết hỏng và câu còn nhắc đồng bộ trong tài liệu.
+- **Đổi nhỏ về hành vi:** bộ cài đã tải của bản đang dùng hoặc cũ hơn được xóa khi mở app; thư mục PDF tạm được dọn sau khi cửa sổ hiện; không xử lý lại bản lưu cũ khi tệp khôi phục đã mới nhất; câu báo lỗi trình cài đặt nêu đúng Windows hoặc macOS.
+- **Kiểm tra trên Windows:** phần chạy lại dùng một bản sao cây mã chụp khoảng 11:45, có cả phần backend đang sửa dở của phiên khác. Lint, ngân sách kiến trúc, unit (545 đạt, 3 bỏ qua, 0 lỗi) và Go đạt; 32/32 test giao diện trình duyệt đạt (hai bài trượt ở cây chính lúc đang bị sửa song song, đạt trên bản sao); phục hồi PDF, bố cục bản in và `desktop:build:win:dir` đạt. `check:full` đạt 36/37 tính cả các mục chạy lại: `test:stress` trượt khi máy đang tải nặng và một lần 1/144 do biên dịch quá 30 giây, lượt cuối 0/144 lỗi; `test:go:race` không chạy được vì chưa bật cgo.
+- **So giao diện:** chụp 99 trạng thái trước và sau khi xóa CSS. Hai rule còn sống bị xóa nhầm (viền tài liệu đang mở trong thư viện, góc bo thanh tab Khung tài liệu) đã trả lại; chụp lại không còn điểm ảnh khác mốc. Chưa chụp được ngăn AI, trạng thái rê chuột/tiêu điểm và bản in.
+- **Còn lại / giới hạn:** chưa dựng trên macOS. Sau các lượt kiểm tra trên, cây mã còn được các phiên khác sửa tiếp, nên cần chạy lại trước khi commit.
+- **Thấy khi đọc, chưa sửa vì đổi hành vi:** lỗi ảnh chỉ hiện ở trình soạn trực quan (màn Mã và CV không thấy); lệnh "Xuất PDF" trong bảng lệnh từ chối bản PDF đã tạo còn mới; nhảy tiêu đề đếm cả tiêu đề lồng trong khối; bản xem trước gợi ý công thức chèn LaTeX chưa thoát vào HTML khi KaTeX chưa tải; kiểm tra trong Công cụ dự án chạy lại theo mỗi lần app vẽ lại.
+
+## Lược bớt giao diện và PDF tiếng Anh — 23/12/2026
+
+Người dùng duyệt sáu mục lược bớt sau đợt rà soát giao diện, và yêu cầu mọi chữ app tự sinh trong PDF là tiếng Anh.
+
+- **PDF:** tiêu đề tóm tắt luôn là "Abstract" (bỏ lựa chọn "Tóm tắt"), mẫu báo cáo mở đầu bằng "Introduction", danh mục xuất ra là "List of Symbols" và "List of Abbreviations". Nội dung người dùng gõ giữ nguyên.
+- **Chế độ xem:** Viết · Mã · PDF và Đối chiếu; Soi chỉ còn trong menu Xem; menu và bảng lệnh dùng cùng tên.
+- **Bỏ ngăn "Thư mục và mục lục".** Khi không có cột bên, nút cạnh tên tài liệu mở menu mục lục và tài liệu cùng thư mục. Quản lý thư mục nằm ở màn hình chính.
+- **Gọn:** thẻ khối bỏ kiểu đoạn, căn lề, danh sách (còn ở thanh trên và menu Định dạng); thanh dưới bỏ số khối, dòng LaTeX, số công thức; "Trang và tác giả" bỏ khỏi menu Định dạng; bỏ nút đổi nền ở cột bên, màn hình chính và menu trạng thái (còn ở menu Xem và Cài đặt; chế độ tập trung và CV giữ nút).
+- **Trạng thái PDF:** chưa tạo, chưa cập nhật, đã cập nhật, đang tạo, có lỗi.
+- **Theo phản hồi khi dùng thử:** thanh trên thêm danh sách đánh số và nút căn lề; thẻ khối bỏ "Chèn trích dẫn". Cột bên thu gọn được (nút ô vuông chia đôi hoặc menu Xem → Cột bên), app nhớ lựa chọn.
+- **Kiểm tra trên Windows:** unit đạt; 32/32 test giao diện trình duyệt đạt; desktop smoke, đánh số tiêu đề, phục hồi PDF, gộp PDF và bố cục bản in đạt; `npm run lint` và ngân sách kiến trúc đạt. Một bài PDF được sửa theo việc bỏ thuộc tính `pageCount` của đợt dọn dẹp trước.
+- **Còn lại / giới hạn:** chưa chạy trên macOS. Bảy lỗi từ đợt rà soát chưa sửa, gồm: chèn từ menu khi đang ở màn Mã làm mất phần mã tự sửa; bấm trạng thái PDF khi đối chiếu làm đóng khung PDF.

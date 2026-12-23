@@ -1,33 +1,19 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { useMedia } from '../app/useMedia.js'
 import { createMarginStore } from '../../editor/MarginStore.js'
 
 // Room for the side column: beside one page, and beside two.
 const columnQuery = '(min-width: 1240px)', splitColumnQuery = '(min-width: 1680px)'
 
-function useMedia(query) {
-  const [matches, setMatches] = useState(() => window.matchMedia(query).matches)
-  useLayoutEffect(() => {
-    const media = window.matchMedia(query)
-    const change = event => setMatches(event.matches)
-    media.addEventListener('change', change)
-    return () => media.removeEventListener('change', change)
-  }, [query])
-  return matches
-}
-
-// The "Một trang, ba lớp" interface and its own view state. The classic
-// interface stays available from Cài đặt → Giao diện.
+// View state of the "Một trang, ba lớp" interface.
 export function useSheetUi(store) {
-  const [ui, setUiState] = useState(() => store.readText('latex-ui', 'sheet') === 'classic' ? 'classic' : 'sheet')
+  const [sideHidden, setSideHidden] = useState(() => store.readText('latex-side-hidden', '') === '1')
   const [lens, setLens] = useState(null)
-  const [libraryOpen, setLibraryOpen] = useState(false)
   const [timelineOpen, setTimelineOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
-  const [commandTool, setCommandTool] = useState(null)
   const wide = useMedia(columnQuery), roomy = useMedia(splitColumnQuery)
   const marginRef = useRef(null)
   if (!marginRef.current) marginRef.current = createMarginStore()
-  useLayoutEffect(() => { document.documentElement.dataset.ui = ui }, [ui])
-  const setUi = value => { setUiState(value); store.writeText('latex-ui', value) }
-  return { ui, setUi, sheet: ui === 'sheet', lens, setLens, wide, roomy, margin: marginRef.current, libraryOpen, setLibraryOpen, timelineOpen, setTimelineOpen, exportOpen, setExportOpen, commandTool, setCommandTool }
+  const toggleSide = () => { store.writeText('latex-side-hidden', sideHidden ? '' : '1'); setSideHidden(!sideHidden) }
+  return { sideHidden, toggleSide, lens, setLens, wide, roomy, margin: marginRef.current, timelineOpen, setTimelineOpen, exportOpen, setExportOpen }
 }

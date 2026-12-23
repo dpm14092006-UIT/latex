@@ -23,7 +23,6 @@ export function useWorkspacePersistence({
   const latestWorkspaceRef = useRef(null)
   latestWorkspaceRef.current = {
     version: 1,
-    projects: workspace.projects,
     activeProjectId: workspace.activeProjectId,
     activeTaskId,
     title,

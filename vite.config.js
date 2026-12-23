@@ -1,29 +1,19 @@
 import { defineConfig } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { cpSync, mkdirSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { prepareSpellcheckAssets } from './scripts/prepare-spellcheck-assets.mjs'
 import { rendererEntryBudget } from './scripts/renderer-entry-budget.mjs'
 
-const mathliveAssets = {
-  name: 'mathlive-local-assets',
-  buildStart() {
-    mkdirSync(resolve('public/mathlive'), { recursive: true })
-    cpSync(resolve('node_modules/mathlive/fonts'), resolve('public/mathlive/fonts'), { recursive: true })
-  },
-}
-
 const isDesktopBuild = process.env.BUILD_DESKTOP_APP === 'true'
-// Chromium supports WOFF2. Remove only KaTeX fallback URLs that follow a
-// WOFF2 source, before Vite emits one copy of each font in all three formats.
-const katexFonts = {
-  name: 'katex-woff2',
+// Chromium supports WOFF2. Drop the older formats that follow a WOFF2 source in
+// the KaTeX and Fontsource stylesheets, so Vite emits one copy of each font.
+const woff2Only = {
+  name: 'woff2-only-fonts',
   apply: 'build',
   enforce: 'pre',
   transform(css, id) {
-    if (!id.endsWith('/katex/dist/katex.min.css')) return
-    return css.replace(/(format\("woff2"\)),url\(fonts\/KaTeX_[\w-]+\.woff\) format\("woff"\),url\(fonts\/KaTeX_[\w-]+\.ttf\) format\("truetype"\)/g, '$1')
+    if (!/node_modules\/(?:katex|@fontsource(?:-variable)?)\/.*\.css$/.test(id)) return
+    return css.replace(/(format\((["'])woff2\2\)),\s*url\([^)]+\.woff\) format\((["'])woff\3\)(?:,\s*url\([^)]+\.ttf\) format\((["'])truetype\4\))?/g, '$1')
   },
 }
 const desktopContentSecurityPolicy = {
@@ -37,7 +27,7 @@ const desktopContentSecurityPolicy = {
 
 export default defineConfig({
   base: './',
-  plugins: [{ name: 'spellcheck-local-assets', buildStart() { prepareSpellcheckAssets() } }, mathliveAssets, katexFonts, tailwindcss(), react(), desktopContentSecurityPolicy, rendererEntryBudget],
+  plugins: [{ name: 'spellcheck-local-assets', buildStart() { prepareSpellcheckAssets() } }, woff2Only, tailwindcss(), react(), desktopContentSecurityPolicy, rendererEntryBudget],
   server: {
     watch: {
       ignored: [
@@ -47,14 +37,6 @@ export default defineConfig({
         '**/build/**',
       ],
     },
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:4317',
-        headers: process.env.VIETLATEX_API_TOKEN ? { 'X-Vietlatex-Token': process.env.VIETLATEX_API_TOKEN } : {},
-      },
-    },
-  },
-  preview: {
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:4317',

@@ -80,6 +80,19 @@ test('DOI and ISBN searches match metadata locally across paginated items', asyn
   await assert.rejects(searchZotero({query:'doi:',searchField:'doi'}),/DOI hợp lệ/)
 })
 
+test('items without a title do not end or shift Zotero paging', async () => {
+  const library = Array.from({length:250},(_,index)=>({title:index === 40 ? '' : 'Item ' + index,DOI:'10.7777/item.' + index}))
+  const request = async url => {
+    if (url.pathname.endsWith('/collections') || url.pathname.endsWith('/tags')) return facetResponse(url)
+    const start = Number(url.searchParams.get('start')), limit = Number(url.searchParams.get('limit'))
+    return Response.json(library.slice(start,start + limit),{headers:{'Total-Results':'250'}})
+  }
+  assert.deepEqual((await searchZotero({query:'10.7777/item.180',searchField:'doi'},request)).items.map(item=>item.title),['Item 180'])
+  const page = await searchZotero({start:30},request)
+  assert.deepEqual([page.items.length,page.items[0].title,page.items.at(-1).title,page.next],[14,'Item 30','Item 44',45])
+  assert.equal((await searchZotero({start:235},request)).next,null)
+})
+
 test('Zotero errors are actionable and oversized responses are refused', async () => {
   await assert.rejects(searchZotero({ start: -1 }), /không hợp lệ/)
   await assert.rejects(searchZotero({}, async () => new Response('', { status: 403 })), /Advanced/)

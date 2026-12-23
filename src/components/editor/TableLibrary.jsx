@@ -84,8 +84,7 @@ export default function TableLibrary({ editor, onClose }) {
     return () => editor.off('transaction', refresh)
   }, [editor])
 
-  // The dialog is modal and LAN updates are held while it is open, so the
-  // table keeps its position; it is still re-checked before every change.
+  // The dialog is modal, so the table keeps its position; it is still re-checked before every change.
   const table = useMemo(() => {
     if (!editor || !editing) return null
     const node = editor.state.doc.nodeAt(tablePos)

@@ -105,7 +105,6 @@ export function useSlashMenu({ editor, enabled, isAvailable, onApply }) {
 
   return {
     menu: enabled ? menu : null,
-    close,
     apply: command => apply(command),
     setActive: index => { if (menuRef.current && menuRef.current.active !== index) update({ ...menuRef.current, active: index }) },
   }

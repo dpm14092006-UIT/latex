@@ -323,3 +323,24 @@ func TestCompileRecordsDuration(t *testing.T) {
 		t.Fatalf("compile samples %v, want 1", count)
 	}
 }
+
+func TestMaintenanceIsBusyOnlyWhileCompilingOrWarm(t *testing.T) {
+	s := newLatexService()
+	defer s.cancelAll()
+	s.warm.spawn = func() (*warmTeX, string) { return nil, "" }
+	if s.busy() {
+		t.Fatal("a new service has nothing to maintain")
+	}
+	if err := s.queue.acquire(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !s.busy() {
+		t.Fatal("an active compile needs maintenance")
+	}
+	s.queue.release()
+	s.warm.config = warmConfig{mode: "auto", size: 1}
+	s.warm.take()
+	if !s.busy() {
+		t.Fatal("an active warm pool needs maintenance")
+	}
+}

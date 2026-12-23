@@ -8,7 +8,6 @@ import { combineSpellcheckWords, parsePersonalWords, sanitizeSpellcheckSettings,
 import { sanitizeSettings } from '../../../src/services/document/DocumentSettings.js'
 import { sanitizeProjectSpellcheckWords } from '../../../src/services/workspace/WorkspaceSanitizer.js'
 import { createTask, createProject, sanitizeWorkspace } from '../../../src/services/workspace/WorkspaceData.js'
-import { workspaceRecords, recordsWorkspace } from '../../../src/services/sync/LanSyncData.js'
 
 const us = new SpellcheckEngine(en.aff.toString(), en.dic.toString())
 const uk = new SpellcheckEngine(gb.aff.toString(), gb.dic.toString())
@@ -59,7 +58,7 @@ test('settings and personal imports validate old/new documents', () => {
   assert.deepEqual(workspace.projects[0].tasks[0].settings.spellcheck, { enabled: true, locale: 'en-GB' })
   assert.deepEqual(new Set(workspace.projects[0].spellcheckWords), new Set(['ĐạoHàm', 'ViệtHoá']))
   assert.deepEqual(workspace.projects[0].tasks[1].settings.spellcheck, { enabled: false, locale: 'en-US' })
-  const roundtrip = recordsWorkspace(workspaceRecords(workspace), workspace)
+  const roundtrip = sanitizeWorkspace(JSON.parse(JSON.stringify(workspace)))
   assert.deepEqual(roundtrip.projects[0].tasks[0].settings.spellcheck, task.settings.spellcheck)
   assert.deepEqual(roundtrip.projects[0].spellcheckWords, workspace.projects[0].spellcheckWords)
   assert.equal(roundtrip.projects[0].tasks.length, 2)

@@ -17,17 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26.8'
-          cache-dependency-path: backend/go.mod
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24.21.0
-          cache: npm
-      - run: npm install --global npm@11.12.1
-      - run: npm ci
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/setup
       - run: npm run test:go
       - run: npm run test:go:race
       - run: npm run lint
@@ -52,22 +43,14 @@ jobs:
           UI_TEST_BROWSER: chromium
       - run: npm run test:spellcheck:bench
       - run: npm run audit:ci
+      - run: npm run audit:go
 
   macos:
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26.8'
-          cache-dependency-path: backend/go.mod
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24.21.0
-          cache: npm
-      - run: npm install --global npm@11.12.1
-      - run: npm ci
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/setup
       - run: npm run test:go
       - run: npm run lint
       - run: npm run test:unit
@@ -79,14 +62,6 @@ jobs:
       - run: npm run test:project-tabs
         env:
           UI_TEST_BROWSER: chromium
-      # The LAN check compiles a real PDF on the sender; the unpackaged desktop
-      # app finds the same TinyTeX bundle the DMG ships in tools/tex.
-      - uses: actions/cache@v4
-        with:
-          path: tools/tex
-          key: macos-tinytex-${{ hashFiles('packaging/mac/setup-tex.mjs', 'packaging/assets/fontspec/**') }}
-      - run: npm run setup:tex
-      - run: npm run test:sync:desktop
       - run: npm run test:quit-failure
       - name: Build universal Mac test installer
         if: github.event_name == 'workflow_dispatch'
@@ -94,7 +69,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.event_name == 'workflow_dispatch'
         with:
           name: macos-universal-test-installer
@@ -106,17 +81,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26.8'
-          cache-dependency-path: backend/go.mod
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24.21.0
-          cache: npm
-      - run: npm install --global npm@11.12.1
-      - run: npm ci
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/setup
       - run: npm run test:go
       - run: npm run lint
       - run: npm run test:unit
@@ -127,7 +93,7 @@ jobs:
       - run: npm run test:spellcheck:desktop
         env:
           DESKTOP_EXE: artifacts/win-package/win-unpacked/Viet Latex Studio.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.event_name == 'workflow_dispatch'
         with:
           name: windows-x64-test-installer
@@ -139,17 +105,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26.8'
-          cache-dependency-path: backend/go.mod
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24.21.0
-          cache: npm
-      - run: npm install --global npm@11.12.1
-      - run: npm ci
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/setup
       - name: Install XeLaTeX
         run: bash scripts/ci-install-xelatex.sh
       - name: Benchmark compile speed
@@ -158,7 +115,7 @@ jobs:
           BENCH_ROUNDS: '5'
           BENCH_ENFORCE: '1'
           BENCH_OUTPUT: bench-result.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: compile-benchmark

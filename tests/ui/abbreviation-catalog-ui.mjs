@@ -27,7 +27,8 @@ try {
   await page.goto(server.resolvedUrls.local[0])
   await page.locator('.tiptap').waitFor()
   await page.keyboard.press('Control+k')
-  await page.getByRole('button', { name: /Kiểm tra dự án trước/ }).click()
+  await page.getByRole('combobox', { name: 'Tìm lệnh' }).fill('kiem tra du an')
+  await page.getByRole('option', { name: /Kiểm tra dự án trước/ }).click()
   const dialog = page.locator('.mono-command')
   await dialog.getByText('Danh mục từ viết tắt · 2').waitFor()
   await dialog.getByText(/CPU.*Dùng trước định nghĩa 1 lần/).waitFor()
@@ -37,7 +38,7 @@ try {
   const download = await downloadPromise
   const path = await download.path()
   const contents = await readFile(path, 'utf8')
-  assert.match(contents, /\\section\*\{Danh mục từ viết tắt\}/)
+  assert.match(contents, /\\section\*\{List of Abbreviations\}/)
   assert.match(contents, /\\item\[CPU\] Central Processing Unit/)
   assert.doesNotMatch(contents, /\\item\[GPU\]/)
   assert.deepEqual(errors, [])

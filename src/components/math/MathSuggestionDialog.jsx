@@ -3,16 +3,8 @@ import { Check, RefreshCw, ScanSearch, X } from 'lucide-react'
 import { closeHistory } from '@tiptap/pm/history'
 import { useEditorState } from '@tiptap/react'
 import { useState } from 'react'
+import { renderFormula } from '../../services/math/FormulaHtml.js'
 import { scanMathDocument } from '../../services/math/MathSuggestionScanner.js'
-
-function preview(renderer, latex, displayMode) {
-  if (!renderer) return latex
-  try {
-    return renderer.renderToString(latex, { throwOnError: false, displayMode, trust: false })
-  } catch {
-    return latex
-  }
-}
 
 function runScan(editor) {
   if (editor.view.composing) return { doc: null, suggestions: [], truncated: false, scannedBlocks: 0 }
@@ -110,7 +102,7 @@ export default function MathSuggestionDialog({ editor, katexRenderer, onClose })
               <p className="math-suggestion-context">…{item.context}…</p>
               <p className="math-suggestion-source"><code>{item.source}</code></p>
               <p className="studio-dialog-note">{item.reason}</p>
-              <div className="studio-preview-box math-suggestion-preview" dangerouslySetInnerHTML={{ __html: preview(katexRenderer, item.latex, mode === 'block') }} />
+              <div className="studio-preview-box math-suggestion-preview" dangerouslySetInnerHTML={{ __html: renderFormula(katexRenderer, item.latex, mode === 'block') }} />
               <div className="math-suggestion-mode toggle-choice-row"><span>Kiểu chèn</span>{item.blockEligible
                 ? <ToggleChoice label={`Kiểu chèn ${item.source}`} value={mode} disabled={stale} options={[['inline', 'Trong dòng'], ['block', 'Dòng riêng, căn giữa']]} onChange={value => setModes(previous => ({ ...previous, [item.id]: value }))} />
                 : <span className="toggle-choice-static" aria-label={`Kiểu chèn ${item.source}`} data-value="inline">Trong dòng</span>}</div>

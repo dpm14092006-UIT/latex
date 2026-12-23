@@ -1,6 +1,7 @@
 import { TextSelection } from '@tiptap/pm/state'
 import { closeHistory } from '@tiptap/pm/history'
 import { citationKeys } from './Bibliography.js'
+import { removeCitation } from './CitationTransactions.js'
 
 // Adding a citation never replaces the prose selected to provide context.
 export function citationEditTransaction(state, { keys, mode = 'parenthetical', editing = null, insertionSelection = null }) {
@@ -12,12 +13,7 @@ export function citationEditTransaction(state, { keys, mode = 'parenthetical', e
     const node = state.doc.nodeAt(editing.pos)
     if (node?.type.name !== 'citation' || (editing.node && node !== editing.node)) throw Error('Trích dẫn đã thay đổi. Hãy mở lại để sửa.')
     if (unique.length) tr.setNodeMarkup(editing.pos, undefined, { ...node.attrs, key: unique.join(','), mode })
-    else if (node.attrs.sourceText) {
-      const marks = node.marks.filter(mark => mark.type.name !== 'bold')
-      const bold = state.schema.marks.bold?.create()
-      if (bold) marks.push(bold)
-      tr.replaceWith(editing.pos, editing.pos + node.nodeSize, state.schema.text(node.attrs.sourceText, marks))
-    } else tr.delete(editing.pos, editing.pos + node.nodeSize)
+    else removeCitation(tr, state.schema, editing.pos, editing.pos + node.nodeSize, node.attrs.sourceText, node.marks)
     return closeHistory(tr)
   }
   if (!unique.length) return null

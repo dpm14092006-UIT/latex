@@ -10,10 +10,12 @@ window.fetch = async input => String(input).includes('mock.pdf')
 window.__pdfRenderTasks = []
 
 window.__pdfApiRef = { current: null }
+const controls = document.body.appendChild(document.createElement('div'))
 createRoot(document.getElementById('root')).render(React.createElement(PdfViewer, {
   src: 'mock.pdf',
   imageCount: 0,
   imageFocusKey: '',
   imageSyncWarning: '',
   apiRef: window.__pdfApiRef,
+  controlsSlot: controls,
 }))

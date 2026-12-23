@@ -4,7 +4,7 @@ import { chromium } from 'playwright'
 import { createServer, preview } from 'vite'
 import { createTask, createProject } from '../../src/services/workspace/WorkspaceData.js'
 import { sanitizeSettings } from '../../src/services/document/DocumentSettings.js'
-import { useClassicUi } from '../support/classic-ui.mjs'
+import { openDocument } from '../support/sheet-ui.mjs'
 
 const output = 'artifacts/spellcheck-ui'
 await mkdir(output, { recursive: true })
@@ -42,7 +42,6 @@ try {
     localStorage.setItem('latex-theme', 'light')
     localStorage.setItem('latex-theme-default-migrated', '1')
   }, fixture)
-  await useClassicUi(page)
   await page.goto('http://127.0.0.1:5198')
   const spellDrawer = () => page.getByRole('complementary', { name: 'Chính tả' })
   const openSpellDrawer = async () => { if (!await spellDrawer().count()) await page.getByTestId('rail-spell').click(); await spellDrawer().waitFor() }
@@ -145,10 +144,10 @@ We recieve teh result. $recieve$ \cite{recieve} \textbf{seperate}
   await source.locator('.spellcheck-error').filter({ hasText: 'teh' }).click()
   await page.getByRole('dialog', { name: 'Gợi ý chính tả: teh' }).getByRole('button', { name: 'Bỏ qua từ trong phiên tài liệu', exact: true }).click()
   await page.waitForFunction(() => ![...document.querySelectorAll('.cm-content .spellcheck-error')].some(node => node.textContent === 'teh'))
-  await page.locator('.mono-doc-item', { hasText: 'Second document' }).click()
+  await openDocument(page, 'Second document')
   assert.equal(await page.getByLabel('Bật kiểm tra chính tả tiếng Anh', { exact: true }).isChecked(), false)
   await page.waitForFunction(() => document.querySelectorAll('.spellcheck-error').length === 0)
-  await page.locator('.mono-doc-item', { hasText: 'A recieve title' }).click()
+  await openDocument(page, 'A recieve title')
   await source.locator('.spellcheck-error').filter({ hasText: 'teh' }).waitFor()
   await checkSpelling()
   await page.screenshot({ path: `${output}/${production ? 'production' : 'desktop'}.png` })

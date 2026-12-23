@@ -13,6 +13,7 @@ import { unzipSync, strFromU8 } from 'fflate'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { createPresetTable, TABLE_PRESETS } from '../../src/services/tables/TableStyles.js'
 import { builtInDocumentTemplates, toLatex } from '../../src/services/latex/DocumentSerializer.js'
+import { openMenu } from '../../tests/support/sheet-ui.mjs'
 
 const require = createRequire(import.meta.url)
 const pkg = require('../../package.json'), config = require('./electron-builder.config.cjs')
@@ -79,12 +80,13 @@ try {
   assert.equal(environment.platform, 'darwin')
   assert.equal(await page.evaluate(() => window.desktopAPI.platform), 'darwin')
   await page.getByRole('button', { name: 'In đậm (⌘+B)', exact: true }).first().waitFor()
-  assert.match(await page.locator('.doc-command kbd').innerText(), /⌘\s*K/)
+  assert.match(await page.getByRole('button', { name: 'Mở tìm lệnh' }).getAttribute('title'), /⌘\s*\+?\s*K/)
   assert.equal(environment.version, pkg.version)
   assert.equal(environment.compiler.available, true, JSON.stringify(environment))
   assert.equal(environment.word.available, true, JSON.stringify(environment))
   assert.ok(environment.compiler.executable.includes('.app/Contents/Resources/tex/'), 'uses bundled TeX without Terminal PATH')
-  await page.getByTestId('rail-frame').click()
+  await openMenu(page, 'format')
+  await page.getByRole('menuitem', { name: /^Khung tài liệu/ }).click()
   const documentFrame = page.locator('#document-frame')
   await documentFrame.getByRole('tab', { name: 'Trang & lề', exact: true }).click()
   await documentFrame.getByRole('img', { name: /^Sơ đồ trang/ }).waitFor()
@@ -207,7 +209,7 @@ try {
   assert.match(JSON.stringify(saved), /MacBook — đã lưu trước khi đóng/)
   page = await launch()
   assert.equal(await page.getByTestId('doc-title').inputValue(), 'MacBook — đã lưu trước khi đóng')
-  await page.getByTestId('layout-write').click()
+  await page.getByTestId('kind-draft').click()
   assert.match(await page.locator('.tiptap').innerText(), /Tài liệu tiếng Việt/)
   await page.evaluate(() => window.close())
   await delay(500)

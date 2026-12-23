@@ -31,11 +31,12 @@ test('legacy documents keep abstract disabled and custom templates receive one c
   assert.equal(sanitizeSettings({}).abstractEnabled, false)
   assert.doesNotMatch(toLatex(starter, 'Old').latex, /\\begin\{abstract\}/)
   const template = String.raw`\documentclass{article}\begin{document}\maketitle\begin{abstract}Old placeholder\end{abstract}{{content}}\end{document}`
-  const { latex } = toLatex(starter, 'New', template, { abstractEnabled: true, abstract: 'New summary', abstractTitle: 'Tóm tắt' })
+  const { latex } = toLatex(starter, 'New', template, { abstractEnabled: true, abstract: 'New summary', abstractTitle: 'Tóm tắt' }) // an older saved choice
   assert.equal(latex.match(/\\begin\{abstract\}/g)?.length, 1)
   assert.doesNotMatch(latex, /Old placeholder/)
   assert.match(latex, /New summary/)
-  assert.match(latex, /\\bfseries Tóm tắt/)
+  assert.match(latex, /\\bfseries Abstract/)
+  assert.doesNotMatch(latex, /Tóm tắt/)
 })
 
 test('serializer escapes ordinary text and defines package-free strikethrough formatting', () => {

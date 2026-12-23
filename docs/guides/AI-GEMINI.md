@@ -8,7 +8,7 @@ Các gói trả phí trong ứng dụng của Google, OpenAI và Anthropic chỉ
 
 ## Cài đặt
 
-1. Mở **Quản lý → Trợ lý AI → Mở Google AI Studio**, tạo API key.
+1. Mở **Công cụ → Trợ lý AI → Mở Google AI Studio**, tạo API key.
 2. Dán key, bấm **Kiểm tra và lưu**. App gọi thử danh sách model để xác nhận key trước khi lưu.
 3. Mặc định chọn model Flash ổn định mới nhất; có thể đổi trong ô **Model**.
 
@@ -18,7 +18,7 @@ Tệp chỉ giải mã được bằng tài khoản hệ điều hành đã tạ
 
 ## Sử dụng
 
-Bấm **Trợ lý AI** trên thanh công cụ (cạnh Chính tả tiếng Anh):
+Mở **Công cụ → Trợ lý AI**:
 
 | Thao tác | Nội dung gửi đi | Kết quả |
 | --- | --- | --- |

@@ -749,3 +749,7 @@ func TestValidateWordASTAllowsOnlyExactPageBreak(t *testing.T) {
 		}
 	}
 }
+
+// Shorthands for cache tests that do not care about block positions.
+func (c *pdfCache) get(key string) []byte       { return c.getLayout(key, nil) }
+func (c *pdfCache) put(key string, data []byte) { c.putLayout(key, data, "") }

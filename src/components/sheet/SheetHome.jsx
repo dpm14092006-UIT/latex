@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, Check, ChevronDown, FilePlus2, FileText, Folder, MoreHorizontal, Pencil, Plus, RefreshCw, Settings2 } from 'lucide-react'
+import { ArrowRight, Check, ChevronDown, FilePlus2, FileText, Folder, MoreHorizontal, Pencil, Plus, Settings2 } from 'lucide-react'
 import HomeSelection from './HomeSelection.jsx'
 import HomeStreams from '../shared/HomeStreams.jsx'
 import PopoverMenu from '../shared/PopoverMenu.jsx'
-import { ThemeToggle } from '../shared/ToggleChoice.jsx'
 import { matchesSearchQuery } from '../../services/editing/TextSearch.js'
 
 const COVER_LENGTH = 2600
@@ -48,7 +47,7 @@ function Cover({ row, current, onOpen, menu, picking, picked, onPick }) {
 }
 
 // Start screen: name a new document, or pick one from the shelf.
-export default function SheetHome({ onStream, projects, activeProjectId, activeTaskId, templates, newMenu, onOpen, onCreate, onNewFolder, onAction, onBulk, onOpenSettings, onOpenSync, onClose, theme, onToggleTheme }) {
+export default function SheetHome({ notices, onStream, projects, activeProjectId, activeTaskId, templates, newMenu, onOpen, onCreate, onNewFolder, onAction, onBulk, onOpenSettings, onClose }) {
   const [name, setName] = useState('')
   const [template, setTemplate] = useState('')
   const [folder, setFolder] = useState('')
@@ -118,12 +117,11 @@ export default function SheetHome({ onStream, projects, activeProjectId, activeT
       </nav>
       <div className="side-settings">
         <button type="button" onClick={onOpenSettings}><Settings2 size={15} />Cài đặt</button>
-        {onOpenSync && <button type="button" className="sheet-icon" onClick={onOpenSync} title="Đồng bộ với thiết bị khác" aria-label="Đồng bộ"><RefreshCw size={16} /></button>}
-        <ThemeToggle className="sheet-icon" theme={theme} onToggle={onToggleTheme} />
       </div>
     </aside>
     <div className="home-main">
-      <form className="home-create" onSubmit={create}>
+      {notices}
+      <form onSubmit={create}>
         <div className="home-name"><input ref={nameRef} value={name} maxLength={160} onChange={event => setName(event.target.value)} aria-label="Tên tài liệu mới" placeholder="Tên tài liệu mới" autoComplete="off" spellCheck={false} /><button type="submit" className="sheet-primary">Bắt đầu viết</button></div>
         <div className="home-starters" role="group" aria-label="Mẫu">
           <button type="button" aria-pressed={!template} onClick={() => setTemplate('')}>Trang trống</button>

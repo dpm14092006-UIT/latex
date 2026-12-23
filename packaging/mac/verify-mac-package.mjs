@@ -60,13 +60,11 @@ async function verifyTexTree(directory) {
 
 await access(executable)
 const { extractFile } = require('@electron/asar')
-for (const file of ['electron/sync/project-sync.cjs', 'electron/sync/sync-relay-client.cjs', 'src/services/sync/ProjectSyncData.js', 'electron/storage/spellcheck-store.cjs', 'electron/integrations/gemini.cjs', 'src/services/spellcheck/SpellcheckSettings.js', 'dist/spellcheck/en-US.aff', 'dist/spellcheck/en-US.dic', 'dist/spellcheck/en-GB.aff', 'dist/spellcheck/en-GB.dic', 'dist/spellcheck/en-US.LICENSE.txt', 'dist/spellcheck/en-GB.LICENSE.txt', 'dist/spellcheck/nspell.LICENSE.txt', 'dist/spellcheck/vi-VN.aff', 'dist/spellcheck/vi-VN.dic', 'dist/spellcheck/vi-VN.LICENSE.txt', 'dist/spellcheck/manifest.json']) {
+for (const file of ['electron/storage/spellcheck-store.cjs', 'electron/integrations/gemini.cjs', 'src/services/spellcheck/SpellcheckSettings.js', 'dist/spellcheck/en-US.aff', 'dist/spellcheck/en-US.dic', 'dist/spellcheck/en-GB.aff', 'dist/spellcheck/en-GB.dic', 'dist/spellcheck/en-US.LICENSE.txt', 'dist/spellcheck/en-GB.LICENSE.txt', 'dist/spellcheck/nspell.LICENSE.txt', 'dist/spellcheck/vi-VN.aff', 'dist/spellcheck/vi-VN.dic', 'dist/spellcheck/vi-VN.LICENSE.txt', 'dist/spellcheck/manifest.json']) {
   if (!extractFile(join(resources, 'app.asar'), file).length) throw new Error(`Thiếu tài nguyên chính tả: ${file}`)
 }
 const { stdout: minimumVersion } = await promisify(execFile)('/usr/libexec/PlistBuddy', ['-c', 'Print :LSMinimumSystemVersion', join(app, 'Contents', 'Info.plist')])
 if (minimumVersion.trim() !== config.mac.minimumSystemVersion) throw new Error('Yêu cầu macOS trong Info.plist không khớp cấu hình bộ cài.')
-const { stdout: localNetworkDescription } = await promisify(execFile)('/usr/libexec/PlistBuddy', ['-c', 'Print :NSLocalNetworkUsageDescription', join(app, 'Contents', 'Info.plist')])
-if (localNetworkDescription.trim() !== config.mac.extendInfo.NSLocalNetworkUsageDescription) throw new Error('Thiếu hoặc sai mô tả quyền mạng nội bộ trong app đã đóng gói.')
 await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', app])
 for (const binary of [executable, join(resources, 'backend', 'vietlatex-backend'), join(resources, 'pandoc', 'pandoc'), join(resources, 'tex', 'bin', 'universal-darwin', 'xetex'), join(resources, 'tex', 'bin', 'universal-darwin', 'biber')]) {
   for (const arch of ['x86_64', 'arm64']) await run('/usr/bin/lipo', [binary, '-verify_arch', arch])
@@ -76,7 +74,5 @@ await verifyTexTree(join(resources, 'tex'))
 await run(process.execPath, [join(root, 'packaging', 'mac', 'mac-packaged-smoke.mjs')], { ...process.env, DESKTOP_EXE: executable })
 await run(process.execPath, [join(root, 'tests', 'desktop', 'dark-text-pdf-desktop.mjs')], { ...process.env, DESKTOP_EXE: executable })
 await run(process.execPath, [join(root, 'tests', 'desktop', 'heading-numbering-desktop.mjs')], { ...process.env, DESKTOP_EXE: executable })
-await run(process.execPath, [join(root, 'tests', 'desktop', 'lan-sync-desktop.mjs')], { ...process.env, DESKTOP_EXE: executable })
-await run(process.execPath, [join(root, 'tests', 'desktop', 'project-sync-desktop.mjs')], { ...process.env, DESKTOP_EXE: executable })
 await run(process.execPath, [join(root, 'tests', 'desktop', 'spellcheck-desktop.mjs')], { ...process.env, DESKTOP_EXE: executable })
-console.log('Packaged Mac app passed: signature integrity, universal binaries and two-desktop LAN regression.')
+console.log('Packaged Mac app passed: signature integrity, universal binaries and desktop regressions.')

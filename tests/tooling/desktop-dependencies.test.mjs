@@ -3,7 +3,7 @@ import { register } from 'node:module'
 
 // This test file runs in its own process. Reject dependencies accidentally
 // pulled in through shared renderer code, even if installed in a dev checkout.
-test('desktop data modules load without a packaged node_modules tree', async () => {
+test('the service shipped to the main process loads without a packaged node_modules tree', async () => {
   register('data:text/javascript,' + encodeURIComponent(`
     export async function resolve(id, context, nextResolve) {
       const result = await nextResolve(id, context)
@@ -11,7 +11,5 @@ test('desktop data modules load without a packaged node_modules tree', async () 
       return result
     }
   `))
-  for (const name of ['sync/LanSyncData', 'workspace/WorkspaceData', 'document/DocumentData', 'sync/ProjectSyncData', 'spellcheck/SpellcheckSettings']) {
-    await import(`../../src/services/${name}.js`)
-  }
+  await import('../../src/services/spellcheck/SpellcheckSettings.js')
 })

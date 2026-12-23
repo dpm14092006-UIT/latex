@@ -37,12 +37,9 @@ async function readImageDimensions(file) {
 async function decodeResized(bitmapFactory, file) {
   const dimensions = await readImageDimensions(file).catch(() => null)
   if (dimensions && Math.max(dimensions.width, dimensions.height) > MAX_SOURCE_DIMENSION) {
-    const scale = MAX_SOURCE_DIMENSION / Math.max(dimensions.width, dimensions.height)
-    const options = {
-      resizeWidth: Math.max(1, Math.round(dimensions.width * scale)),
-      resizeHeight: Math.max(1, Math.round(dimensions.height * scale)),
-      resizeQuality: 'high',
-    }
+    // One side only: the header holds the stored size, and a phone photo turned
+    // by its EXIF tag swaps the two. The browser keeps the shown proportions.
+    const options = { [dimensions.width >= dimensions.height ? 'resizeWidth' : 'resizeHeight']: MAX_SOURCE_DIMENSION, resizeQuality: 'high' }
     try { return await bitmapFactory.call(globalThis, file, options) } catch {
       // Older browsers may not support ImageBitmap resize options.
     }

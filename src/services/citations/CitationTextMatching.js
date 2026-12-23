@@ -1,3 +1,4 @@
+import { SURNAME_PARTICLES } from './ReferenceDisplay.js'
 import { familyName, shortAuthors, splitAuthors, stripLatex } from './Bibliography.js'
 
 const canonicalYear = value => value.toLowerCase().replace(/\s+/g, '').replace(/^n\.?d\.?$/, 'n.d.')
@@ -25,8 +26,7 @@ export function narrativeAuthor(prefix, years, authorIndex) {
   return found ? { author: found[1], start: found.index } : null
 }
 
-const NAME_PARTICLES = new Set(['af', 'al', 'ap', 'abu', 'ben', 'bin', 'da', 'de', 'del', 'der', 'di', 'do', 'dos', 'du', 'el', 'ibn', 'la', 'le', 'st', 'ter', 'ten', 'van', 'von', 'zu', 'zum', 'zur'])
-const PARTICLE_PATTERN = [...NAME_PARTICLES].join('|')
+const PARTICLE_PATTERN = [...SURNAME_PARTICLES].join('|')
 const looksLikeAuthor = value => new RegExp(`^(?:(?:${PARTICLE_PATTERN})\\s+)*\\p{Lu}[\\p{L}\\p{M}'’−.-]*`, 'u').test(value.trim())
 
 function surnameAliases(value) {
@@ -39,14 +39,14 @@ function surnameAliases(value) {
     const family = source.slice(0, comma).trim()
     const given = source.slice(comma + 1).trim().split(/\s+/u).filter(Boolean)
     const finalGiven = given.at(-1)?.replace(/[.,]+$/u, '').toLowerCase()
-    if (NAME_PARTICLES.has(finalGiven)) aliases.add(`${given.at(-1)} ${family}`)
+    if (SURNAME_PARTICLES.has(finalGiven)) aliases.add(`${given.at(-1)} ${family}`)
     // Some imported reference lists put initials before the comma: "S., Anitha".
     if (/^(?:\p{Lu}\.?\s*)+$/u.test(family) && given.length && !/^(?:\p{Lu}\.?\s*)+$/u.test(given.join(' '))) aliases.add(given.at(-1))
   } else {
     const words = source.split(/\s+/u).filter(Boolean)
     if (words.length > 1) {
       for (let index = 0; index < words.length - 1; index++) {
-        if (NAME_PARTICLES.has(words[index].toLowerCase())) aliases.add(words.slice(index).join(' '))
+        if (SURNAME_PARTICLES.has(words[index].toLowerCase())) aliases.add(words.slice(index).join(' '))
       }
     }
   }

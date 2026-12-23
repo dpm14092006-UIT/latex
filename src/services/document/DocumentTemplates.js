@@ -74,7 +74,7 @@ const researchReportTemplate = String.raw`\documentclass[12pt,a4paper]{report}
 \clearpage
 \pagenumbering{arabic}
 % Trình bày bối cảnh, câu hỏi nghiên cứu và đóng góp chính.
-\chapter{Giới thiệu}
+\chapter{Introduction}
 
 {{content}}
 \end{document}`

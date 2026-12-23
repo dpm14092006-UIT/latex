@@ -9,6 +9,8 @@ import (
 
 const (
 	maintenanceInterval = 5 * time.Second
+	// While nothing compiles, only every twelfth tick (once a minute) runs.
+	idleMaintenanceTicks = 12
 	// Memory one running XeLaTeX worker holds in the local load profile. Active
 	// workers are added back to free memory so the backend does not shrink
 	// just because its own compiles are using RAM.
