@@ -274,3 +274,29 @@ Xóa tài liệu cuối giữ thư mục và trang trắng cho trình soạn th�
 ### Số mục thủ công — Hoàn thành
 
 Chọn một đoạn hoặc tiêu đề rồi dùng Số mục, hoặc bấm # hay số ở lề để đặt, sửa và bỏ số. Hỗ trợ ba cấp số thập phân, mỗi cấp tối đa ba chữ số. Tiêu đề chưa đặt số không còn tự tăng trong bản thảo, dàn ý và LaTeX sinh từ bản thảo. Không sửa mã LaTeX riêng. Đã kiểm tra lint, kiến trúc, build, sheet-ui trên Chromium và test:unit (568 đạt, 3 bỏ qua trên Windows, 0 lỗi). Kiểm tra đầu ra LaTeX bằng mã nguồn, chưa đối chiếu PDF đã biên dịch.
+
+## Tiếp nối công việc của Claude và kiểm tra bản 0.9.0 ngày 23/12/2026
+
+**Kết luận** — Bản Windows dùng thử đã đạt kiểm tra số mục trên PDF thật. Chưa đủ bằng chứng để công bố 0.9.0. Git chưa có thẻ v0.9.0 khi rà soát. Không đẩy thẻ trong bước lập kế hoạch vì workflow Release tự đăng bản cài.
+
+### Đối chiếu lịch sử
+
+- Đợt A–D trong [kế hoạch hệ thống](SYSTEM-UPGRADE-PLAN.md) đã ghi kết quả sau ghi chú “bảy lỗi” ở trên. Ví dụ A-01 bảo vệ mã riêng và A-02 giữ khung PDF khi đối chiếu đã có kiểm thử. Không mở lại cả nhóm chỉ vì ghi chú cũ. D-05 đổi yêu cầu từ tự đếm sang số tác giả nhập.
+- Claude đã chuẩn bị phiên bản ở f72c5f3, bổ sung Pandoc ở db608db rồi dừng khi chờ CI. [Lượt 51366033895](https://github.com/dpm14092006-UIT/latex/actions/runs/51366033895) đạt quality, Windows và benchmark. macOS bị hủy.
+- [Lượt 51370003408](https://github.com/dpm14092006-UIT/latex/actions/runs/51370003408) tại 4fc7753 đạt Windows và benchmark. macOS bị hủy, chưa rõ nguyên nhân. Quality dừng ở references-ui.mjs dòng 40 vì dữ liệu không có số vẫn đòi 1.1. Đã sửa bài kiểm tra để nhập 1.1, chèn tiêu đề phía trước không đổi số, sửa thành 2.1 giữ nguyên nhãn. Chạy riêng Chromium và ESLint hai tệp kiểm thử đều đạt. Chờ xác nhận lại toàn bộ CI.
+- **REL-06, bằng chứng Windows** — npm run desktop:build:win và xác minh gói đạt. Tệp release-desktop/win/Viet-Latex-Studio-0.9.0-Setup.exe tại 4fc7753 có 143504911 byte, SHA-256 khớp 894503cbe9ba8ed0c9d4b172bf77e3d6a1eb272b47fd08f085c0f090da1246e1. Bộ cài chưa ký. Chạy tests/desktop/heading-numbering-desktop.mjs với DESKTOP_EXE trỏ tới win-unpacked và dữ liệu riêng. Đọc văn bản PDF và xem trang đã kết xuất đều xác nhận 3, 3.1, 3.1.1, đổi 2.5 thành 3.7 và bỏ 3.9. Bằng chứng cục bộ ở artifacts/manual-numbering-4fc7753/document.pdf. Chưa chạy trình cài lên máy thật, chưa kiểm tra mọi mẫu.
+
+### Thứ tự thực hiện và điều kiện kết thúc
+
+| Ưu tiên | Phần đang dở | Việc tiếp theo và bằng chứng cần giữ |
+| --- | --- | --- |
+| P0 | REL-06, ARCH-08 | Chạy Quality checks trên cùng SHA ứng viên. Đợi đủ quality, windows, compile-benchmark và macos. Kiểm tra lý do job bị hủy trên GitHub, tránh đẩy liên tiếp vì quality.yml hủy lượt cũ cùng nhánh. Nếu thiếu máy chạy, ghi job và trạng thái, chuyển sang P1. Chỉ kết luận đạt khi có kết quả của cả bốn job. |
+| P0 | D-05, ACAD-06 | Kiểm tra PDF article, report và IEEE với số nhảy cấp, số sau đổi thứ tự chương, bỏ số, tham chiếu trong và khác chương, mục lục sau hai lượt biên dịch. Đối chiếu văn bản và ảnh trang, không có số lặp, nhãn hỏng hoặc số tự tăng. Tách mẫu tự định nghĩa bộ đếm khỏi mẫu chuẩn. |
+| P0 | REL-05, DATA-02 | Trên máy ảo với dữ liệu giả, nâng cấp từ 0.8.0, thử xóa, mở lại, phục hồi từ sao lưu, gỡ và cài lại. Đối chiếu số tài liệu, nội dung, ảnh, mã riêng và nhãn. Mô phỏng tệp khóa, hết chỗ và ngắt tiến trình, yêu cầu giữ bản lưu hợp lệ gần nhất. Không chạy trên hồ sơ thật. |
+| P1 | PERF-02/03/04/05/06/09, REL-01 | Đo lại cùng dữ liệu và máy trước khi tối ưu. Tách 5.000 đoạn, công thức khác nhau, ảnh lớn và tài liệu hỗn hợp. Lưu p95 khi gõ, thời gian mở, RSS và số lần quét toàn tài liệu. Chỉ giữ thay đổi cải thiện tác vụ mục tiêu mà không tái hiện tăng RAM và thời gian mở của PERF-02. |
+| P1 | ACAD-01/02/07/08/09 | Đối chiếu rà soát luận văn, bộ thuật ngữ tiếng Việt, Word và Excel qua hai chiều, chú thích bảng và công thức. Lập danh sách sai khác theo tệp. Xác minh Zotero thật và OCR với dữ liệu mẫu được phép gửi, ghi riêng kết quả giả lập, ngoại tuyến và dịch vụ thật. |
+| P1 | Backend và vận hành | Đối chiếu bước test:go:race trên Linux với SHA ứng viên. Chạy Docker thật và Biber thật trên mẫu có trích dẫn, kiểm tra PDF, nhật ký lỗi và hủy tiến trình. Ghi rõ công cụ còn thiếu theo [kế hoạch backend](BACKEND-UPGRADE-PLAN.md). |
+| P2 | ARCH-01/05/06/07 | Đo lại kích thước bundle, kiểm tra đồ thị phụ thuộc, hủy render PDF và giới hạn bitmap. Chỉ tách phần có ranh giới rõ và kiểm thử bảo vệ. Chạy lint, check:architecture, unit, UI và build trước khi nhập thay đổi. |
+| Chốt | REL-06 | Lưu SHA, liên kết CI, kết quả trên từng hệ điều hành, lỗi còn mở, mã băm và hướng dẫn phục hồi. Dựng lại từ đúng SHA đã chọn. Chỉ gắn thẻ và công bố sau khi có quyết định phát hành. |
+
+**Phạm vi** — Dùng một phiên desktop cho mỗi phép đo để tránh nhiễu. Ghi kết quả từng lượt và xem lại diff trước khi chuyển trạng thái. ASK-01/02 cần quyết định riêng về khóa và chứng chỉ. Giữ nguyên ACAD-10, REL-02, REL-03, REL-04 cho mô hình khác. Không khôi phục đồng bộ LAN đã gỡ.

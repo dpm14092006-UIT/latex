@@ -15,10 +15,12 @@ const text = value => ({ type: 'text', text: value })
 const task = process.env.HEADING_TASK_FIXTURE
   ? JSON.parse(await readFile(process.env.HEADING_TASK_FIXTURE, 'utf8'))
   : createTask('3. Data', { type: 'doc', content: [
-    { type: 'paragraph', content: [text('An introductory paragraph.')] },
+    { type: 'heading', attrs: { level: 1 }, content: [text('DATA AND METHODOLOGY')] },
     { type: 'paragraph', content: [{ ...text('3.1 Dữ liệu vệ tinh'), marks: [{ type: 'bold' }] }, { type: 'hardBreak' }, text('Nghiên cứu sử dụng 6 vệ tinh.')] },
     { type: 'heading', attrs: { level: 3, label: 'sec:night' }, content: [text('3.1.1 Night time light')] },
     { type: 'paragraph', content: [text('Satellite measurements.')] },
+    { type: 'heading', attrs: { level: 2 }, content: [text('2.5 Satellite Observational Data')] },
+    { type: 'heading', attrs: { level: 2 }, content: [text('Unnumbered heading')] },
   ] })
 const project = createProject('Heading numbering regression', task)
 await writeFile(join(userData, 'workspace-v1.json'), JSON.stringify({ version: 1, projects: [project], activeProjectId: project.id, mode: 'split', pdfMode: 'manual' }))
@@ -66,7 +68,18 @@ try {
   await page.getByRole('menuitem', { name: /3\.1 Dữ liệu vệ tinh/ }).waitFor()
   await page.getByRole('menuitem', { name: /3\.1\.1 Night time light/ }).waitFor()
   await page.keyboard.press('Escape')
-  assert.equal(await page.locator('.tiptap h2').first().innerText(), '3.1 Dữ liệu vệ tinh')
+  assert.equal(await page.locator('.tiptap h2').first().textContent(), '3.1 Dữ liệu vệ tinh')
+  if (!process.env.HEADING_TASK_FIXTURE) {
+    for (const [selector, value] of [['h1', '3'], ['h2:last-of-type', '3.9'], ['h2:nth-of-type(2)', '3.7']]) {
+      const heading = page.locator('.tiptap ' + selector)
+      await heading.locator('.heading-number').click()
+      await page.locator('#heading-number').fill(value)
+      await page.locator('#heading-number').press('Enter')
+      await heading.locator('[data-number="' + value + '"]').waitFor()
+    }
+    await page.getByRole('button', { name: 'Sửa số mục 3.9' }).click()
+    await page.getByRole('button', { name: 'Bỏ số' }).click()
+  }
   await page.getByTestId('pdf-update').click()
   await page.waitForFunction(() => Boolean(globalThis.numberingPdfUrl), undefined, { timeout: 90000 })
   const bytes = Buffer.from(await page.evaluate(async () => Array.from(new Uint8Array(await (await fetch(globalThis.numberingPdfUrl)).arrayBuffer()))))
@@ -79,6 +92,12 @@ try {
   assert.match(pdfText, /3\.1\s+Dữ liệu vệ tinh/u)
   assert.match(pdfText, /3\.1\.1\s+Night time light/u)
   assert.doesNotMatch(pdfText, /0\.0\.1\s+Night time light/u)
+  if (!process.env.HEADING_TASK_FIXTURE) {
+    assert.match(pdfText, /3\s+DATA AND METHODOLOGY/)
+    assert.match(pdfText, /3\.7\s+Satellite Observational Data/)
+    assert.match(pdfText, /Unnumbered heading/)
+    assert.doesNotMatch(pdfText, /\d\s+Unnumbered heading|2\.5\s+Satellite/)
+  }
   await page.screenshot({ path: join(output, 'numbering-fixed.png') })
   if (!process.env.HEADING_TASK_FIXTURE) {
     const editor = page.locator('.tiptap')
@@ -86,7 +105,7 @@ try {
     await editor.pressSequentially('3.1 Dữ liệu vệ tinh')
     await editor.press('Shift+Enter')
     await editor.pressSequentially('Nội dung sau tiêu đề.')
-    assert.equal(await editor.locator('h2').innerText(), '3.1 Dữ liệu vệ tinh')
+    assert.equal(await editor.locator('h2').textContent(), '3.1 Dữ liệu vệ tinh')
     assert.match(await editor.locator('p').innerText(), /Nội dung sau tiêu đề\./u)
     await page.evaluate(() => {
       const clipboard = new globalThis.DataTransfer()

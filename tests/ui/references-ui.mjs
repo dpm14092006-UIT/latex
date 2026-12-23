@@ -27,9 +27,15 @@ try {
   const draft = page.locator('.tiptap'), dialog = page.getByRole('dialog')
   const references = draft.locator('.is-crossReference'), notes = draft.locator('.is-footnote')
   const shown = locator => locator.evaluateAll(nodes => nodes.map(node => node.dataset.referenceNumber))
+  const setNumber = async value => {
+    await draft.locator('h2 .heading-number').click()
+    await page.locator('#heading-number').fill(value)
+    await page.locator('#heading-number').press('Enter')
+    await draft.locator('h2 [data-number="' + value + '"]').waitFor()
+  }
+  await setNumber('1.1')
   await draft.locator('p').last().click()
   await page.keyboard.press('End')
-
   await openMenu(page, 'insert')
   await page.getByRole('menuitem', { name: 'Tham chiếu chéo' }).click()
   await dialog.getByRole('tab', { name: 'Công thức' }).waitFor()
@@ -48,10 +54,14 @@ try {
   assert.equal(await draft.locator('h2').getAttribute('data-label'), null)
   await page.keyboard.press('Control+y')
   await page.keyboard.press('Control+y')
-  assert.equal(await draft.locator('h2').getAttribute('data-label'), 'sec:pham-vi')
+  const label = await draft.locator('h2').getAttribute('data-label')
+  assert.match(label, /^sec:.*pham-vi$/)
 
-  // A heading added above changes the number at once.
+  // Only an explicit change to the referenced heading changes its number.
   await draft.evaluate(dom => dom.editor.commands.insertContentAt(0, { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Mở đầu' }] }))
+  assert.deepEqual(await shown(references), ['1.1'])
+  await setNumber('2.1')
+  assert.equal(await draft.locator('h2').getAttribute('data-label'), label)
   assert.deepEqual(await shown(references), ['2.1'])
 
   await references.first().click()
