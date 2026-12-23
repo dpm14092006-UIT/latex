@@ -32,5 +32,5 @@ Pandoc (223 MB) và tệp chạy Electron (237 MB) chiếm phần lớn dung lư
 ## Kiểm tra
 
 1. Chạy `npm run test:unit`; `package-closure.test.mjs` kiểm tra các mô-đun Electron nạp không cần thư viện ngoài.
-2. Chạy `npm run test:spellcheck:ui` để kiểm tra thao tác sửa chính tả, hoàn tác và chuyển sang mã nguồn.
+2. Chạy `npm run test:ui -- spellcheck` để kiểm tra thao tác sửa chính tả, hoàn tác và chuyển sang mã nguồn.
 3. Chạy `npm run desktop:build:win:dir` và `node packaging/win/verify-win-package.mjs` trên máy Windows có sẵn công cụ đóng gói. Kiểm tra kích thước `artifacts/win-package/win-unpacked/resources/app.asar` và `dist/assets/index-*.js` sau khi dựng.

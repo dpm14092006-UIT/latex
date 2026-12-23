@@ -16,7 +16,7 @@ const sampleDocument = { type: 'doc', content: [
 const task = createTask('Thử menu chèn nhanh', sampleDocument)
 const project = createProject('Kiểm thử', task)
 const fixture = { version: 1, projects: [project], activeProjectId: project.id, mode: 'write', activeTab: 'write', pdfMode: 'manual' }
-const server = await createServer({ server: { host: '127.0.0.1', port: 5197, strictPort: true } })
+const server = await createServer({ server: { host: '127.0.0.1', port: 5196, strictPort: true } })
 await server.listen()
 let browser
 try {
@@ -35,7 +35,7 @@ try {
       localStorage.setItem('latex-theme-default-migrated', '1')
     }
   }, fixture)
-  await page.goto('http://127.0.0.1:5197')
+  await page.goto('http://127.0.0.1:5196')
   const editor = page.locator('.tiptap')
   await editor.locator('p', { hasText: 'Đoạn đầu tiên' }).waitFor()
   const listbox = page.getByRole('listbox', { name: 'Chèn nhanh' })

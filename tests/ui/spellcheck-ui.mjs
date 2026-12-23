@@ -29,8 +29,7 @@ const server = production ? await preview({ preview: { host: '127.0.0.1', port: 
 if (!production) await server.listen()
 let browser
 try {
-  const browserName = process.env.UI_TEST_BROWSER || 'chromium'
-  browser = await chromium.launch({ headless: true, ...(browserName === 'chromium' ? {} : { channel: browserName }) })
+  browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
   page.setDefaultTimeout(15000)
   const pageErrors = [], externalRequests = []
@@ -43,6 +42,7 @@ try {
     localStorage.setItem('latex-theme-default-migrated', '1')
   }, fixture)
   await page.goto('http://127.0.0.1:5198')
+  const titleIs = value => page.waitForFunction(expected => document.querySelector('[data-testid="doc-title"]')?.value === expected, value)
   const spellDrawer = () => page.getByRole('complementary', { name: 'Chính tả' })
   const openSpellDrawer = async () => { if (!await spellDrawer().count()) await page.getByTestId('rail-spell').click(); await spellDrawer().waitFor() }
   const checkSpelling = async () => { await openSpellDrawer(); await spellDrawer().getByRole('button', { name: /^Lỗi/ }).click() }
@@ -63,9 +63,9 @@ try {
   assert.equal(await list.getByRole('button').filter({ hasText: /Tên (hình|bảng)/ }).count(), 2)
   await list.getByRole('button').filter({ hasText: 'Tiêu đề tài liệu' }).click()
   await page.getByRole('dialog', { name: 'Gợi ý chính tả: recieve' }).getByRole('button', { name: 'receive', exact: true }).click()
-  assert.equal(await page.getByTestId('doc-title').inputValue(), 'A receive title')
+  await titleIs('A receive title')
   await page.getByRole('button', { name: 'Hoàn tác sửa tiêu đề', exact: true }).click()
-  assert.equal(await page.getByTestId('doc-title').inputValue(), 'A recieve title')
+  await titleIs('A recieve title')
   await list.getByRole('button').filter({ hasText: 'Abstract' }).waitFor()
   await list.getByRole('button').filter({ hasText: 'Abstract' }).click()
   await page.getByRole('dialog', { name: 'Gợi ý chính tả: occured' }).getByRole('button', { name: 'occurred', exact: true }).click()

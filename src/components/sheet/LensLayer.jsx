@@ -43,21 +43,27 @@ export default function LensLayer({ kind, onKind, onClose, editor, editorApiRef,
   }, [editor, editorApiRef, pdfApiRef, kind, view, blockLines, places, selected])
 
   useLayoutEffect(() => {
-    const { stage, paper } = editorApiRef.current || {}
-    if (!stage || !paper) return undefined
-    let pending = 0
-    const measure = () => {
-      const host = rootRef.current?.parentElement?.getBoundingClientRect(), page = paper.getBoundingClientRect(), pane = stage.getBoundingClientRect()
-      if (!host) return
-      const next = { left: page.left - host.left, width: page.width, room: pane.left + stage.clientWidth - page.right }
-      setFrame(previous => previous && Object.keys(next).every(key => previous[key] === next[key]) ? previous : next)
+    let pending = 0, stop = () => {}
+    const attach = () => {
+      pending = 0
+      const { stage, paper } = editorApiRef.current || {}
+      // The draft fills its handle again on every render, which can be after this effect.
+      if (!stage || !paper) { pending = requestAnimationFrame(attach); return }
+      const measure = () => {
+        const host = rootRef.current?.parentElement?.getBoundingClientRect(), page = paper.getBoundingClientRect(), pane = stage.getBoundingClientRect()
+        if (!host) return
+        const next = { left: page.left - host.left, width: page.width, room: pane.left + stage.clientWidth - page.right }
+        setFrame(previous => previous && Object.keys(next).every(key => previous[key] === next[key]) ? previous : next)
+      }
+      const follow = () => { if (!pending) pending = requestAnimationFrame(() => { pending = 0; measure(); align() }) }
+      measure(); follow()
+      const observer = new ResizeObserver(follow)
+      observer.observe(stage); observer.observe(paper)
+      stage.addEventListener('scroll', follow, { passive: true })
+      stop = () => { observer.disconnect(); stage.removeEventListener('scroll', follow) }
     }
-    const follow = () => { if (!pending) pending = requestAnimationFrame(() => { pending = 0; measure(); align() }) }
-    measure(); follow()
-    const observer = new ResizeObserver(follow)
-    observer.observe(stage); observer.observe(paper)
-    stage.addEventListener('scroll', follow, { passive: true })
-    return () => { cancelAnimationFrame(pending); observer.disconnect(); stage.removeEventListener('scroll', follow) }
+    attach()
+    return () => { cancelAnimationFrame(pending); stop() }
   }, [align, editorApiRef])
 
   // PDF pages and code lines get their real height a moment after they are attached.

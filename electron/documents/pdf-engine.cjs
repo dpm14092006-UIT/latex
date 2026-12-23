@@ -81,9 +81,12 @@ function createPdfEngine({
   async function installUv(signal) {
     if (existsSync(uvPath)) return
     const source = platform.uv[arch]
-    const response = await fetch(source.url, { signal })
-    if (!response.ok) throw new Error(`Không tải được công cụ cài đặt (HTTP ${response.status}).`)
-    const bytes = Buffer.from(await response.arrayBuffer())
+    let response, bytes
+    try {
+      response = await fetch(source.url, { signal: AbortSignal.any([signal, AbortSignal.timeout(idleMs.install)]) })
+      if (response.ok) bytes = Buffer.from(await response.arrayBuffer())
+    } catch (error) { throw new Error('Không tải được công cụ cài đặt. Kiểm tra mạng rồi thử lại.', { cause: error }) }
+    if (!bytes) throw new Error(`Không tải được công cụ cài đặt (HTTP ${response.status}).`)
     if (createHash('sha256').update(bytes).digest('hex') !== source.sha256) throw new Error('Công cụ cài đặt tải về không đúng mã kiểm tra.')
     const folder = await mkdtemp(join(work, 'uv-'))
     await writeFile(join(folder, 'archive'), bytes)

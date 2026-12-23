@@ -197,13 +197,12 @@ try {
   await phone.screenshot({ path: `${output}/dark-390.png` })
   await phone.close()
 
-  // Web build: no desktopAPI, explanation shown and .vls buttons kept.
+  // Without the desktop bridge there are no versions, but .vls packages still work.
   const web = await browser.newPage({ viewport: { width: 1000, height: 800 } })
   web.on('pageerror', error => errors.push(error.message))
   await web.addInitScript(value => { window.__versionFixture = value }, { task, theme: 'light' })
   await web.goto(fixtureUrl)
-  await web.getByText(/chỉ có trong ứng dụng VietLaTeX Studio trên máy tính/).waitFor()
-  assert.equal(await web.getByRole('button', { name: 'Tải gói sao lưu .vls' }).count(), 1)
+  await web.getByRole('button', { name: 'Tải gói sao lưu .vls' }).waitFor()
   assert.equal(await web.getByRole('button', { name: 'Nhập gói sao lưu' }).count(), 1)
   assert.equal(await web.getByRole('navigation', { name: 'Các phiên bản' }).count(), 0)
   await web.close()

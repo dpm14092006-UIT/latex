@@ -91,7 +91,10 @@ test('asks before installing and before a long read', async () => {
 test('install failures are reported and never leave a ready engine', async () => {
   const bytes = Buffer.from('not the published file')
   const failures = [
-    [{}, /mất mạng/u],
+    [{}, /Kiểm tra mạng/u],
+    // A download that stalls ends by itself.
+    [{ idleMs: { install: 50, convert: 1000 }, fetch: (url, { signal }) => new Promise((resolve, reject) => { const alive = setTimeout(resolve, 20_000); signal.addEventListener('abort', () => { clearTimeout(alive); reject(signal.reason) }) }) }, /Kiểm tra mạng/u],
+    [{ fetch: async () => ({ ok: false, status: 503 }) }, /HTTP 503/u],
     [{ freeBytes: async () => 1000 }, /2,5 GB/u],
     [{ fetch: async () => ({ ok: true, arrayBuffer: async () => bytes }) }, /mã kiểm tra/u],
   ]

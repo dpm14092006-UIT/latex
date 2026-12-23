@@ -56,13 +56,13 @@ Mỗi lượt quét giữ tối đa 2.000 lỗi và báo khi đạt giới hạn
 
 ```sh
 npm run test:spellcheck
-npm run test:spellcheck:ui
+npm run test:ui -- spellcheck
 npm run test:spellcheck:bench
 node scripts/build-desktop.mjs
 npm run test:spellcheck:desktop
 ```
 
-UI test dùng Edge trên máy Windows này; đặt `UI_TEST_BROWSER=chromium` để dùng Chromium do Playwright cài. Test production web: `node tests/ui/spellcheck-ui.mjs --production` sau build. Test executable thực tế: đặt `DESKTOP_EXE` tới bản app rồi chạy `test:spellcheck:desktop`. Bản có fuse chặn inspect main process dùng CDP renderer trên loopback, giữ nguyên fuse.
+UI test dùng Chromium do Playwright cài. Test production web: `node tests/ui/spellcheck-ui.mjs --production` sau build. Test executable thực tế: đặt `DESKTOP_EXE` tới bản app rồi chạy `test:spellcheck:desktop`. Bản có fuse chặn inspect main process dùng CDP renderer trên loopback, giữ nguyên fuse.
 
 Kiểm thử dùng hồ sơ tạm riêng. Ảnh UI ở `artifacts/spellcheck-ui/`, báo cáo benchmark ở `artifacts/spellcheck/benchmark.json`, runtime desktop ở `artifacts/spellcheck-desktop/runtime.json`.
 
