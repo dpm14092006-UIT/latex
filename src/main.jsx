@@ -32,6 +32,7 @@ import {
 } from './services/latex/DocumentSerializer.js'
 import { isValidDocument } from './services/document/DocumentData.js'
 import { isChaptered } from './services/document/References.js'
+import { automaticNumbers } from './editor/HeadingNumbers.js'
 import { LocalDocumentStore } from './services/workspace/LocalDocumentStore.js'
 import { createTask, loadWorkspace, updateWorkspaceTask, updateWorkspaceProject, editWorkspace, sanitizeWorkspace, documentTasks } from './services/workspace/WorkspaceData.js'
 import { editWorkspaceTasks } from './services/workspace/WorkspaceBulkEdit.js'
@@ -394,10 +395,16 @@ function App({ initialWorkspace }) {
     summaryModeRef, setSummaryMode, layoutMemory, isCompact, readLayoutMap,
     mode, setMode, setActiveTab, documentTemplates, activeProjectId: activeProject.id,
   })
+  const ieee = effectiveLatex.slice(0, 2000).includes('IEEEtran')
   const { props: referenceProps, dialog: referenceTool, open: openReferenceTool, close: closeReferenceTool } = useReferenceTools({
-    editor, summaryModeRef, chaptered: isChaptered(activeDocumentTemplate?.source || ''), numberedEquations: settings.numberedEquations,
+    editor, summaryModeRef, chaptered: isChaptered(activeDocumentTemplate?.source || ''), numberedEquations: settings.numberedEquations, automaticHeadings: settings.automaticHeadings, ieee,
     tasks: activeProject.tasks, activeTaskId: activeTask.id, focusEditorAfterDialogRef,
   })
+  const numberedOutline = useMemo(() => {
+    if (!settings.automaticHeadings) return outline
+    const numbers = automaticNumbers(outline.map(({ level, label }) => ({ level, text: label })), ieee)
+    return outline.map((heading, index) => numbers[index] ? { ...heading, label: `${numbers[index]} ${heading.label}` } : heading)
+  }, [outline, settings.automaticHeadings, ieee])
   const jumpToResult = useSearchJump(editor, activeTask.id, editorTaskIdRef, setWorkspaceNotice, spellingSourceView)
   useEffect(() => {
     const timer = window.setTimeout(() => saveCurrentTaskSnapshot(), 220)
@@ -823,12 +830,12 @@ function App({ initialWorkspace }) {
         project={activeProject} activeTaskId={activeTask.id} summary={summaryMode} onSelect={switchToTask} onSummary={openSummary}
         pdf={pdfDocument} stale={pdfStale} page={blockMap.mark?.page || (editorApiRef.current?.page ?? 0) + 1}
         onOpenPage={page => { changeLayout('preview'); if (!blockMap.mark) requestAnimationFrame(() => pdfApiRef.current?.goToPage(page)) }}
-        outline={outline} document={docData} selected={blockMap.selected} onJump={jumpToHeading} status={sheetStatus}
+        outline={numberedOutline} document={docData} selected={blockMap.selected} onJump={jumpToHeading} status={sheetStatus}
       />}
       {!focusMode ? <SheetHeader
         sourceOnly={cvMode}
         column={hasColumn} readOnly={summaryMode} title={title} menus={menus} onTitleChange={changeTitle}
-        onHome={goHome} onShowSide={columnFits && sheetUi.sideHidden ? sheetUi.toggleSide : null} mapItems={mapItems({ outline, onJump: jumpToHeading, project: activeProject, activeTaskId: activeTask.id, title, summary: summaryMode, onSelect: switchToTask, onSummary: openSummary })} toolbarRef={setToolbarSlot} onCommand={() => setCommandOpen(true)}
+        onHome={goHome} onShowSide={columnFits && sheetUi.sideHidden ? sheetUi.toggleSide : null} mapItems={mapItems({ outline: numberedOutline, onJump: jumpToHeading, project: activeProject, activeTaskId: activeTask.id, title, summary: summaryMode, onSelect: switchToTask, onSummary: openSummary })} toolbarRef={setToolbarSlot} onCommand={() => setCommandOpen(true)}
         layout={layout} sourceShown={sourceShown} isCompact={isCompact} onLayoutChange={changeLayout}
         onLayer={id => { sheetUi.setLens(null); if (id === 'print') changeLayout('preview'); else changeKind(id === 'source') }}
         onExport={() => sheetUi.setExportOpen(true)} exporting={exporting} canExport={canExport} status={sheetStatus}

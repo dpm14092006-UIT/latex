@@ -70,18 +70,23 @@ function ensureLatexDefinition(latex, command, definition) {
   return `${latex.slice(0, insertAt)}\n${definition}${latex.slice(insertAt)}`
 }
 
-function removeRepeatedTemplateHeading(templateSource, doc) {
+/** The heading a template prints before the draft: dropped when the draft opens with it, unnumbered when nothing is counted. */
+function fitTemplateHeading(templateSource, doc, automaticHeadings) {
   const placeholderAt = templateSource.indexOf('{{content}}')
   if (placeholderAt < 0) return templateSource
-  const firstContent = (doc?.content || []).find(node => node.type !== 'paragraph' || textIn(node).trim())
-  if (firstContent?.type !== 'heading') return templateSource
+  const beforePlaceholder = templateSource.slice(0, placeholderAt)
+  const sectionLine = /(?:^|\r?\n)[ \t]*(\\(chapter|section|subsection|subsubsection)(\*?)\s*\{([^{}]+)\})[ \t]*(?:\r?\n[ \t]*)*$/.exec(beforePlaceholder)
+  if (!sectionLine) return templateSource
+  const [, line, command, star, printed] = sectionLine
+  const commandAt = beforePlaceholder.lastIndexOf(line)
+  const kept = automaticHeadings || star ? templateSource
+    : `${beforePlaceholder.slice(0, commandAt)}\\${command}*{${printed}}\\addcontentsline{toc}{${command}}{${printed}}${templateSource.slice(commandAt + line.length)}`
 
-  const chaptered = isChaptered(templateSource)
-  const headingCommands = chaptered
+  const firstContent = (doc?.content || []).find(node => node.type !== 'paragraph' || textIn(node).trim())
+  if (firstContent?.type !== 'heading') return kept
+  const headingCommands = isChaptered(templateSource)
     ? { 1: 'chapter', 2: 'section', 3: 'subsection' }
     : { 1: 'section', 2: 'subsection', 3: 'subsubsection' }
-  const command = headingCommands[firstContent.attrs?.level]
-  if (!command) return templateSource
   const headingText = textIn(firstContent).slice(inferredHeading(firstContent)?.prefixLength || 0).trim()
   const signature = value => value
     .replace(/\\([#$%&_{}])/g, '$1')
@@ -93,12 +98,7 @@ function removeRepeatedTemplateHeading(templateSource, doc) {
     .toLocaleLowerCase()
     // The templates print "Introduction"; a Vietnamese draft may open with the same heading.
     .replace(/^giới thiệu$/u, 'introduction')
-
-  const beforePlaceholder = templateSource.slice(0, placeholderAt)
-  const sectionLine = /(?:^|\r?\n)[ \t]*(\\(chapter|section|subsection|subsubsection)\*?\s*\{([^{}]+)\}(?:\\addcontentsline\{toc\}\{\2\}\{\3\})?)[ \t]*(?:\r?\n[ \t]*)*$/.exec(beforePlaceholder)
-  if (!sectionLine || sectionLine[2] !== command || signature(sectionLine[3]) !== signature(headingText)) return templateSource
-
-  const commandAt = beforePlaceholder.lastIndexOf(sectionLine[1])
+  if (command !== headingCommands[firstContent.attrs?.level] || signature(printed) !== signature(headingText)) return kept
   return `${beforePlaceholder.slice(0, commandAt)}${templateSource.slice(placeholderAt)}`
 }
 
@@ -207,7 +207,7 @@ export function toLatex(doc, title, templateSource = defaultDocumentTemplate, do
     : pieces).join('')
     .replace(/(?:[\t ]*\r?\n){3,}/g, '\n\n')
     .trim()
-  let template = removeRepeatedTemplateHeading(source, normalized)
+  let template = fitTemplateHeading(source, normalized, settings.automaticHeadings)
   if (settings.abstractEnabled && !template.includes('{{abstract}}')) {
     if (/\\begin\{abstract\}[\s\S]*?\\end\{abstract\}/.test(template)) template = template.replace(/\\begin\{abstract\}[\s\S]*?\\end\{abstract\}/, '{{abstract}}')
     else if (/\\maketitle\b/.test(template)) template = template.replace(/\\maketitle\b/, '\\maketitle\n{{abstract}}')

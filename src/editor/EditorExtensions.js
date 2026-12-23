@@ -3,7 +3,7 @@
 // delimiters, Unicode sub/superscripts and numbered headings into structure.
 import { Extension } from '@tiptap/core'
 import { spreadsheetTransaction } from './SpreadsheetPaste.js'
-import { EditorState, Plugin, Selection } from '@tiptap/pm/state'
+import { EditorState, Plugin, PluginKey, Selection } from '@tiptap/pm/state'
 import { isHistoryTransaction } from '@tiptap/pm/history'
 import Heading from '@tiptap/extension-heading'
 import { convertUnicodeScriptMath } from '../services/math/UnicodeScriptMath.js'
@@ -108,7 +108,8 @@ function changedTopLevelBlocks(transactions, doc) {
   if (!doc.childCount) return []
   const blocks = new Map()
   for (const { from, to } of changedDocumentRanges(transactions, doc)) {
-    const startInfo = doc.content.findIndex(from)
+    // findIndex returns one shared object, so the first result is copied.
+    const startInfo = { ...doc.content.findIndex(from) }
     const endInfo = doc.content.findIndex(to)
     const startIndex = Math.max(0, startInfo.index - 1)
     const endIndex = Math.min(doc.childCount - 1, endInfo.index + 1)
@@ -226,13 +227,28 @@ export const UnicodeScriptRecognition = Extension.create({
 export const HeadingRecognition = Extension.create({
   name: 'headingRecognition',
   addProseMirrorPlugins() {
+    const typedKey = new PluginKey('headingRecognition')
     return [new Plugin({
-      appendTransaction(transactions, _oldState, newState) {
-        if (!transactions.some(transaction => transaction.docChanged)) return null
+      key: typedKey,
+      // Where the paragraph being typed starts; opening or clicking through a document converts nothing.
+      state: {
+        init: () => null,
+        apply(transaction, typed, _oldState, { selection: { $from } }) {
+          const start = $from.depth ? $from.before(1) : null
+          if (transaction.docChanged) return isHistoryTransaction(transaction) || transaction.getMeta('addToHistory') === false ? null : start
+          return typed === start ? typed : null
+        },
+      },
+      appendTransaction(transactions, oldState, newState) {
+        const changed = transactions.some(transaction => transaction.docChanged)
+        const left = changed ? null : typedKey.getState(oldState)
+        if (!changed && (left == null || typedKey.getState(newState) != null)) return null
         const activeIndex = newState.selection.$from.depth ? newState.selection.$from.index(0) : -1
         const pasted = transactions.some(isClipboardPasteTransaction)
         const replacements = []
-        for (const { index, from, node } of changedTopLevelBlocks(transactions, newState.doc)) {
+        const blocks = changed ? changedTopLevelBlocks(transactions, newState.doc)
+          : [{ index: newState.doc.resolve(left).index(0), from: left, node: newState.doc.nodeAt(left) }]
+        for (const { index, from, node } of blocks) {
           if (!['paragraph', 'heading'].includes(node.type.name)) continue
           // Ordinary typing defers heading recognition until the caret leaves
           // the paragraph. Only a soft line break could split it immediately.

@@ -4,7 +4,6 @@ Giao diện mới và tạo PDF nhanh hơn. Tài liệu trên máy được gi�
 
 ## Cần biết trước khi nâng cấp
 
-- **Tiêu đề không còn tự đánh số.** Tiêu đề chưa có số sẽ in không số, kể cả trong tài liệu cũ và ở các mẫu báo cáo, bài báo, IEEE. Muốn có số, bấm dấu # ở lề hoặc nút **Số mục** rồi nhập 3, 3.1 hoặc 3.1.1. Tài liệu bạn đã tự sửa mã LaTeX giữ nguyên cách đánh số.
 - **Đồng bộ LAN/Internet đã được gỡ.** Chuyển máy bằng gói sao lưu `.vls` (Tệp → Tải xuống → Gói sao lưu toàn bộ).
 - Giao diện cũ và ngăn Khung tài liệu không còn. Khổ giấy, lề, tác giả và Abstract nằm ở Tệp → Thiết lập trang và tác giả.
 
@@ -17,6 +16,7 @@ Giao diện mới và tạo PDF nhanh hơn. Tài liệu trên máy được gi�
 
 ## Soạn thảo
 
+- **Số mục.** Gõ số ngay trước tiêu đề, như “3.1 Dữ liệu”, app tự nhận là tiêu đề cấp 2 mang số 3.1; dán nhiều đoạn cũng nhận. Bấm số ở lề để sửa. Tài liệu tạo trước bản này vẫn được tự đánh số như cũ; tài liệu mới chỉ in số bạn đặt. Đổi ở Thiết lập trang và tác giả → Tự đánh số tiêu đề chưa có số.
 - Tìm và thay thế đánh dấu và đếm mọi chỗ khớp, đi tới và lui, phân biệt hoa thường hoặc nguyên từ.
 - Tham chiếu chéo chọn từ danh sách mục, công thức, hình và bảng. Bản thảo hiện số giống PDF; mục không có số được nhắc bằng tên.
 - Cửa sổ trích dẫn mới, tìm theo tác giả, năm, tiêu đề hoặc DOI.

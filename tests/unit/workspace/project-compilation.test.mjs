@@ -151,3 +151,13 @@ test('folder names stay unique when created, renamed or duplicated', () => {
   const same = editWorkspace(workspace, 'rename-project', a.id, undefined, 'Thư mục mới')
   assert.equal(same.projects[0].name, 'Thư mục mới')
 })
+
+test('stored documents keep counted headings, new ones start without; one counted chapter counts the whole compilation', () => {
+  const project = createProject('Luận văn', createTask('Mới'))
+  assert.equal(compileProject(project).settings.automaticHeadings, false)
+  const old = createTask('Cũ')
+  delete old.settings.automaticHeadings
+  const stored = sanitizeWorkspace({ version: 1, projects: [{ ...project, tasks: [...project.tasks, old] }], activeProjectId: project.id }).projects[0]
+  assert.deepEqual(stored.tasks.map(task => task.settings.automaticHeadings), [false, true])
+  assert.equal(compileProject(stored).settings.automaticHeadings, true)
+})

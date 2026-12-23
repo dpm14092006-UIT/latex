@@ -107,3 +107,10 @@ test('other documents of the folder offer their labelled targets', () => {
   assert.deepEqual(labelledTargets(document), [{ kind: 'heading', label: 'chapter:one', number: '', name: 'Một' }, { kind: 'figure', label: 'fig:anh', number: '5', name: 'Ảnh' }])
   assert.equal(labelledTargets(document), labelledTargets(document), 'the list is read once per stored document')
 })
+
+test('references in a document from before manual numbers keep the numbers LaTeX counts', () => {
+  const document = doc(h('Mở đầu'), h('Phạm vi', 2), h('4 Kết quả'), h('Bảng', 2), eq('a=b', 'eq:a'))
+  assert.deepEqual(numbers(document, { automaticHeadings: true }), ['1', '1.1', '4', '4.1', '1'])
+  assert.deepEqual(numbers(document, { automaticHeadings: true, ieee: true }), ['I', 'I-A', '4', 'IV-A', '1'])
+  assert.equal(numbers(document, { automaticHeadings: true, chaptered: true }).at(-1), '4.1')
+})

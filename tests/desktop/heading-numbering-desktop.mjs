@@ -50,6 +50,8 @@ try {
     assert.ok(page, `Packaged renderer did not start: ${diagnostics}`)
   } else {
     app = await electron.launch({ args: ['.'], env, timeout: 45000 })
+    // Asked for now: after the app has quit this call throws and would hide the failure that matters.
+    child = app.process()
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach(window => { window.webContents.setBackgroundThrottling(false); window.hide() }))
     page = await app.firstWindow()
   }
@@ -121,7 +123,7 @@ try {
   console.log(`Heading numbering passed: ${environment.version}, outline, Shift+Enter/Word structure and real PDF (packaged=${Boolean(process.env.DESKTOP_EXE)}).`)
 } finally {
   await loading?.destroy()
-  const targets = [child, app?.process()]
+  const targets = [child]
   if (app) await Promise.race([app.close().catch(() => {}), new Promise(resolve => setTimeout(resolve, 10000))])
   for (const target of targets) {
     if (!target?.pid || target.exitCode !== null || target.signalCode) continue

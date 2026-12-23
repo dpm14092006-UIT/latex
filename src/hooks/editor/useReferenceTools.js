@@ -7,7 +7,7 @@ import { labelledTargets } from '../../services/document/References.js'
 const titleOf = task => task.title.trim() || 'Tài liệu chưa đặt tên'
 
 /** The cross-reference and footnote dialogs, opened from the menu, "/" or a click on one in the draft. */
-export function useReferenceTools({ editor, summaryModeRef, chaptered, numberedEquations, tasks, activeTaskId, focusEditorAfterDialogRef }) {
+export function useReferenceTools({ editor, summaryModeRef, chaptered, numberedEquations, automaticHeadings, ieee, tasks, activeTaskId, focusEditorAfterDialogRef }) {
   const [dialog, setDialog] = useState(null)
   const others = useRef([])
   others.current = tasks.filter(task => task.id !== activeTaskId)
@@ -17,7 +17,7 @@ export function useReferenceTools({ editor, summaryModeRef, chaptered, numberedE
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
     Object.assign(editor.storage.referenceNumbers, {
-      numbering: { chaptered, numberedEquations },
+      numbering: { chaptered, numberedEquations, automaticHeadings, ieee },
       onOpen: open,
       labelElsewhere: label => {
         const task = others.current.find(item => labelledTargets(item.document).some(target => target.label === label))
@@ -25,7 +25,7 @@ export function useReferenceTools({ editor, summaryModeRef, chaptered, numberedE
       },
     })
     editor.view.dispatch(editor.state.tr.setMeta(REFERENCE_REFRESH, true).setMeta('addToHistory', false))
-  }, [editor, chaptered, numberedEquations, open])
+  }, [editor, chaptered, numberedEquations, automaticHeadings, ieee, open])
 
   if (!dialog) return { dialog, open, close, props: null }
   const { type, editing } = dialog

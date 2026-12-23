@@ -36,6 +36,7 @@ export function compileProject(project) {
   if (!isValidDocument(document)) errors.push('Bản tổng hợp vượt giới hạn tài liệu hoặc chứa nội dung không hợp lệ.')
   try { validateAssets([...assets.values()]) } catch (error) { errors.push(error.message) }
   const settings = sanitizeSettings(tasks[0]?.settings)
+  settings.automaticHeadings = tasks.some(task => sanitizeSettings(task.settings).automaticHeadings)
   settings.bibliography = [...references.values()].map(formatBibtexEntry).join('\n\n')
   return {
     id: `compilation-${project.id}`, title: `${project.name} — Tổng hợp`, document,

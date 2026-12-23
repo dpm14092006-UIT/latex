@@ -39,6 +39,7 @@ function PageTab({ settings, onSettings }) {
     <Row label="Cỡ chữ"><select value={settings.fontSize} onChange={event => change({ fontSize: Number(event.target.value) })}>{[10, 11, 12].map(size => <option key={size} value={size}>{size} pt</option>)}</select></Row>
     <Row label="Lề trang (mm)"><input type="number" min={10} max={50} step={0.5} value={settings.margin} onChange={event => change({ margin: Number(event.target.value) })} /></Row>
     <Row label="Giãn dòng"><input type="number" min={1} max={2} step={0.1} value={settings.lineSpacing} onChange={event => change({ lineSpacing: Number(event.target.value) })} /></Row>
+    <CheckRow label="Tự đánh số tiêu đề chưa có số" checked={settings.automaticHeadings} onChange={automaticHeadings => change({ automaticHeadings })} />
     <CheckRow label="Đánh số công thức căn giữa" checked={settings.numberedEquations} onChange={numberedEquations => change({ numberedEquations })} />
     <CheckRow label="In mục lục trong PDF" checked={settings.tableOfContents} onChange={tableOfContents => change({ tableOfContents })} />
     <AbstractSettings settings={settings} onSettings={onSettings} />

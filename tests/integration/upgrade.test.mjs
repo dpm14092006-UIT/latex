@@ -338,8 +338,9 @@ test('the draft shows the numbers that XeLaTeX prints for references and footnot
   assert.equal(isValidDocument(document), true)
   const draft = getSchema(manuscriptExtensions({ current: false }, () => {})).nodeFromJSON(document)
   const report = '\\documentclass{report}\n\\begin{document}\n{{content}}\n\\end{document}'
-  for (const [source, options] of [[undefined, {}], [builtInDocumentTemplates.find(item => item.id === 'ieee-conference').source, {}], [report, { chaptered: true }]]) {
-    const { latex, images } = toLatex(document, 'References', source)
+  const ieee = builtInDocumentTemplates.find(item => item.id === 'ieee-conference').source
+  for (const [source, options] of [[undefined, {}], [ieee, { ieee: true }], [report, { chaptered: true }]].flatMap(([source, options]) => [true, false].map(automaticHeadings => [source, { ...options, automaticHeadings }]))) {
+    const { latex, images } = toLatex(document, 'References', source, { automaticHeadings: options.automaticHeadings })
     const printed = (await pdfText(await goBackend.compileLatex(latex, images, { fresh: true }))).replace(/\s+/gu, '')
     const { targets, footnotes } = numberReferences(draft, options)
     const shown = new Map(targets.map(target => [target.label, target.number || target.name]))

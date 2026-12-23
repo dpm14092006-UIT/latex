@@ -310,4 +310,13 @@ Chọn một đoạn hoặc tiêu đề rồi dùng Số mục, hoặc bấm # h
 - **Đạt, không cần sửa:** gõ, xóa lùi, Home, chọn cả dòng và hoàn tác ở tiêu đề có số; chữ vừa gõ vào trang trắng rồi tạo tài liệu khác không mất; tải lại, đổi tên và xóa ở thư mục không mở.
 - **Kiểm tra trên Windows:** 34/34 bài giao diện; unit 568 đạt, 3 bỏ qua, 0 lỗi; ESLint và ngân sách kiến trúc đạt; đánh số trên Electron với PDF thật đạt; bốn mẫu XeLaTeX, PDF dự án và Word hai chiều đạt. `upgrade.test.mjs` đạt 23/24, bài còn lại so số mục theo quy tắc cũ, đã sửa và chạy riêng đạt.
 - **CI:** job macos bị hủy ở cả ba lượt vì GitHub không cấp được máy macOS arm64 trong 15 phút, chưa chạy bước nào.
-- **Giới hạn:** chưa chạy trên macOS thật. Tài liệu cũ chưa có số sẽ in tiêu đề không số; đã ghi trong ghi chú phát hành.
+- **Giới hạn:** chưa chạy trên macOS thật. Tài liệu cũ mất số tự động, được xử lý ở mục dưới.
+
+### Giữ số cho tài liệu cũ, nhận số gõ trước tiêu đề — Hoàn thành
+
+- **Tài liệu cũ:** thiết lập `automaticHeadings`; tài liệu lưu trước 0.9.0 không có trường này nên vẫn được LaTeX đếm số. Tài liệu mới tắt sẵn. Không sửa chữ trong bài. Bản tổng hợp đếm số khi ít nhất một chương còn đếm.
+- **Nhận số khi gõ:** rời dòng vừa gõ là nhận, không cần Enter. Mở hoặc bấm qua tài liệu không đổi gì; hoàn tác không bị nhận lại.
+- **Sửa lỗi có từ trước:** `Fragment.findIndex` trả về một đối tượng dùng chung, nên đoạn dán có nhiều tiêu đề chỉ nhận tiêu đề cuối.
+- **Kiểm tra:** 2.000 tài liệu sinh ngẫu nhiên trên bốn mẫu và mẫu mặc định cho mã LaTeX giống hệt f72c5f3, trừ hai khác biệt chủ ý (số tự gõ trong IEEE in nguyên văn; tham chiếu tới tiêu đề kiểu “Chương 2 …” hiện tên). `upgrade.test.mjs` đối chiếu số trong bản thảo với PDF thật ở article, IEEE và report, cả hai chế độ. Bài mới `tests/ui/heading-numbers-ui.mjs`.
+- **Kết quả trên Windows:** 35/35 bài giao diện, unit 571 đạt, `upgrade.test.mjs` 24/24. Bài đánh số trên Electron hỏng một lần (app ngắt kết nối giữa chừng, lỗi gốc bị phần dọn dẹp che), sau đó đạt 6/6 lần; nhật ký Windows không ghi sự cố, chưa rõ nguyên nhân. Bài test đã sửa để giữ lỗi gốc.
+- **Giới hạn:** dòng ngắn bắt đầu bằng số và chữ hoa, như “10 Kg gạo”, vẫn được hiểu là tiêu đề. Chưa chạy trên macOS thật.

@@ -1,5 +1,47 @@
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { inferredHeading } from '../services/document/DocumentHeadings.js'
+import { isBibliographyHeadingNode } from '../services/latex/LatexNodeSerializer.js'
+
+const ROMAN = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']]
+
+function roman(value) {
+  let rest = value, text = ''
+  for (const [size, sign] of ROMAN) while (rest >= size) { text += sign; rest -= size }
+  return text
+}
+const letter = value => String.fromCharCode(64 + Math.min(26, value))
+
+/** LaTeX's counters at each heading it numbers by itself, [2, 1] for 2.1; null for the others. Typed numbers move the count. */
+export function headingCounters(headings) {
+  const counters = [0, 0, 0]
+  return headings.map(({ level, text }) => {
+    const node = { type: 'heading', content: [{ type: 'text', text }] }
+    if (level > 3 || isBibliographyHeadingNode(node)) return null
+    const typed = inferredHeading(node)
+    if (typed?.kind === 'numbered') {
+      if (!typed.automaticNumbering || typed.depth > 3) return null
+      typed.numbers.forEach((number, index) => { counters[index] = number })
+      counters.fill(0, typed.numbers.length)
+      return null
+    }
+    counters[level - 1] += 1
+    counters.fill(0, level)
+    return counters.slice(0, level)
+  })
+}
+
+/** The number LaTeX adds in front of each heading; IEEE prints II, A and 1. */
+export function automaticNumbers(headings, ieee = false) {
+  return headingCounters(headings).map(own => !own ? '' : ieee ? [roman, letter, String][own.length - 1](own.at(-1)) : own.join('.'))
+}
+
+/** What \\ref prints for a heading LaTeX numbers: IEEE writes II-A1 where other classes write 2.1.1. */
+export function headingReference(counters, ieee = false) {
+  if (!ieee) return counters.join('.')
+  const [section, subsection, subsubsection] = counters
+  return `${roman(section)}${subsection ? `-${letter(subsection)}` : ''}${subsubsection || ''}`
+}
 
 export const numberKey = new PluginKey('manualHeadingNumber')
 
@@ -16,30 +58,34 @@ export function setHeadingNumber(state, pos, value) {
   return tr.insertText(value ? value + ' ' : '', pos + 1, pos + 1 + length)
 }
 
-export function numberButtons(open) {
+/** The number of each heading in the margin, as a button. `numbering` tells whether LaTeX counts the headings without one. */
+export function numberButtons(open, numbering, refresh) {
   const build = doc => {
-    const decorations = []
-    doc.forEach((node, pos) => {
-      if (node.type.name !== 'heading') return
+    const decorations = [], headings = []
+    doc.forEach((node, pos) => { if (node.type.name === 'heading') headings.push({ node, pos, level: node.attrs.level, text: node.textContent }) })
+    const { automaticHeadings, ieee } = numbering()
+    const counted = automaticHeadings ? automaticNumbers(headings, ieee) : []
+    headings.forEach(({ node, pos }, index) => {
       const { number, length } = headingPrefix(node)
+      const shown = number || counted[index] || '#'
       if (length) decorations.push(Decoration.inline(pos + 1, pos + 1 + length, { class: 'heading-prefix' }))
       decorations.push(Decoration.widget(pos + 1, (view, getPos) => {
         const button = document.createElement('button')
         button.type = 'button'
         button.className = 'heading-number'
-        button.dataset.number = number || '#'
+        button.dataset.number = shown
         button.title = number ? 'Sửa số mục ' + number : 'Đặt số mục'
         button.setAttribute('aria-label', button.title)
         button.onmousedown = event => event.preventDefault()
         button.onclick = () => open(getPos() - 1)
         return button
-      }, { key: 'number-' + number, side: -1, stopEvent: () => true }))
+      }, { key: `number-${number}-${shown}`, side: -1, stopEvent: () => true }))
     })
     return DecorationSet.create(doc, decorations)
   }
   return new Plugin({
     key: numberKey,
-    state: { init: (_, { doc }) => build(doc), apply: (tr, previous) => tr.docChanged ? build(tr.doc) : previous },
+    state: { init: (_, { doc }) => build(doc), apply: (tr, previous) => tr.docChanged || tr.getMeta(refresh) ? build(tr.doc) : previous },
     props: {
       decorations: state => numberKey.getState(state),
       // Enter before the title opens a line above; the number is hidden there and must stay with its title.

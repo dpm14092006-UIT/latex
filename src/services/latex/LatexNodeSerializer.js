@@ -185,7 +185,8 @@ ${graphic}${captionLine}
       const keepLiteralNumber = inferred?.kind === 'numbered'
         && (context.ieee || !inferred.automaticNumbering || inferred.depth > 3 || isBibliographyHeading)
       const baseCommand = commands[node.attrs?.level] || 'paragraph'
-      const unnumbered = inferred?.kind !== 'numbered' || keepLiteralNumber
+      const automatic = context.settings?.automaticHeadings !== false
+      const unnumbered = keepLiteralNumber || (inferred?.kind !== 'numbered' && !automatic)
       const command = isBibliographyHeading || unnumbered
         ? `${isBibliographyHeading ? (context.chaptered ? 'chapter' : 'section') : baseCommand}*`
         : baseCommand
@@ -195,9 +196,12 @@ ${graphic}${captionLine}
       const headingText = headingContent.map(child => nodeLatex(child, { ...context, inHeading: true })).join('')
       // An isolated tab may start at 3.1.1 without containing its parent headings.
       // Seed every explicit counter, then let the heading command advance its own.
-      const counters = inferred?.numbers && !keepLiteralNumber && !isBibliographyHeading
-        ? inferred.numbers.map((number, index) => `\\setcounter{${commands[index + 1]}}{${number - (index === inferred.numbers.length - 1 ? 1 : 0)}}\n`).join('')
-        : ''
+      // IEEE prints the typed number itself; the headings counted after it still go on from there.
+      const countsOn = context.ieee && automatic && inferred?.automaticNumbering && inferred.depth <= 3
+      const seeds = !inferred?.numbers || isBibliographyHeading ? []
+        : !keepLiteralNumber ? inferred.numbers.map((number, index) => number - (index === inferred.numbers.length - 1 ? 1 : 0))
+          : countsOn ? [0, 1, 2].map(index => inferred.numbers[index] || 0) : []
+      const counters = seeds.map((number, index) => `\\setcounter{${commands[index + 1]}}{${number}}\n`).join('')
       const hasFootnote = headingContent.some(child => child.type === 'footnote')
       const shortText = hasFootnote ? headingContent.filter(child => child.type !== 'footnote').map(child => nodeLatex(child, { ...context, inHeading: true })).join('') : headingText
       const tocEntry = unnumbered && !isBibliographyHeading ? `\\addcontentsline{toc}{${baseCommand}}{${shortText}}` : ''

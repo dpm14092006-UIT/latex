@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Schema } from 'prosemirror-model'
 import { EditorState } from 'prosemirror-state'
-import { headingPrefix, setHeadingNumber } from '../../../src/editor/HeadingNumbers.js'
+import { automaticNumbers, headingPrefix, setHeadingNumber } from '../../../src/editor/HeadingNumbers.js'
 
 const schema = new Schema({ nodes: {
   doc: { content: 'block+' }, paragraph: { group: 'block', content: 'text*' },
@@ -23,4 +23,11 @@ test('assign, replace and clear a manual number without changing the title or it
     assert.ok(heading.lastChild.marks.length)
     assert.ok(state.doc.lastChild.eq(next))
   }
+})
+
+test('a document from before manual numbers is counted like its PDF, going on from typed numbers', () => {
+  const headings = (...items) => items.map(([level, text]) => ({ level, text }))
+  assert.deepEqual(automaticNumbers(headings([1, 'Mở đầu'], [2, 'Bối cảnh'], [2, 'Mục tiêu'], [3, 'Chi tiết'], [1, 'Kết quả'], [1, 'Tài liệu tham khảo'])), ['1', '1.1', '1.2', '1.2.1', '2', ''])
+  assert.deepEqual(automaticNumbers(headings([1, '3 Phương pháp'], [2, 'Dữ liệu'], [2, '3.4 Mô hình'], [2, 'Kết quả'], [1, 'Kết luận'])), ['', '3.1', '', '3.5', '4'])
+  assert.deepEqual(automaticNumbers(headings([1, 'Introduction'], [1, 'Method'], [2, 'Data'], [2, 'Model'], [3, 'Loss']), true), ['I', 'II', 'A', 'B', '1'])
 })

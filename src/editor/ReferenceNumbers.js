@@ -5,7 +5,7 @@ import { Fragment, Slice } from '@tiptap/pm/model'
 import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { REFERENCE_KINDS, referenceName, referenceNumber, suggestLabel } from '../services/document/References.js'
-import { headingPrefix } from './HeadingNumbers.js'
+import { headingCounters, headingPrefix, headingReference } from './HeadingNumbers.js'
 import { isBibliographyHeadingNode } from '../services/latex/LatexNodeSerializer.js'
 
 const referenceNumbersKey = new PluginKey('referenceNumbers')
@@ -35,22 +35,25 @@ const documentItems = doc => {
 const headingText = node => node.textBetween(0, node.content.size, '', leaf => leaf.type.name === 'inlineMath' ? leaf.attrs.latex : '')
 
 /** What \ref prints for every target, plus the references and the numbered footnotes of the draft. */
-export function numberReferences(doc, { chaptered = false, numberedEquations = false } = {}, items = documentItems(doc)) {
+export function numberReferences(doc, { chaptered = false, numberedEquations = false, automaticHeadings = false, ieee = false } = {}, items = documentItems(doc)) {
+  const counted = automaticHeadings ? headingCounters(items.filter(({ node }) => node.type.name === 'heading').map(({ node }) => ({ level: node.attrs.level, text: node.textContent }))) : []
   const targets = [], references = [], footnotes = []
-  let chapter = 0, equation = 0, footnote = 0
+  let heading = 0, chapter = 0, equation = 0, footnote = 0
   for (const { node, pos } of items) {
     const type = node.type.name
     if (type === 'crossReference') { references.push({ node, pos }); continue }
     if (type === 'footnote') { footnotes.push({ node, pos, number: ++footnote }); continue }
     let number, name = ''
     if (type === 'heading') {
+      const own = counted[heading++]
       if (!node.attrs.label && isBibliographyHeadingNode(node.toJSON())) continue
       const prefix = headingPrefix(node)
-      number = prefix.number
+      number = prefix.number || (own ? headingReference(own, ieee) : '')
       name = headingText(node).slice(prefix.length)
       if (number && chaptered) {
-        chapter = Number(number.split('.')[0])
-        if (!number.includes('.')) equation = footnote = 0
+        const path = own || prefix.number.split('.')
+        chapter = Number(path[0])
+        if (path.length === 1) equation = footnote = 0
       }
     } else if (type === 'blockMath') {
       if (!node.attrs.latex?.trim()) continue

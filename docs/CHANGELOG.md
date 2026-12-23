@@ -4,7 +4,8 @@ Mới nhất ở trên. Workspace v1 được giữ qua mọi phiên bản dư�
 
 ## 0.9.0 — giao diện mới, tạo PDF nhanh hơn
 
-- **Số mục do tác giả đặt.** Bấm dấu # hay số ở lề, hoặc nút Số mục, để đặt, sửa và bỏ số (3, 3.1, 3.1.1). Tiêu đề chưa đặt số không còn tự tăng trong bản thảo, mục lục và PDF; tài liệu cũ cũng vậy. Tham chiếu tới mục không số hiện tên mục.
+- **Số mục nhận ngay khi gõ.** Gõ hoặc dán “3.1 Dữ liệu” thành tiêu đề cấp 2 mang số 3.1; bấm số ở lề hoặc nút Số mục để sửa, bỏ. Tài liệu mới chỉ in số tác giả đặt. Tài liệu tạo trước bản này vẫn tự đánh số như cũ, kể cả số La Mã của IEEE; bật tắt ở Thiết lập trang và tác giả. Trong IEEE, số tự gõ được in đúng như đã gõ. Tham chiếu tới mục không số hiện tên mục.
+- Dán đoạn có từ hai tiêu đề đánh số trở lên không còn chỉ nhận tiêu đề cuối.
 - Mở đầu bằng “1 Introduction” không còn làm mẫu báo cáo và bài báo in hai lần tiêu đề này.
 - Thư mục đã xóa hết tài liệu hiện trống ở màn hình chính, thay vì còn một “Tài liệu mới”.
 - Thanh tìm mới: tô mọi chỗ khớp, cho biết đang ở chỗ thứ mấy, đi tới và lui, chọn phân biệt hoa thường hoặc nguyên từ. Nội dung thay thế được chèn đúng như đã gõ.

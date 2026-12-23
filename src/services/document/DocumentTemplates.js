@@ -74,7 +74,7 @@ const researchReportTemplate = String.raw`\documentclass[12pt,a4paper]{report}
 \clearpage
 \pagenumbering{arabic}
 % Trình bày bối cảnh, câu hỏi nghiên cứu và đóng góp chính.
-\chapter*{Introduction}\addcontentsline{toc}{chapter}{Introduction}
+\chapter{Introduction}
 
 {{content}}
 \end{document}`
@@ -99,7 +99,7 @@ const researchArticleTemplate = String.raw`\documentclass[12pt,a4paper]{article}
 
 {{toc}}
 % Nêu vấn đề, khoảng trống nghiên cứu và mục tiêu.
-\section*{Introduction}\addcontentsline{toc}{section}{Introduction}
+\section{Introduction}
 
 {{content}}
 \end{document}`

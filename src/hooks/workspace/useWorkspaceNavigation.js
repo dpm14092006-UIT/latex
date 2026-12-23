@@ -4,7 +4,7 @@ import { builtInDocumentTemplates, starter } from '../../services/document/Docum
 import { addTask, createProject, createTask, uniqueProjectName } from '../../services/workspace/WorkspaceData.js'
 import { compileProject } from '../../services/workspace/ProjectCompilation.js'
 
-const newFrame = () => ({ templateId: '', documentTitle: '', settings: sanitizeSettings({ abstractEnabled: true }) })
+const newFrame = () => ({ templateId: '', documentTitle: '', settings: sanitizeSettings({ abstractEnabled: true, automaticHeadings: false }) })
 
 export function useWorkspaceNavigation({
   workspaceRef, writeWorkspace, saveCurrentTaskSnapshot, loadTaskIntoEditor,
@@ -88,7 +88,7 @@ export function useWorkspaceNavigation({
   }
   const createWorkspaceItem = () => createEntry(workspaceDialogType, workspaceItemName.trim(), workspaceFrame)
   // The start screen already has the name and template, so it skips the dialog.
-  const createNamedTask = (name, templateId, projectId) => createEntry('task', name.trim().slice(0, 160), { templateId, settings: { abstractEnabled: Boolean(templateId) } }, projectId)
+  const createNamedTask = (name, templateId, projectId) => createEntry('task', name.trim().slice(0, 160), { templateId, settings: { abstractEnabled: Boolean(templateId), automaticHeadings: false } }, projectId)
 
   return {
     workspaceDialogType, setWorkspaceDialogType, workspaceFrame, setWorkspaceFrame,

@@ -11,6 +11,8 @@ export function sanitizeSettings(value = {}) {
     margin: Math.max(10, Math.min(50, Number(value?.margin) || 25.4)),
     lineSpacing: Math.max(1, Math.min(2, Number(value?.lineSpacing) || 1.2)),
     numberedEquations: value?.numberedEquations === true,
+    // Documents from before 0.9.0 have no such field and keep the numbers LaTeX counted for them.
+    automaticHeadings: value?.automaticHeadings !== false,
     tableOfContents: value?.tableOfContents === true,
     abstractEnabled: value?.abstractEnabled === true,
     abstract: String(value?.abstract || '').slice(0, 20_000),

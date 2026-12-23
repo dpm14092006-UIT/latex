@@ -57,7 +57,7 @@ export function createTask(title = 'Tài liệu mới', document = starter) {
     sourceDraftBackup: false,
     activeDocumentTemplateId: '',
     updatedAt: Date.now(),
-    settings: sanitizeSettings(),
+    settings: sanitizeSettings({ automaticHeadings: false }),
     assets: [],
     sourceTrusted: true,
   }
@@ -198,6 +198,7 @@ export function loadWorkspace(store, restoredWorkspace = null) {
     typeof restoredWorkspace?.title === 'string' ? restoredWorkspace.title : store.readText('latex-title', 'Chưa đặt tên'),
     isValidDocument(legacyDocument) ? legacyDocument : starter,
   )
+  if (legacyDocument !== starter) legacyTask.settings = sanitizeSettings()
   legacyTask.sourceDraft = typeof restoredWorkspace?.sourceDraft === 'string' ? restoredWorkspace.sourceDraft : store.readText('latex-source', '')
   legacyTask.sourceEdited = typeof restoredWorkspace?.sourceEdited === 'boolean' ? restoredWorkspace.sourceEdited : store.readText('latex-source-mode') === 'manual'
   legacyTask.activeDocumentTemplateId = typeof restoredWorkspace?.activeDocumentTemplateId === 'string' ? restoredWorkspace.activeDocumentTemplateId : store.readText('latex-active-document-template', '')
