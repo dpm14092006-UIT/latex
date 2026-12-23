@@ -134,6 +134,18 @@ try {
     for (let attempt = 0; outside.length && attempt < 30; attempt += 1) { await page.waitForTimeout(100); outside = await controlsOutside() }
     assert.deepEqual(outside, [], `controls outside a ${width}px window`)
   }
+  // A drawer stands beside the lines of the draft, not over their ends.
+  await openMenu(page, 'tools')
+  await page.getByRole('menuitem', { name: /^Bình luận/ }).click()
+  const drawer = page.getByRole('complementary', { name: 'Bình luận và việc cần làm' })
+  for (const width of [900, 1260, 1500]) {
+    await page.setViewportSize({ width, height: 760 })
+    await page.waitForFunction(() => {
+      const line = globalThis.document.querySelector('.tiptap p').getBoundingClientRect()
+      return line.right <= globalThis.document.querySelector('.tool-drawer').getBoundingClientRect().left
+    }, null, { timeout: 5000 }).catch(() => { throw new Error(`the drawer covers the draft in a ${width}px window`) })
+  }
+  await drawer.getByRole('button', { name: /^Đóng/ }).click()
   await page.setViewportSize({ width: 1500, height: 900 })
 
   // Start screen: open another document, then name a new one.

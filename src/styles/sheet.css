@@ -59,6 +59,10 @@
 /* Drawers and dialogs */
 .mono-root section[aria-label='Soạn thảo tài liệu'] { position:relative; }
 .studio-workspace:has(>.tool-drawer) :is(.block-card,.block-pill,.card-open) { visibility:hidden; }
+/* A drawer would cover the ends of the lines here, so the page makes room and wraps. Beside a PDF it covers the PDF only. */
+@media (min-width:860px) and (max-width:1439px) {
+  .studio-workspace:has(>.tool-drawer)>.mono-workspace-content:not(:has(.split-divider)) { margin-right:360px; }
+}
 .mono-root .studio-panel-status { background:none; font-size:12px; }
 :is(.mono-command) input:focus-visible { outline:none!important; }
 :is(.studio-backdrop,.studio-manager-backdrop), .mono-command::backdrop { background:#0000003d; backdrop-filter:none; }

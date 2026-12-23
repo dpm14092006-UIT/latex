@@ -113,16 +113,16 @@ export function scanUnlinkedCitations(doc, entries, sourceMap = null) {
         reason = `Tác giả và năm ${baseYear} khớp; hậu tố ${year.slice(-1)} phân biệt các bài trong danh mục gốc, chưa xác định được bài nào. Kiểm tra tiêu đề/DOI và chọn đúng REF.`
         rank = 120
       } else if (exactAuthor && record.year !== year) {
-        reason = `Tác giả khớp, nhưng REF ghi năm ${record.year} thay vì ${year}. Hãy xác nhận năm trước khi cite.`
+        reason = `Tác giả khớp, nhưng REF ghi năm ${record.year} thay vì ${year}. Hãy xác nhận năm trước khi liên kết.`
         rank = 100
       } else if (!exactAuthor && expandedAuthor && record.year === year) {
-        reason = `Khớp gần tên họ hoặc thứ tự tên; năm ${year} trùng. Hãy xác nhận REF trước khi cite.`
+        reason = `Khớp gần tên họ hoặc thứ tự tên; năm ${year} trùng. Hãy xác nhận REF trước khi liên kết.`
         rank = 90
       } else if (!exactAuthor && expandedAuthor) {
         reason = `Tên tác giả gần khớp, nhưng REF ghi năm ${record.year} thay vì ${year}. Hãy xác nhận cả tên và năm.`
         rank = 70
       } else if (fuzzyAuthor && record.year === year) {
-        reason = `Tên tác giả gần giống và năm ${year} trùng. Hãy xác nhận REF trước khi cite.`
+        reason = `Tên tác giả gần giống và năm ${year} trùng. Hãy xác nhận REF trước khi liên kết.`
         rank = 60
       }
       if (reason) suggestions.push({ key: record.key, reason, rank })
@@ -194,7 +194,7 @@ export function scanUnlinkedCitations(doc, entries, sourceMap = null) {
           groups = parsedNarrative.years.map(year => authorYearGroup(`${author.author}, ${year}`, author.author, year))
           suffixText = parsedNarrative.suffixText
           reason = groups.some(group => group.suggestions.length)
-            ? 'Trích dẫn tường thuật có REF gợi ý; hãy xác nhận tác giả và năm trước khi cite.'
+            ? 'Trích dẫn tường thuật có REF gợi ý; hãy xác nhận tác giả và năm trước khi liên kết.'
             : groups.some(group => !group.candidates.length)
               ? 'Trích dẫn tường thuật chưa khớp REF; kiểm tra BibTeX hoặc chọn nguồn thủ công.'
               : 'Trích dẫn tường thuật khớp tác giả và năm; kiểm tra đề xuất trước khi duyệt.'

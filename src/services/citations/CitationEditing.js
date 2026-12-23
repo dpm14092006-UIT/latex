@@ -7,7 +7,7 @@ import { removeCitation } from './CitationTransactions.js'
 export function citationEditTransaction(state, { keys, mode = 'parenthetical', editing = null, insertionSelection = null }) {
   const unique = citationKeys(keys.join(','))
   if (unique.length > 50) throw Error('Một nhóm cite tối đa 50 REF. Hãy chia thành các nhóm nhỏ hơn.')
-  if (!['parenthetical', 'narrative'].includes(mode)) throw Error('Cách cite không hợp lệ.')
+  if (!['parenthetical', 'narrative'].includes(mode)) throw Error('Cách ghi trích dẫn không hợp lệ.')
   const tr = state.tr
   if (editing) {
     const node = state.doc.nodeAt(editing.pos)

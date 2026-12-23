@@ -28,7 +28,7 @@ export default function PdfPreviewPane({
   const loadingTitle = compileState === 'error' ? 'PDF có lỗi' : compileState === 'compiling' ? 'Đang tạo PDF' : 'PDF chưa tạo'
   const loadingDescription = compileState === 'error'
     ? 'Kiểm tra thông báo lỗi rồi chỉnh sửa tài liệu.'
-    : 'Tiếp tục soạn thảo; công thức hiển thị ngay trong bản thảo. Bấm Cập nhật khi cần xem bản in.'
+    : 'Công thức, bảng và ảnh đã hiện trong bản thảo. Tạo PDF khi cần xem bản in.'
   const [navigation, setNavigation] = useState('scroll')
   const [controlsSlot, setControlsSlot] = useState(null)
   const currentMode = PDF_MODE_OPTIONS.find(([id]) => id === pdfMode) || PDF_MODE_OPTIONS[0]
@@ -62,7 +62,7 @@ export default function PdfPreviewPane({
           <div className="studio-empty studio-pdf-canvas">
             <strong>{loadingTitle}</strong>
             <span>{loadingDescription}</span>
-            <button type="button" className="btn btn--solid" onClick={onUpdate} disabled={compileBlocked || compileState === 'compiling'}>{compileState === 'compiling' ? 'Đang tạo bản in…' : 'Tạo bản xem trước'}</button>
+            <button type="button" className="btn btn--solid" onClick={onUpdate} disabled={compileBlocked || compileState === 'compiling'}>{compileState === 'compiling' ? 'Đang tạo…' : 'Tạo PDF'}</button>
           </div>
         )}
       </div>

@@ -32,14 +32,14 @@ function NewCv({ onCreate, onCancel }) {
   }
   const submit = event => {
     event.preventDefault()
-    if (!latex.includes('\\begin{document}')) return setError('Code CV cần đủ từ \\documentclass đến \\end{document}.')
-    if (new TextEncoder().encode(latex).length > MAX_LATEX_SOURCE_BYTES) return setError('Code LaTeX vượt quá giới hạn 800 KB.')
+    if (!latex.includes('\\begin{document}')) return setError('Mã CV cần đủ từ \\documentclass đến \\end{document}.')
+    if (new TextEncoder().encode(latex).length > MAX_LATEX_SOURCE_BYTES) return setError('Mã LaTeX vượt quá giới hạn 800 KB.')
     unfinishedCv = EMPTY_CV
     onCreate({ title: name.trim() || 'CV gốc', latex, assets })
   }
   return <form className="cv-panel" aria-label="Thêm CV gốc" onSubmit={submit}>
     <label>Tên CV<input autoFocus maxLength={160} value={name} onChange={event => change({ name: event.target.value })} placeholder="Ví dụ: CV tiếng Anh" /></label>
-    <label>Code LaTeX<textarea rows={10} spellCheck={false} value={latex} onChange={event => { change({ latex: event.target.value }); setError('') }} placeholder="Dán code CV của bạn vào đây" /></label>
+    <label>Mã LaTeX<textarea rows={10} spellCheck={false} value={latex} onChange={event => { change({ latex: event.target.value }); setError('') }} placeholder="Dán mã LaTeX của CV vào đây" /></label>
     {assets.length > 0 && <p>Kèm {assets.length} tệp: {assets.map(asset => asset.filename).join(', ')}</p>}
     {error && <p role="alert">{error}</p>}
     <input ref={fileRef} type="file" hidden accept=".tex,.zip" aria-label="Tệp CV" onChange={event => { const file = event.target.files[0]; event.target.value = ''; if (file) void readFile(file) }} />
