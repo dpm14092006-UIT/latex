@@ -4,6 +4,14 @@ Mới nhất ở trên. Workspace v1 được giữ qua mọi phiên bản dư�
 
 ## Chưa phát hành
 
+- Thanh tìm mới: tô mọi chỗ khớp, cho biết đang ở chỗ thứ mấy, đi tới và lui, chọn phân biệt hoa thường hoặc nguyên từ. Nội dung thay thế được chèn đúng như đã gõ.
+- **Tham chiếu chéo** chọn từ danh sách mục, công thức, hình và bảng; app tự tạo nhãn khi cần. Bản thảo hiện số giống PDF. Bấm vào chú thích chân trang để sửa.
+- Cửa sổ trích dẫn dựng lại thành danh sách tìm được; mọi hộp thoại dùng chung một khung.
+- Bỏ ngăn **Khung tài liệu**. Khổ giấy, lề, tác giả và Abstract nằm ở Tệp → Thiết lập trang và tác giả.
+- Soi hiện đúng trên máy chậm. Trước đây có lúc lớp này mở ra mà không thấy gì.
+- Ngăn Chính tả, Ghi chú và Trợ lý AI không còn che cuối dòng ở cửa sổ hẹp; trang tự thu lại bên cạnh.
+- Cài bộ đọc PDF báo lỗi mạng thay vì chờ mãi.
+- Thông báo và nhãn dùng thống nhất chữ “mã LaTeX” và “trích dẫn”.
 - Cài đặt, bảng lệnh (Ctrl + K), Ghi chú, CV, Chính tả và khung PDF được dựng lại cùng kiểu với khung chính. Bảng lệnh tìm được cả tài liệu; Ghi chú là ngăn bên phải nên vẫn soạn thảo được khi mở.
 - Khi xem Mã, Hoàn tác, Làm lại và Tìm trong menu tác động lên mã. Các lệnh chèn và định dạng của bản thảo tạm tắt ở đó, vì trước đây chúng làm mất phần mã tự sửa.
 - Lỗi biên dịch hiện ngay trên mã, kèm nút đến dòng lỗi. Lỗi lưu và lỗi ảnh hiện ở mọi chế độ xem.

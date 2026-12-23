@@ -61,7 +61,7 @@ Dùng chung ngôn ngữ với khung chính: chữ Be Vietnam Pro và STIX Two Te
 
 ## 6. Backend
 
-Theo [BACKEND-UPGRADE-PLAN.md](BACKEND-UPGRADE-PLAN.md): tám lỗi (FIX-01 đến FIX-08), năm mục hiệu năng (PERF-A đến PERF-E, lớn nhất là biên dịch tăng dần), log xoay vòng, CI. Các mục đều xong; CI-01 và CI-02 mới kiểm tra trên máy, chưa chạy trên GitHub.
+Theo [BACKEND-UPGRADE-PLAN.md](BACKEND-UPGRADE-PLAN.md): tám lỗi (FIX-01 đến FIX-08), năm mục hiệu năng (PERF-A đến PERF-E, lớn nhất là biên dịch tăng dần), log xoay vòng, CI. Các mục đều xong. CI chạy lần đầu trên GitHub với commit `7269c17` và hỏng ở hai job; xem [phần 9](#9-đợt-d-rà-soát-lần-hai).
 
 ## 7. Cần người dùng quyết định
 
@@ -96,7 +96,43 @@ LaTeX sinh ra giống từng byte. Dữ liệu nạp lên giống bản cũ, tr�
 ### Giới hạn
 
 - Chưa chạy trên máy Mac thật. Mã giao diện dùng chung cho hai nền tảng; bài kiểm tra bản cài macOS chỉ mới đọc lại.
-- CI mới chưa chạy trên GitHub vì chưa commit và push.
 - Chưa chạy Docker sandbox thật, Biber thật và `go test -race`.
 - Chưa đo lại độ trễ gõ với giao diện mới, chưa thử trình đọc màn hình.
 - Xuất Word từ CV giữ nội dung, không giữ kiểu trình bày riêng của form.
+
+## 9. Đợt D: rà soát lần hai
+
+Làm sau khi đợt A, B, C và backend đã lên nhánh chính (`7269c17`).
+
+| ID | Vấn đề | Đã làm | Kiểm tra |
+| --- | --- | --- | --- |
+| D-01 | Soi có thể không hiện trên máy chậm: lớp Soi đo trang trước khi bản thảo sẵn sàng rồi không đo lại. Đây cũng là lý do job `quality` hỏng | Lớp Soi chờ bản thảo | `sheet-ui` ghìm CPU 6 lần. Mã cũ hỏng 10/10 lần, mã mới đạt |
+| D-02 | Job `windows` hỏng ở bài chính tả vì cửa sổ của máy GitHub hẹp hơn 1.240 px nên không có cột bên. App không sai | Bài kiểm tra mở Chính tả từ menu trạng thái khi không có cột bên | `spellcheck-desktop` |
+| D-03 | Tìm chỉ nhảy từng chỗ, không đếm; nội dung thay thế bị đọc như HTML; emoji đứng trước làm lệch vị trí | Thanh tìm mới: tô mọi chỗ khớp, đếm, đi hai chiều, phân biệt hoa thường, nguyên từ | `find-ui`, `text-search.test` |
+| D-04 | Mỗi hộp thoại một khung và một kiểu; cửa sổ trích dẫn khó tìm | Một khung chung (`Dialog.jsx`, `dialogs.css`); cửa sổ trích dẫn thành danh sách tìm được | `citation-linker-ui`, `review-fixes-ui` |
+| D-05 | Tham chiếu chéo bắt gõ tên nhãn; bản thảo không hiện số | Chọn từ danh sách, tự tạo nhãn; bản thảo hiện số của mục, công thức, hình, bảng, chú thích | `references-ui`; số khớp PDF thật của lớp article, IEEE và report |
+| D-06 | Khung tài liệu trùng chức năng với Thiết lập trang; CSS còn lớp của giao diện cũ | Bỏ ngăn Khung tài liệu, thuộc tính `data-ui`, 65 tiền tố bộ chọn và các khai báo bị ghi đè | Kiểu dáng tính được của 44 màn hình không đổi |
+| D-07 | Cài bộ đọc PDF chờ mãi khi mạng im lặng | Có giới hạn thời gian và câu báo lỗi về mạng | `pdf-engine.test` |
+| D-08 | 7 bài trong `tests/ui` không lệnh nào gọi | `npm run test:ui` chạy mọi tệp trong thư mục; bỏ 12 lệnh lẻ | 34/34 |
+| D-09 | Ngăn Chính tả, Ghi chú và AI che cuối dòng khi cửa sổ rộng 860 đến 1.439 px | Trang thu lại và xuống dòng bên cạnh ngăn. Khi Đối chiếu, ngăn chỉ phủ lên PDF | `sheet-ui`, hỏng khi bỏ phần sửa |
+| D-10 | Các gói cũ | Cập nhật npm trong phạm vi cho phép, MathLive 0.111 (không còn kéo theo compute-engine), GitHub Actions sang bản chạy Node 24, mã băm đã đối chiếu với thẻ phát hành | Các bộ kiểm tra bên dưới |
+
+Kết quả ngày 23/12/2026 trên một máy Windows 11:
+
+| Kiểm tra | Kết quả |
+| --- | --- |
+| `npm run test:unit` | 572 test: 569 đạt, 3 bỏ qua, 0 lỗi |
+| `npm run test:ui` | 34/34, không bài nào phải chạy lại |
+| `tests/ui` khi ghìm CPU 4 lần | 31/33 đạt. Hai bài còn lại do bài kiểm tra (chờ không đủ, câu chữ cũ), đã sửa và chạy lại ở tốc độ thường |
+| `tests/desktop` trên Electron | 9/9 với giao diện đã đóng gói |
+| Tích hợp: nâng cấp dữ liệu, Excel, Word, dự án nhiều chương, gộp PDF, XeLaTeX, công thức trong bảng | Đạt |
+| ESLint, ngân sách kiến trúc, `go vet`, `go test`, kiểm tra lỗ hổng gói | Đạt |
+
+Các bài tích hợp chạy trước D-09 và phần đổi nhãn. Hai phần đó chỉ đổi giao diện; bộ giao diện, kiểm thử đơn vị và `tests/desktop` đã chạy lại sau chúng.
+
+### Giới hạn
+
+- Chưa chạy trên máy Mac thật. CI của đợt này chưa chạy trên GitHub.
+- KaTeX giữ ở 0.18 vì phần mở rộng toán của Tiptap yêu cầu. Chưa thử Electron 45.
+- Cảnh báo `npm audit` còn lại nằm trong công cụ đóng gói (electron-builder), không đi theo app.
+- Số trong bản thảo tính theo ba lớp tài liệu đã đối chiếu; mẫu riêng tự đổi cách đánh số vẫn có thể khác PDF.

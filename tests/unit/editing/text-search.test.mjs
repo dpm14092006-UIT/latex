@@ -46,6 +46,9 @@ test('a query may be limited to its exact case and to whole words', () => {
   assert.deepEqual(found(), [1, 10, 23, 29])
   assert.deepEqual(found({ matchCase: true }), [10, 23, 29])
   assert.deepEqual(found({ wholeWord: true }), [1, 10, 29])
+  // A match refused as part of a word must not hide the one that overlaps it.
+  const overlapping = schema.node('doc', null, [paragraph(text('ba a a'))])
+  assert.deepEqual(findTextMatches(overlapping, 'a a', { wholeWord: true }).map(match => match.from), [4])
 })
 
 test('name search ignores case and Vietnamese diacritics', () => {
