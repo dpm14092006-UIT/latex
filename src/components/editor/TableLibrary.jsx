@@ -25,7 +25,7 @@ const ALIGN_OPTIONS = [
 ]
 
 // Position of the table that contains the selection, or -1.
-export function findSelectedTable(state) {
+function findSelectedTable(state) {
   const { $from } = state.selection
   for (let depth = $from.depth; depth > 0; depth -= 1) {
     if ($from.node(depth).type.name === 'table') return $from.before(depth)

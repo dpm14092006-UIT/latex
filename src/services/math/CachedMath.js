@@ -35,8 +35,6 @@ export function renderMathHtml(latex, options = {}) {
   return html
 }
 
-export function clearMathRenderCache() { cache.clear(); chars = 0 }
-
 function mathNodeView({ tag, type, displayMode, errorClass, inner }) {
   return function addNodeView() {
     return ({ node, getPos }) => {

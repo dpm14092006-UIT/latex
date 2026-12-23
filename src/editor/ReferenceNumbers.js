@@ -7,7 +7,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { REFERENCE_KINDS, referenceName, referenceNumber, suggestLabel } from '../services/document/References.js'
 import { headingCounters, headingReference } from './HeadingNumbers.js'
 
-export const referenceNumbersKey = new PluginKey('referenceNumbers')
+const referenceNumbersKey = new PluginKey('referenceNumbers')
 export const REFERENCE_REFRESH = 'referenceRefresh'
 const INLINE = ['crossReference', 'footnote']
 const TAG = /\\tag\*?\s*\{([^{}]*)\}/u

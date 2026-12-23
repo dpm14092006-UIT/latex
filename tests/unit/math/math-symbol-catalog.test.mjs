@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { analyzeMathSymbols, mathSymbolsToLatex, sanitizeMathSymbolMeanings, scanMathSymbols, MATH_SYMBOL_MAX_OCCURRENCES } from '../../../src/services/math/MathSymbolCatalog.js'
+import { analyzeMathSymbols, mathSymbolsToLatex, sanitizeMathSymbolMeanings, scanMathSymbols } from '../../../src/services/math/MathSymbolCatalog.js'
 import { createProject, createTask, sanitizeWorkspace } from '../../../src/services/workspace/WorkspaceData.js'
 
 const math = latex => ({ type: 'inlineMath', attrs: { latex } })
@@ -62,7 +62,8 @@ test('LaTeX export escapes assigned meaning and rejects unsafe symbols', () => {
 })
 
 test('occurrence and symbol limits bound a highly repetitive formula', () => {
-  const rows = scanMathSymbols('x '.repeat(MATH_SYMBOL_MAX_OCCURRENCES + 10), { id: 't', mathPath: [0], latex: '' })
-  assert.equal(rows.get('x').occurrences.length, MATH_SYMBOL_MAX_OCCURRENCES)
-  assert.equal(rows.occurrenceCount, MATH_SYMBOL_MAX_OCCURRENCES)
+  const limit = 20_000
+  const rows = scanMathSymbols('x '.repeat(limit + 10), { id: 't', mathPath: [0], latex: '' })
+  assert.equal(rows.get('x').occurrences.length, limit)
+  assert.equal(rows.occurrenceCount, limit)
 })

@@ -47,7 +47,6 @@ import { useWorkspaceNavigation } from './hooks/workspace/useWorkspaceNavigation
 import { ThemeToggle } from './components/shared/ToggleChoice.jsx'
 import { convertDelimitedMath, loadEditorDocument } from './editor/EditorExtensions.js'
 import { manuscriptExtensions } from './editor/ManuscriptExtensions.js'
-import DocumentFrame from './components/editor/DocumentFrame.jsx'
 import ApplicationDialogs from './components/app/ApplicationDialogs.jsx'
 import { useTemplateActions } from './hooks/editor/useTemplateActions.js'
 import ProjectTabs from './components/app/ProjectTabs.jsx'
@@ -90,7 +89,6 @@ import './styles/shell.css'
 import './styles/table-library.css'
 import './styles/spellcheck.css'
 import './styles/ai.css'
-import './styles/document-frame.css'
 import './styles/workbench.css'
 import './styles/sheet.css'
 import './styles/dialogs.css'
@@ -141,7 +139,7 @@ function App({ initialWorkspace }) {
   const readLayoutMap = () => { try { return JSON.parse(store.readText('latex-layout-map', '{}')) || {} } catch { return {} } }
   // A pending Gemini request keeps its drawer: closing it would detach the answer from its selection.
   const [aiBusy, setAiBusy] = useState(false)
-  const { toolDrawer, setToolDrawer, frameOpen, setFrameOpen, openTool, showTool, toggleFrame } = useToolDrawerActions({ aiBusy })
+  const { toolDrawer, setToolDrawer, openTool, showTool } = useToolDrawerActions({ aiBusy })
   const [statusSlot, setStatusSlot] = useState(null)
   const [toolbarSlot, setToolbarSlot] = useState(null)
   const editorApiRef = useRef(null)
@@ -698,7 +696,6 @@ function App({ initialWorkspace }) {
     { label: 'Xóa định dạng', hint: formatShortcut('Ctrl \\'), disabled: draftLocked, run: onDraft(() => editor?.chain().focus().unsetAllMarks().unsetTextAlign().run()) },
     'separator',
     { label: 'Mẫu tài liệu…', command: 'templates', disabled: draftOnly, run: () => setDocumentTemplatesOpen(true) },
-    { label: 'Khung tài liệu', command: 'document-frame', hint: mark(frameOpen), run: toggleFrame },
   ]
   const aiAvailable = Boolean(window.desktopAPI?.ai)
   const toolsMenu = [
@@ -863,15 +860,6 @@ function App({ initialWorkspace }) {
             <AiTools editor={editor} sourceView={spellingSourceView} sourceMode={sourceShown} compileError={compileError} source={effectiveLatex} onSettings={setSettings} readOnly={summaryMode} onOpenSettings={() => openManager({ tab: 'ai' })} open={toolDrawer === 'ai'} onOpenChange={value => setToolDrawer(value ? 'ai' : null)} onBusyChange={setAiBusy} />
             {toolDrawer === 'notes' && !draftOnly && editor && <DraftNotes key={`notes-${activeTask.id}`} editor={editor} taskId={activeTask.id} notes={activeTask.notes} onSave={saveTaskNotes} onDraft={withEditorPane} onClose={() => setToolDrawer(null)} />}
         </main>
-        {!focusMode && frameOpen && <DocumentFrame
-          editor={editor} document={docData} title={title} settings={settings} onSettings={setSettings}
-          templateName={activeDocumentTemplate?.name} sourceEdited={sourceEdited} readOnly={summaryMode}
-          onClose={() => setFrameOpen(false)}
-          onJump={index => { changeKind(false); setPendingBlock(index) }}
-          onSource={() => { setFrameOpen(false); changeKind(true) }}
-          onOpenManager={tab => { setFrameOpen(false); openManager({ tab }) }}
-          onTemplates={() => { setFrameOpen(false); if (!summaryMode) setDocumentTemplatesOpen(true) }}
-        />}
       </div>
 
       {!focusMode && sheetUi.timelineOpen && <VersionTimeline key={activeTask.id} task={{ id: activeTask.id, title, document: docData }} onClose={() => sheetUi.setTimelineOpen(false)} onRestoreCopy={restoreDocumentCopy}

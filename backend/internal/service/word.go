@@ -355,7 +355,7 @@ func wordASTPageBreakCount(value any) int {
 
 func (s *wordService) parseLatex(ctx context.Context, input []byte) ([]byte, error) {
 	if len(input) == 0 || len(input) > maxLatexBytes || !utf8.Valid(input) {
-		return nil, appError(http.StatusBadRequest, "Source LaTeX vượt 800 KB hoặc không hợp lệ.")
+		return nil, appError(http.StatusBadRequest, "Mã LaTeX vượt 800 KB hoặc không hợp lệ.")
 	}
 	ctx, untrack := s.track(ctx)
 	defer untrack()
@@ -375,7 +375,7 @@ func (s *wordService) parseLatex(ctx context.Context, input []byte) ([]byte, err
 	}
 	defer func() { _ = removeWorkDirectory(directory) }()
 	if err := os.WriteFile(filepath.Join(directory, "input.tex"), input, 0o600); err != nil {
-		return nil, appError(http.StatusInternalServerError, "Không ghi được source LaTeX tạm.")
+		return nil, appError(http.StatusInternalServerError, "Không ghi được mã LaTeX tạm.")
 	}
 	output, err := runCommandWithLimit(ctx, executable, []string{"--sandbox", "-f", "latex", "-t", "json", "input.tex"}, directory, maxTexCommandTime, maxWordASTBytes)
 	if err != nil {
@@ -389,7 +389,7 @@ func (s *wordService) parseLatex(ctx context.Context, input []byte) ([]byte, err
 		return nil, appError(http.StatusUnprocessableEntity, "Pandoc trả về cấu trúc LaTeX không hợp lệ.")
 	}
 	if _, ok := ast["blocks"].([]any); !ok {
-		return nil, appError(http.StatusUnprocessableEntity, "Không đọc được nội dung trong source LaTeX.")
+		return nil, appError(http.StatusUnprocessableEntity, "Không đọc được nội dung trong mã LaTeX.")
 	}
 	return output, nil
 }

@@ -131,12 +131,6 @@
 /* Dialog contents must shrink and scroll when the available height is small. */
 
 /* Monochrome workspace: white and black themes, with grayscale visual hierarchy. */
-:root {
-  --aurora-teal:#333333;
-}
-:root[data-theme='dark'] {
-  --aurora-teal:#eeeeee;
-}
 .project-tabs-wrap { padding:7px 0; }
 .project-tabs button { font-size:11px; }
 .mono-root .project-tabs button[aria-selected='true'] { background:var(--bg); color:var(--accent); border-color:var(--line); box-shadow:0 2px 8px #00000009; }

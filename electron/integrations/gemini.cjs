@@ -59,7 +59,7 @@ function createGemini({ directory, safeStorage, fetch, now = Date.now, api = API
   }
   async function secret() {
     const saved = await read()
-    if (!saved.key) throw new GeminiError('Chưa nhập API key Gemini. Mở Quản lý → Trợ lý AI.')
+    if (!saved.key) throw new GeminiError('Chưa nhập API key Gemini. Mở Cài đặt → Trợ lý AI.')
     try { return { key: safeStorage.decryptString(Buffer.from(saved.key, 'base64')), model: saved.model } }
     catch { throw new GeminiError('Không giải mã được API key (tài khoản hệ điều hành đã đổi?). Hãy nhập lại key.') }
   }
@@ -139,7 +139,7 @@ function createGemini({ directory, safeStorage, fetch, now = Date.now, api = API
         method: 'POST',
         body: {
           systemInstruction: { parts: [{ text: preset.prompt }] },
-          contents: [{ role: 'user', parts: [{ text: extra ? `${text}\n\n--- Đoạn source liên quan ---\n${extra}` : text }] }],
+          contents: [{ role: 'user', parts: [{ text: extra ? `${text}\n\n--- Đoạn mã LaTeX liên quan ---\n${extra}` : text }] }],
           generationConfig: { temperature: action === 'grammar' ? 0.1 : 0.4, maxOutputTokens: 8192 },
         },
       })
@@ -178,4 +178,4 @@ function describeFailure(status, data) {
   return `Gemini báo lỗi (HTTP ${status}).`
 }
 
-module.exports = { createGemini, preferredModel, GeminiError }
+module.exports = { createGemini, preferredModel }

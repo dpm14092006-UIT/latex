@@ -4,7 +4,7 @@ import katex from 'katex'
 import { Schema } from 'prosemirror-model'
 import { EditorState, TextSelection } from 'prosemirror-state'
 import { FormulaDelimiters, UnicodeScriptRecognition } from '../../../src/editor/EditorExtensions.js'
-import { clearMathRenderCache, renderMathHtml } from '../../../src/services/math/CachedMath.js'
+import { renderMathHtml } from '../../../src/services/math/CachedMath.js'
 
 const schema = new Schema({
   nodes: {
@@ -52,7 +52,6 @@ test('ordinary typing in a large document keeps formula recognition inside the c
 })
 
 test('KaTeX cache evicts old HTML at its budget while keeping recent formulas reusable', () => {
-  clearMathRenderCache()
   const originalRender = katex.renderToString
   let renderCalls = 0
   katex.renderToString = (...args) => {
@@ -79,7 +78,6 @@ test('KaTeX cache evicts old HTML at its budget while keeping recent formulas re
     assert.equal(renderCalls, formulas.length + 1, 're-rendering an old formula should not evict the recent one')
   } finally {
     katex.renderToString = originalRender
-    clearMathRenderCache()
   }
 })
 
