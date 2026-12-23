@@ -2,6 +2,10 @@
 
 Mới nhất ở trên. Workspace v1 được giữ qua mọi phiên bản dưới đây; nâng cấp không cần chuyển đổi tệp.
 
+## 0.9.1
+
+- Đổi số phiên bản, tính năng giống hệt 0.9.0.
+
 ## 0.9.0 — giao diện mới, tạo PDF nhanh hơn
 
 - **Số mục nhận ngay khi gõ.** Gõ hoặc dán “3.1 Dữ liệu” thành tiêu đề cấp 2 mang số 3.1; bấm số ở lề hoặc nút Số mục để sửa, bỏ. Tài liệu mới chỉ in số tác giả đặt. Tài liệu tạo trước bản này vẫn tự đánh số như cũ, kể cả số La Mã của IEEE; bật tắt ở Thiết lập trang và tác giả. Trong IEEE, số tự gõ được in đúng như đã gõ. Tham chiếu tới mục không số hiện tên mục.
