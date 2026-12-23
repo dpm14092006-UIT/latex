@@ -309,7 +309,7 @@ Chọn một đoạn hoặc tiêu đề rồi dùng Số mục, hoặc bấm # h
 - **Đã sửa ở phần xóa tài liệu:** bảng lệnh vẫn liệt kê trang trắng của thư mục đã xóa hết.
 - **Đạt, không cần sửa:** gõ, xóa lùi, Home, chọn cả dòng và hoàn tác ở tiêu đề có số; chữ vừa gõ vào trang trắng rồi tạo tài liệu khác không mất; tải lại, đổi tên và xóa ở thư mục không mở.
 - **Kiểm tra trên Windows:** 34/34 bài giao diện; unit 568 đạt, 3 bỏ qua, 0 lỗi; ESLint và ngân sách kiến trúc đạt; đánh số trên Electron với PDF thật đạt; bốn mẫu XeLaTeX, PDF dự án và Word hai chiều đạt. `upgrade.test.mjs` đạt 23/24, bài còn lại so số mục theo quy tắc cũ, đã sửa và chạy riêng đạt.
-- **CI:** job macos bị hủy ở cả ba lượt vì GitHub không cấp được máy macOS arm64 trong 15 phút, chưa chạy bước nào.
+- **CI:** job macos bị hủy ở cả bốn lượt vì GitHub không cấp được máy macOS arm64 trong 15 phút, chưa chạy bước nào. Từ 24/12/2026 các job macOS chạy trên `macos-26-intel`; bộ cài vẫn là bản universal.
 - **Giới hạn:** chưa chạy trên macOS thật. Tài liệu cũ mất số tự động, được xử lý ở mục dưới.
 
 ### Giữ số cho tài liệu cũ, nhận số gõ trước tiêu đề — Hoàn thành
