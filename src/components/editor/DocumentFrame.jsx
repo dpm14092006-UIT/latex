@@ -10,7 +10,7 @@ export default function DocumentFrame({ editor, document: doc, title, settings, 
   const [activeBlock, setActiveBlock] = useState(() => editor?.state.selection.$from.index(0) ?? null)
   const [drawer, setDrawer] = useState(() => window.matchMedia('(max-width: 1280px)').matches)
   const map = useMemo(() => documentMap(doc, visibleLimit, query), [doc, visibleLimit, query])
-  const previewRows = useMemo(() => documentMap(doc, 10).rows, [doc])
+  const previewRows = useMemo(() => query.trim() ? documentMap(doc, 10).rows : map.rows.slice(0, 10), [doc, query, map])
   const paper = PAPER_SIZES[settings.paper] || PAPER_SIZES.a4paper
   const locked = readOnly || sourceEdited
   const Frame = drawer ? 'dialog' : 'aside'
@@ -48,7 +48,7 @@ export default function DocumentFrame({ editor, document: doc, title, settings, 
       if (event.shiftKey && window.document.activeElement === first) { event.preventDefault(); last?.focus() }
       else if (!event.shiftKey && window.document.activeElement === last) { event.preventDefault(); first?.focus() }
     }}>
-    <header className="document-frame-head"><div><span className="document-frame-eyebrow">TỪ Ý TƯỞNG ĐẾN BẢN IN</span><h2 id="document-frame-title">Khung tài liệu</h2></div><button autoFocus type="button" className="btn btn--icon btn--ghost" onClick={onClose} aria-label="Đóng khung tài liệu"><PanelRightClose size={17} /></button></header>
+    <header className="document-frame-head"><div><h2 id="document-frame-title">Khung tài liệu</h2></div><button autoFocus type="button" className="btn btn--icon btn--ghost" onClick={onClose} aria-label="Đóng khung tài liệu"><PanelRightClose size={17} /></button></header>
     <div className="document-frame-tabs" role="tablist" aria-label="Nội dung khung tài liệu">
       {[['structure', 'Cấu trúc', ListTree], ['page', 'Trang & lề', FileText]].map(([id, label, Icon], index) => <button key={id} type="button" role="tab" id={`frame-tab-${id}`} aria-selected={tab === id} aria-controls={`frame-panel-${id}`} tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)} onKeyDown={event => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
@@ -64,7 +64,7 @@ export default function DocumentFrame({ editor, document: doc, title, settings, 
         <p className="document-frame-intro">Nhìn toàn bộ mạch viết. Chọn một khối để đến đúng vị trí trong bản thảo.</p>
         {map.total > 0 && <div className="document-frame-search"><label><Search size={14} aria-hidden="true" /><input type="search" value={query} onChange={event => { setQuery(event.target.value); setVisibleLimit(160) }} placeholder="Tìm trong cấu trúc…" aria-label="Tìm khối trong tài liệu" /></label><span>{query.trim() ? `${map.matched} kết quả / ${map.total} khối` : `${map.total} khối trong bản thảo`}</span></div>}
         <div className="document-frame-cover"><FileText size={18} /><div><strong>{title || 'Chưa đặt tên'}</strong><span>{templateName || 'Bài viết mặc định'}</span></div></div>
-        {settings.abstractEnabled && <button type="button" className="document-frame-frontmatter" onClick={() => onOpenManager('settings')}><span>A</span>{settings.abstractTitle || 'Abstract'}<ArrowUpRight size={12} /></button>}
+        {settings.abstractEnabled && <button type="button" className="document-frame-frontmatter" onClick={() => onOpenManager('settings')}><span>A</span>Abstract<ArrowUpRight size={12} /></button>}
         {settings.tableOfContents && <div className="document-frame-frontmatter"><ListTree size={14} />Mục lục tự động</div>}
         <ol className="document-frame-map" aria-label="Các khối trong bản thảo">{map.rows.map(row => <li key={row.blockIndex} data-kind={row.kind} style={{ '--depth': Math.max(0, row.level - 1) }}><button type="button" title={row.label} aria-current={activeBlock === row.blockIndex ? 'location' : undefined} onClick={() => { if (drawer) onClose(); onJump(row.blockIndex) }}><span className="document-frame-badge">{row.badge}</span><span>{row.label}</span></button></li>)}</ol>
         {!map.total && <div className="document-frame-empty"><ListTree size={30} /><strong>Bắt đầu từ một dàn ý</strong><p>Thêm tiêu đề, đoạn văn, bảng hoặc công thức. Cấu trúc sẽ xuất hiện tại đây khi bạn viết.</p><button type="button" onClick={onTemplates} disabled={readOnly}>Chọn mẫu có sẵn <ArrowUpRight size={13} /></button></div>}
@@ -74,7 +74,7 @@ export default function DocumentFrame({ editor, document: doc, title, settings, 
         <figure className="document-frame-preview">
           <div className="document-frame-paper" style={{ aspectRatio: `${paper.width} / ${paper.height}` }} aria-label={`Sơ đồ trang ${paper.label}, lề ${settings.margin} mm`} role="img">
             <div className="document-frame-printarea" style={{ inset: `${settings.margin / paper.height * 100}% ${settings.margin / paper.width * 100}%` }}><strong>{title || 'Tiêu đề tài liệu'}</strong>{settings.author && <span className="document-frame-author">{settings.author}</span>}{settings.date && <span className="document-frame-author">{settings.date}</span>}
-              {settings.abstractEnabled && <div className="document-frame-mini-abstract"><b>{settings.abstractTitle || 'Abstract'}</b><i /><i /><i /></div>}
+              {settings.abstractEnabled && <div className="document-frame-mini-abstract"><b>Abstract</b><i /><i /><i /></div>}
               {settings.tableOfContents && <div className="document-frame-mini-toc"><b>Mục lục</b><i /><i /></div>}
               <div className="document-frame-mini-body">{(previewRows.length ? previewRows : [{ kind: 'heading' }, { kind: 'paragraph' }, { kind: 'paragraph' }, { kind: 'paragraph' }]).map((row, index) => <span key={index} data-kind={row.kind}>{row.kind === 'heading' ? row.label || 'Nội dung chính' : row.kind === 'blockMath' ? 'ƒ(x)' : row.kind === 'imageBlock' ? '▧' : ''}</span>)}</div>
             </div>

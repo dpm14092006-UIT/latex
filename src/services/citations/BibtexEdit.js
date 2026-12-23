@@ -75,6 +75,7 @@ export function appendBibtex(existing, addition) {
 // Styles that ignore doi/url fields still get a clickable link through `note`.
 function protectBibtexText(text) {
   let source = String(text || '')
+  const usesStrings = /@\s*string\s*[{(]/i.test(source)
   for (const entry of parseBibtex(source).reverse()) {
     const fields = Object.fromEntries(Object.entries(entry.fields).map(([name, value]) => {
       if (['doi', 'url'].includes(name)) return [name, value]
@@ -85,7 +86,7 @@ function protectBibtexText(text) {
       urls.forEach((url, index) => { protectedValue = protectedValue.replaceAll('\u0000URL' + index + '\u0000', url) })
       return [name, protectedValue]
     }))
-    if (JSON.stringify(fields) === JSON.stringify(entry.fields) && !/@\s*string\s*[{(]/i.test(source) && !source.slice(entry.start, entry.end).includes('#')) continue
+    if (JSON.stringify(fields) === JSON.stringify(entry.fields) && !usesStrings && !source.slice(entry.start, entry.end).includes('#')) continue
     source = source.slice(0, entry.start) + formatBibtexEntry({ ...entry, fields }) + source.slice(entry.end)
   }
   return source

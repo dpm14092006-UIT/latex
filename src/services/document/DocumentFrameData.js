@@ -1,3 +1,4 @@
+import { foldSearchText } from '../editing/TextSearch.js'
 const textOf = node => node?.type === 'text' ? node.text || ''
   : node?.type === 'hardBreak' ? ' '
   : ['inlineMath', 'blockMath'].includes(node?.type) ? node.attrs?.latex || ''
@@ -6,12 +7,11 @@ const textOf = node => node?.type === 'text' ? node.text || ''
         : node?.type === 'footnote' ? node.attrs?.text || 'Chú thích'
     : (node?.content || []).map(textOf).join(['paragraph', 'heading', 'codeBlock'].includes(node?.type) ? '' : ' ')
 const compact = value => String(value || '').replace(/\s+/gu, ' ').trim().slice(0, 120)
-const searchText = value => String(value || '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/gu, 'd').toLocaleLowerCase('vi')
 
 // Keep top-level indexes, including skipped empty paragraphs, for exact navigation.
 export function documentMap(document, limit = 160, query = '') {
   const rows = []
-  const needle = searchText(query.trim())
+  const needle = foldSearchText(query.trim())
   let total = 0, matched = 0, level = 0
   for (const [blockIndex, node] of (document?.content || []).entries()) {
     const fullText = textOf(node)
@@ -31,7 +31,7 @@ export function documentMap(document, limit = 160, query = '') {
     else if (kind === 'pageBreak') { badge = '↵'; label = 'Ngắt trang' }
     else { kind = 'paragraph'; label ||= 'Nội dung' }
     total += 1
-    if (needle && !searchText(`${fullText} ${label} ${badge}`).includes(needle)) continue
+    if (needle && !foldSearchText(`${fullText} ${label} ${badge}`).includes(needle)) continue
     matched += 1
     if (rows.length < limit) rows.push({ blockIndex, kind, label, badge, level })
   }

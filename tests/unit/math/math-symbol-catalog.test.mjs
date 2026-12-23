@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { analyzeMathSymbols, mathSymbolsToLatex, sanitizeMathSymbolMeanings, scanMathSymbols, MATH_SYMBOL_MAX_OCCURRENCES } from '../../../src/services/math/MathSymbolCatalog.js'
 import { createProject, createTask, sanitizeWorkspace } from '../../../src/services/workspace/WorkspaceData.js'
-import { recordsWorkspace, workspaceRecords } from '../../../src/services/sync/LanSyncData.js'
 
 const math = latex => ({ type: 'inlineMath', attrs: { latex } })
 const paragraph = (...content) => ({ type: 'paragraph', content })
@@ -49,15 +48,6 @@ test('symbol assignments survive workspace sanitation with bounded valid values'
   const restored = sanitizeWorkspace({ projects: [project], activeProjectId: project.id })
   assert.deepEqual(restored.projects[0].mathSymbolMeanings, { '\\alpha': 'Góc nghiêng', x: 'Biến độc lập' })
   assert.equal(sanitizeMathSymbolMeanings({ '\\beta': 'a'.repeat(400) })['\\beta'].length, 300)
-})
-
-test('symbol meanings roundtrip through device-sync project records', () => {
-  const project = createProject('P', createTask('T'))
-  project.mathSymbolMeanings = { '\\alpha': 'Góc nghiêng' }
-  const workspace = { version: 1, projects: [project], activeProjectId: project.id }
-  const records = workspaceRecords(workspace)
-  assert.deepEqual(records[`project:${project.id}`].mathSymbolMeanings, { '\\alpha': 'Góc nghiêng' })
-  assert.deepEqual(recordsWorkspace(records, workspace).projects[0].mathSymbolMeanings, { '\\alpha': 'Góc nghiêng' })
 })
 
 test('LaTeX export escapes assigned meaning and rejects unsafe symbols', () => {

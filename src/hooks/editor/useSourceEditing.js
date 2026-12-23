@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { acceptsSourceEdit } from '../../services/document/DocumentLimits.js'
 
-export function useSourceEditing({ initialTask, store, summaryModeRef, setImageError }) {
+export function useSourceEditing({ initialTask, summaryModeRef, setImageError }) {
   const [sourceDraft, setSourceDraft] = useState(() => initialTask.sourceDraft)
   const [sourceEdited, setSourceEdited] = useState(() => initialTask.sourceEdited)
   const [sourceDraftBackup, setSourceDraftBackup] = useState(() => initialTask.sourceDraftBackup)
@@ -28,15 +28,13 @@ export function useSourceEditing({ initialTask, store, summaryModeRef, setImageE
     setSourceEdited(true)
   }
 
-  const resetSource = latex => {
+  const resetSource = () => {
     if (sourceEdited && !window.confirm('Dùng lại bản thảo? Mã LaTeX riêng sẽ được giữ để khôi phục đến khi bạn sửa mã lần tiếp theo.')) return
     sourceSyncRequestRef.current += 1
     sourceEditedRef.current = false
     setSourceSyncStatus({ kind: 'idle', text: '' })
     setSourceDraftBackup(Boolean(sourceDraftRef.current.trim()))
     setSourceEdited(false)
-    store.writeText('latex-source', latex)
-    store.remove('latex-source-mode')
   }
 
   return {

@@ -3,7 +3,7 @@
 // covered by build.files and must not need an npm package.
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { dirname, posix } from 'node:path'
+import { posix } from 'node:path'
 import test from 'node:test'
 import { isBuiltin } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -12,8 +12,7 @@ const root = new URL('../../', import.meta.url)
 const read = path => readFileSync(new URL(path, root), 'utf8')
 const { build } = JSON.parse(read('package.json'))
 const shipped = path => build.files.some(pattern => pattern === path
-  || pattern.endsWith('/**/*') && path.startsWith(pattern.slice(0, -4))
-  || pattern.endsWith('/*.js') && path.endsWith('.js') && posix.dirname(path) === dirname(pattern))
+  || pattern.endsWith('/**/*') && path.startsWith(pattern.slice(0, -4)))
 
 test('services loaded by the desktop process are packaged with their whole import graph', () => {
   const entries = new Set()
@@ -21,9 +20,8 @@ test('services loaded by the desktop process are packaged with their whole impor
     if (!name.endsWith('.cjs')) continue
     const code = read(`electron/${name.replaceAll('\\', '/')}`)
     for (const match of code.matchAll(/src\/services\/([\w/]+)\.js/gu)) entries.add(match[1])
-    for (const list of code.matchAll(/\[([^\]]*)\]\.map\(module => import\(/gu)) for (const match of list[1].matchAll(/'([\w/]+)'/gu)) entries.add(match[1])
   }
-  assert.ok(entries.has('workspace/WorkspaceData') && entries.has('sync/ProjectSyncData'), 'the runtime imports must be recognized')
+  assert.ok(entries.has('spellcheck/SpellcheckSettings'), 'the runtime imports must be recognized')
   const seen = new Set()
   const visit = (path, from) => {
     if (seen.has(path)) return

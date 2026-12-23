@@ -30,6 +30,9 @@ function crc32(bytes) {
   return (value ^ 0xffffffff) >>> 0
 }
 
+// A document title as a file name: characters no file system accepts become "-".
+export const safeFileName = title => String(title || 'tai-lieu').replace(/[<>:"/\\|?*\p{Cc}]/gu, '-')
+
 export function downloadBlob(blob, name) {
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
@@ -37,7 +40,7 @@ export function downloadBlob(blob, name) {
   document.body.append(anchor); anchor.click(); anchor.remove()
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
-export async function zipFiles(files) {
+async function zipFiles(files) {
   const { zip } = await loadFflate()
   return new Promise((resolve, reject) => zip(files, { level: 6 }, (error, data) => error ? reject(error) : resolve(data)))
 }
@@ -181,5 +184,5 @@ export async function exportLatexProject(latex, images, assets, title) {
     files[image.filename] = image.bytes
   }
   const data = await zipFiles(files)
-  downloadBlob(new Blob([data], { type: 'application/zip' }), `${String(title || 'tai-lieu').replace(/[<>:"/\\|?*\x00-\x1f]/g, '-')}-latex.zip`)
+  downloadBlob(new Blob([data], { type: 'application/zip' }), `${safeFileName(title)}-latex.zip`)
 }

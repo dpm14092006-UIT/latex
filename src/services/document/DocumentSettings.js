@@ -14,7 +14,6 @@ export function sanitizeSettings(value = {}) {
     tableOfContents: value?.tableOfContents === true,
     abstractEnabled: value?.abstractEnabled === true,
     abstract: String(value?.abstract || '').slice(0, 20_000),
-    abstractTitle: value?.abstractTitle === 'Tóm tắt' ? 'Tóm tắt' : 'Abstract',
     bibliography: String(value?.bibliography || '').slice(0, 500_000),
     citationStyle: CITATION_STYLE_IDS.includes(value?.citationStyle) ? value.citationStyle : 'auto',
     citationSourceMaps: sanitizeSourceMaps(value?.citationSourceMaps),

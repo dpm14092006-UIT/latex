@@ -4,14 +4,17 @@ import { builtInDocumentTemplates, starter } from '../../services/document/Docum
 import { addTask, createProject, createTask, uniqueProjectName } from '../../services/workspace/WorkspaceData.js'
 import { compileProject } from '../../services/workspace/ProjectCompilation.js'
 
+const newFrame = () => ({ templateId: '', documentTitle: '', settings: sanitizeSettings({ abstractEnabled: true }) })
+
 export function useWorkspaceNavigation({
   workspaceRef, writeWorkspace, saveCurrentTaskSnapshot, loadTaskIntoEditor,
   summaryModeRef, setSummaryMode, layoutMemory, isCompact, readLayoutMap,
   mode, setMode, setActiveTab, documentTemplates, activeProjectId,
 }) {
   const [workspaceDialogType, setWorkspaceDialogType] = useState(null)
-  const [workspaceFrame, setWorkspaceFrame] = useState(() => ({ templateId: '', documentTitle: '', settings: sanitizeSettings({ abstractEnabled: true }) }))
+  const [workspaceFrame, setWorkspaceFrame] = useState(newFrame)
   const [workspaceItemName, setWorkspaceItemName] = useState('')
+  const lastItemTypeRef = useRef(null)
   const focusEditorAfterDialogRef = useRef(false)
 
   const switchToTask = (projectId, taskId) => {
@@ -35,11 +38,14 @@ export function useWorkspaceNavigation({
     loadTaskIntoEditor(task)
   }
 
-  const createItem = (type, templateId = '') => {
-    setWorkspaceItemName('')
-    setWorkspaceFrame({ templateId, documentTitle: '', settings: sanitizeSettings({ abstractEnabled: true }) })
+  const clearItemForm = () => { setWorkspaceItemName(''); setWorkspaceFrame(newFrame()) }
+  // Escape only closes the dialog: opened again, it still holds what was typed.
+  const createItem = type => {
+    if (type !== lastItemTypeRef.current) clearItemForm()
+    lastItemTypeRef.current = type
     setWorkspaceDialogType(type)
   }
+  const cancelItem = () => { clearItemForm(); setWorkspaceDialogType(null) }
 
   const createTaskIn = projectId => {
     const project = workspaceRef.current.projects.find(item => item.id === projectId)
@@ -78,7 +84,7 @@ export function useWorkspaceNavigation({
     setActiveTab('write')
     if (mode === 'source' || mode === 'preview') setMode('write')
     else if (mode === 'source-split') setMode('split')
-    setWorkspaceItemName('')
+    clearItemForm()
   }
   const createWorkspaceItem = () => createEntry(workspaceDialogType, workspaceItemName.trim(), workspaceFrame)
   // The start screen already has the name and template, so it skips the dialog.
@@ -87,6 +93,6 @@ export function useWorkspaceNavigation({
   return {
     workspaceDialogType, setWorkspaceDialogType, workspaceFrame, setWorkspaceFrame,
     workspaceItemName, setWorkspaceItemName, focusEditorAfterDialogRef,
-    switchToTask, createItem, createTaskIn, createWorkspaceItem, createNamedTask, openSummary,
+    switchToTask, createItem, cancelItem, createTaskIn, createWorkspaceItem, createNamedTask, openSummary,
   }
 }

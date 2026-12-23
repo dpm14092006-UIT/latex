@@ -1,14 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { analyzeMathSymbols, mathSymbolsToLatex, sanitizeMathSymbolMeanings } from '../../services/math/MathSymbolCatalog.js'
 import '../../styles/math-symbol-catalog.css'
+import { downloadBlob } from '../../services/workspace/ArchiveService.js'
 
 function downloadCatalog(rows) {
-  const url = URL.createObjectURL(new Blob([mathSymbolsToLatex(rows)], { type: 'application/x-tex;charset=utf-8' }))
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = 'danh-muc-ky-hieu.tex'
-  anchor.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  downloadBlob(new Blob([mathSymbolsToLatex(rows)], { type: 'application/x-tex;charset=utf-8' }), 'danh-muc-ky-hieu.tex')
 }
 
 export default function MathSymbolCatalog({ project, locked, apply, open }) {

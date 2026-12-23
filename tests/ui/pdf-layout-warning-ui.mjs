@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { createProject, createTask } from '../../src/services/workspace/WorkspaceData.js'
-import { useClassicUi } from '../support/classic-ui.mjs'
 
 const paragraph = text => ({ type: 'paragraph', content: [{ type: 'text', text }] })
 const project = createProject('Cảnh báo PDF', createTask('Bản thảo', { type: 'doc', content: [paragraph('Đoạn mở đầu.'), paragraph('Đoạn tràn lề.')] }))
@@ -25,7 +24,6 @@ try {
     localStorage.setItem('latex-workspace-v1', JSON.stringify({ version: 1, projects: [value], activeProjectId: value.id, mode: 'split' }))
     localStorage.setItem('latex-pdf-batch-mode', 'manual')
   }, project)
-  await useClassicUi(page)
   await page.goto(server.resolvedUrls.local[0])
   await page.locator('.tiptap').waitFor()
   if (!await page.getByTestId('pdf-update').isVisible()) await page.getByTestId('layout-split').click()
@@ -34,6 +32,12 @@ try {
   await report.getByText('Kiểm tra bố cục PDF · 2 cảnh báo').click()
   assert.ok(line > 1)
   assert.equal(await report.getByRole('button').count(), 1, 'a warning without a line cannot be opened')
+
+  // The PDF status leads to the PDF; beside the draft it is already there and stays.
+  await page.getByRole('button', { name: 'Trạng thái tài liệu' }).click()
+  await page.getByRole('menuitem', { name: /^PDF/ }).click()
+  assert.equal(await page.getByTestId('layout-split').getAttribute('aria-pressed'), 'true')
+  assert.ok(await report.isVisible() && await page.locator('.tiptap').isVisible())
 
   await page.locator('.tiptap p').first().click()
   await page.keyboard.type('Mới ')

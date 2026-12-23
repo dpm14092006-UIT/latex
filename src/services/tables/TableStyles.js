@@ -1,6 +1,6 @@
 // Thư viện kiểu bảng: các thuộc tính được lưu trên node `table` và được
 // serializer chuyển thành LaTeX. Mọi giá trị đều đi qua whitelist để dữ liệu
-// cũ, dữ liệu nhập từ ZIP/LAN hay giá trị lạ không thể chèn LaTeX tùy ý.
+// cũ, dữ liệu nhập từ ZIP hay giá trị lạ không thể chèn LaTeX tùy ý.
 
 export const TABLE_STYLES = [
   { id: 'academic', label: 'Học thuật', description: 'Ba đường kẻ booktabs: trên, dưới tiêu đề và cuối bảng.' },
@@ -36,7 +36,7 @@ export const TABLE_CAPTION_POSITIONS = [
   { id: 'bottom', label: 'Dưới bảng' },
 ]
 
-export const TABLE_ALIGNMENTS = ['left', 'center', 'right']
+const TABLE_ALIGNMENTS = ['left', 'center', 'right']
 
 export const TABLE_STYLE_DEFAULTS = Object.freeze({
   tableStyle: 'academic',

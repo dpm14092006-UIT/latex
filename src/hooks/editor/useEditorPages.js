@@ -105,7 +105,7 @@ export function useEditorPages({ editor, documentId, title, settings, onPageCoun
     }
   }, [editor])
 
-  useEffect(() => { paginationRefreshRef.current?.() }, [zoom, documentId, title, settings.abstractEnabled, settings.abstract, settings.abstractTitle, settings.author, settings.date])
+  useEffect(() => { paginationRefreshRef.current?.() }, [zoom, documentId, title, settings.abstractEnabled, settings.abstract, settings.author, settings.date])
 
   const goToPage = page => {
     const nextPage = Math.max(0, Math.min(pageCount - 1, page))

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, net, powerMonitor, powerSaveBlocker, protocol, safeStorage, screen, session, shell } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, safeStorage, screen, session, shell } = require('electron')
 const { existsSync, mkdirSync, readFileSync } = require('node:fs')
 const { basename, isAbsolute, join, resolve } = require('node:path')
 const { pathToFileURL } = require('node:url')
@@ -11,16 +11,12 @@ const { createGemini } = require('./integrations/gemini.cjs')
 const { searchZotero } = require('./integrations/zotero.cjs')
 const { safeExternalUrl } = require('./app/external-links.cjs')
 const { startGoBackend } = require('./app/backend-client.cjs')
-const { lanAddresses } = require('./sync/lan-sync.cjs')
-const { createProjectSync } = require('./sync/project-sync.cjs')
-// Sync is paused: no service, no listening port and no sync controls unless this is set.
-const syncEnabled = process.env.VIETLATEX_ENABLE_SYNC === 'true'
 const { createUpdater } = require('./app/updater.cjs')
 const { createPdfTempStore, createPdfWindowController, sweepStalePdfTempDirs } = require('./documents/pdf-window.cjs')
 const { createPdfCache } = require('./documents/pdf-cache.cjs')
 const { createPdfEngine } = require('./documents/pdf-engine.cjs')
 const { detectScreenReader, readAccessibilityEnabled, writeAccessibilityEnabled } = require('./app/accessibility.cjs')
-const { ignoreClosedLogOutput } = require('./app/log-output.cjs')
+const { ignoreClosedLogOutput, keepErrorLog } = require('./app/log-output.cjs')
 
 ignoreClosedLogOutput()
 
@@ -43,35 +39,10 @@ let backend
 let backendShutdownPromise
 let allowApplicationQuit = false
 let quitRequested = false
-let lanSync
-let syncTickTimer
-let keepAwakeBlocker = null
-const inspectFirewall = process.platform === 'win32' ? require('./platform/win/firewall.cjs').createFirewallInspector() : null
 let updater
 let pdfWindow
 let pdfCache
 let pdfEngine
-const requestSyncTick = () => {
-  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('sync:tick')
-}
-// A request cut off by sleep would otherwise hold the sync queue until it times out.
-const interruptSync = () => lanSync?.interrupt()
-// Wi-Fi usually reconnects a moment after wake, so retry once more shortly after.
-const syncAfterResume = () => { requestSyncTick(); setTimeout(requestSyncTick, 2000).unref() }
-// Opt-in: a host that sleeps when its screen turns off leaves paired machines
-// unable to sync. Blocks system sleep only; the display may still turn off.
-function applyKeepAwake() {
-  const status = lanSync?.status()
-  // A packaged hidden window can suspend autosave/render work even though the
-  // main-process sync clock still fires. Keep its save/merge handlers responsive
-  // only while sharing; return to normal background limits when sync is off.
-  const syncing = Boolean(status && (status.mode !== 'off' || status.projectSync?.length || status.pendingJoin))
-  const contents = mainWindow?.webContents
-  if (contents && !contents.isDestroyed() && contents.getBackgroundThrottling() !== !syncing) contents.setBackgroundThrottling(!syncing)
-  const wanted = Boolean(!backendShutdownPromise && ((status?.mode === 'host' && status.keepAwake) || status?.projectSync?.some(group => group.mode === 'host' && group.keepAwake)))
-  if (wanted && keepAwakeBlocker === null) keepAwakeBlocker = powerSaveBlocker.start('prevent-app-suspension')
-  if (!wanted && keepAwakeBlocker !== null) { powerSaveBlocker.stop(keepAwakeBlocker); keepAwakeBlocker = null }
-}
 
 function configureUserDataPath() {
   if (process.env.VIETLATEX_USER_DATA) {
@@ -106,6 +77,10 @@ try {
   dialog.showErrorBox('Không mở được nơi lưu dữ liệu', error.message)
   process.exit(1)
 }
+keepErrorLog(join(app.getPath('userData'), 'logs'))
+process.on('uncaughtExceptionMonitor', error => console.error('Lỗi chưa xử lý:', error))
+app.on('render-process-gone', (_event, _contents, details) => console.error('Tiến trình giao diện dừng:', details.reason, details.exitCode))
+app.on('child-process-gone', (_event, details) => console.error('Tiến trình phụ dừng:', details.type, details.reason, details.exitCode))
 // Must be decided before the app is ready; see accessibility.cjs.
 const accessibilityEnabled = readAccessibilityEnabled(app.getPath('userData'))
 if (!accessibilityEnabled) app.commandLine.appendSwitch('disable-renderer-accessibility')
@@ -191,20 +166,30 @@ function requestWindowFlush() {
   closeSaveTimer.unref?.()
 }
 
+// The page saves once more while it unloads. Close it before waiting for the
+// stores, or the process exits halfway through that write.
+function closeMainWindow() {
+  const window = mainWindow
+  if (!window || window.isDestroyed()) return Promise.resolve()
+  allowWindowClose = true
+  return new Promise(resolve => {
+    const unresponsive = setTimeout(() => window.destroy(), 3000)
+    window.once('closed', () => { clearTimeout(unresponsive); resolve() })
+    window.close()
+  })
+}
+
 async function shutdownApplication() {
   if (backendShutdownPromise) return backendShutdownPromise
-  clearInterval(syncTickTimer)
   updater?.stop()
-  powerMonitor.removeListener('resume', syncAfterResume)
-  powerMonitor.removeListener('suspend', interruptSync)
-  if (keepAwakeBlocker !== null) { powerSaveBlocker.stop(keepAwakeBlocker); keepAwakeBlocker = null }
   for (const controller of compileControllers.values()) controller.abort()
   gemini?.cancel()
   pdfEngine?.cancel()
   backendShutdownPromise = Promise.resolve(backendRestartPromise).catch(() => {}).then(async () => {
+    await closeMainWindow()
     // Wait for queued workspace writes (a save can arrive after the close flush)
     // and stop every service even if one of them fails.
-    const results = await Promise.allSettled([workspaceStore?.whenIdle(), recoveryJournal?.whenIdle(), spellcheckStore?.whenIdle(), gemini?.whenIdle(), pdfEngine?.whenIdle(), lanSync?.stop(), backend?.stop()])
+    const results = await Promise.allSettled([workspaceStore?.whenIdle(), recoveryJournal?.whenIdle(), spellcheckStore?.whenIdle(), gemini?.whenIdle(), pdfEngine?.whenIdle(), backend?.stop()])
     for (const result of results) if (result.status === 'rejected') console.error('Không thể dừng dịch vụ sạch sẽ:', result.reason)
   }).finally(() => {
     allowApplicationQuit = true
@@ -214,25 +199,9 @@ async function shutdownApplication() {
 }
 
 function registerNativeActions() {
-  const syncAction = action => async (event, ...args) => {
-    assertTrustedSender(event)
-    if (!lanSync) throw new Error('Dịch vụ đồng bộ chưa sẵn sàng.')
-    // Mode and keep-awake changes both decide whether sleep must be blocked.
-    try { return await lanSync[action](...args) } finally { applyKeepAwake() }
-  }
-  for (const [channel, action] of Object.entries({ status: 'status', configure: 'configure', exchange: 'exchange', acknowledge: 'acknowledge', resolve: 'resolve', invitation: 'invitation', revoke: 'revoke', 'keep-awake': 'setKeepAwake', 'pdf-publish': 'publishPdf', 'pdf-get': 'getPdf', 'project-enable': 'enable', 'project-join': 'join', 'project-disconnect': 'disconnect', 'project-cancel-join': 'cancelJoin', 'project-invitation': 'projectInvitation', 'project-approve': 'projectApprove', 'project-revoke': 'projectRevoke', 'project-resolve': 'projectResolve', 'project-keep-awake': 'projectKeepAwake' })) ipcMain.handle(`sync:${channel}`, syncAction(action))
-  // Windows only: whether the firewall lets paired machines reach this host
-  // through the adapter that carries `address`. Null elsewhere or when unknown.
-  ipcMain.handle('sync:firewall', async (event, address, refresh) => {
-    assertTrustedSender(event)
-    if (!inspectFirewall) return null
-    const adapter = lanAddresses().find(item => item.address === address)
-    return adapter ? inspectFirewall(adapter.name, { refresh: refresh === true }) : null
-  })
   ipcMain.handle('system:help', (event, topic) => {
     assertTrustedSender(event)
     const pages = { tex: process.platform === 'win32' ? 'https://miktex.org/download' : 'https://www.tug.org/mactex/', word: 'https://pandoc.org/installing.html', gemini: 'https://aistudio.google.com/app/apikey' }
-    if (process.platform === 'win32') Object.assign(pages, { network: 'ms-settings:network-status', firewall: 'windowsdefender://network/' })
     if (!Object.hasOwn(pages, topic)) throw new Error('Trang trợ giúp không hợp lệ.')
     return shell.openExternal(pages[topic])
   })
@@ -286,7 +255,12 @@ function registerNativeActions() {
       if (!recovered) throw error
       return { ...recovered, recoveryMessage: `${recovered.recoveryMessage} Bản workspace chính không đọc được và được giữ nguyên để kiểm tra.` }
     }
-    return recoveryJournal ? recoveryJournal.recover(workspace) : workspace
+    const current = recoveryJournal ? await recoveryJournal.recover(workspace) : workspace
+    if (Array.isArray(current?.projects)) {
+      void pdfCache?.retain(current.projects.flatMap(project => (project?.tasks ?? []).map(task => task?.id)))
+        .catch(error => console.error('Không dọn được PDF của tài liệu đã xóa:', error))
+    }
+    return current
   })
   ipcMain.handle('workspace:save', async (event, workspace) => {
     assertTrustedSender(event)
@@ -338,7 +312,6 @@ function registerNativeActions() {
     try { return await pdfCache?.put(taskId, key, bytes instanceof Uint8Array ? bytes : null) ?? false } catch (error) { console.error('Không lưu được PDF gần nhất:', error); return false }
   })
   ipcMain.handle('pdf-window:close', event => { assertTrustedSender(event); return pdfWindow?.close() })
-  ipcMain.handle('pdf-window:is-open', event => { assertTrustedSender(event); return Boolean(pdfWindow?.isOpen()) })
 
   ipcMain.handle('file:save-pdf', async (event, bytes, requestedName) => {
     assertTrustedSender(event)
@@ -393,7 +366,6 @@ async function createMainWindow() {
       webSecurity: true,
       additionalArguments: [
         ...(accessibilityEnabled ? [] : ['--vietlatex-no-accessibility']),
-        ...(syncEnabled ? ['--vietlatex-sync'] : []),
         ...(process.env.VIETLATEX_TEST_PACKAGED_RENDERER === 'true' && ['original', 'thumbnail'].includes(process.env.VIETLATEX_TEST_IMAGE_PREVIEW_MODE)
           ? [`--vietlatex-test-image-preview=${process.env.VIETLATEX_TEST_IMAGE_PREVIEW_MODE}`]
           : []),
@@ -443,7 +415,6 @@ async function createMainWindow() {
       await createdWindow.loadURL(RENDERER_URL)
       createdWindow.webContents.openDevTools({ mode: 'detach' })
     }
-    applyKeepAwake()
   } catch (error) {
     // The UI never loaded, so nothing can answer the close flush; without this the
     // blank window (and a quit after the startup error) waits 15 s and stays open.
@@ -532,14 +503,7 @@ Bạn vẫn có thể soạn thảo; biên dịch PDF sẽ thử khởi động 
       // Desktop tests point the assistant at a local mock; packaged builds always use Google.
       const testGeminiApi = !app.isPackaged && /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.VIETLATEX_TEST_GEMINI_API || '') ? process.env.VIETLATEX_TEST_GEMINI_API : undefined
       gemini = createGemini({ directory: app.getPath('userData'), safeStorage, fetch: (url, init) => net.fetch(url, init), api: testGeminiApi })
-      if (syncEnabled) lanSync = createProjectSync({ directory: app.getPath('userData'), appPath: app.getAppPath(), defaultRelayUrl: process.env.VIETLATEX_SYNC_RELAY_URL || '', preferLan: app.isPackaged || process.env.VIETLATEX_TEST_SYNC_RELAY_ONLY !== 'true' })
       traceStartup('stores')
-      if (lanSync) try { await lanSync.init() } catch (error) {
-        console.error('Không mở được hồ sơ đồng bộ:', error)
-        await lanSync?.stop().catch(() => {})
-        lanSync = null
-        dialog.showErrorBox('Đồng bộ chưa sẵn sàng', `${error.message}\nDữ liệu tài liệu vẫn được giữ trên máy.`)
-      }
       updater = createUpdater({
         app, shell,
         fetch: (url, init) => net.fetch(url, init),
@@ -549,11 +513,9 @@ Bạn vẫn có thể soạn thảo; biên dịch PDF sẽ thử khởi động 
         // Keep a restore point of the final workspace before the app is replaced.
         beforeInstall: () => workspaceStore.backup().catch(error => { if (error.code !== 'ENOENT') throw error }),
       })
-      traceStartup('sync-init')
       await updater.start({ automatic: app.isPackaged && process.env.VIETLATEX_DISABLE_UPDATE_CHECK !== 'true' })
       traceStartup('updater')
       const pdfTempStore = createPdfTempStore({ root: app.getPath('temp') })
-      sweepStalePdfTempDirs(app.getPath('temp'), { keep: pdfTempStore.directory })
       pdfCache = createPdfCache({ directory: join(app.getPath('userData'), 'pdf-cache') })
       pdfEngine = createPdfEngine({
         directory: join(app.getPath('userData'), 'pdf-engine'),
@@ -572,23 +534,16 @@ Bạn vẫn có thể soạn thảo; biên dịch PDF sẽ thử khởi động 
       traceStartup('before-window')
       await createMainWindow()
       traceStartup('window-loaded')
+      // Synchronous disk work, so it waits until the window is up.
+      sweepStalePdfTempDirs(app.getPath('temp'), { keep: pdfTempStore.directory })
       if (!accessibilityEnabled) void detectScreenReader().then(active => active && offerAccessibility(true, 'Phát hiện trình đọc màn hình đang chạy. Khởi động lại để ứng dụng đọc được nội dung tài liệu?')).catch(error => console.error('Không bật được hỗ trợ trình đọc màn hình:', error))
-      // Chromium throttles renderer timers in hidden/minimized windows. LAN
-      // polling must keep running while either machine's app is in the background.
-      if (lanSync) {
-        syncTickTimer = setInterval(requestSyncTick, 5000)
-        syncTickTimer.unref()
-        powerMonitor.on('resume', syncAfterResume)
-        powerMonitor.on('suspend', interruptSync)
-      }
-      applyKeepAwake()
     } catch (error) {
       dialog.showErrorBox('Không thể mở Viết & Công Thức', error.message || 'Lỗi khởi động ứng dụng.')
       app.quit()
     }
   })
   // macOS emits 'activate' on first launch too, possibly while startup is still
-  // awaiting the sync profile (no IPC handlers yet, second window), or during quit.
+  // awaiting the stores (no IPC handlers yet, second window), or during quit.
   app.on('activate', () => { if (startupComplete && !backendShutdownPromise && BrowserWindow.getAllWindows().length === 0) createMainWindow().catch(error => dialog.showErrorBox('Không thể mở ứng dụng', error.message)) })
   app.on('before-quit', event => {
     if (allowApplicationQuit) return

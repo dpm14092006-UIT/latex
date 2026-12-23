@@ -1,110 +1,113 @@
-import { useRef, useState } from 'react'
-import { loadNotes, locateQuote, mergeNotes, notesBackup, readNotesBackup, workspaceNotes } from '../../services/document/DraftNotes.js'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { MoreHorizontal, X } from 'lucide-react'
+import PopoverMenu from '../shared/PopoverMenu.jsx'
+import { loadNotes, locateQuote, mergeNotes, notesBackup, readNotesBackup, selectedQuote, workspaceNotes } from '../../services/document/DraftNotes.js'
 import { downloadBlob } from '../../services/workspace/ArchiveService.js'
 
-export default function DraftNotes({ editor, taskId, anchor, close, notes: taskNotes, onSave }) {
-  const [legacy] = useState(() => {
-    try { return loadNotes(window.localStorage, taskId).notes } catch { return null }
-  })
-  const [snapshot, setSnapshot] = useState(() => {
-    try { return { notes: workspaceNotes(taskNotes) || [] } } catch { return null }
-  })
+// The passage selected in the draft right now; it survives focus moving to this drawer.
+function useSelectedQuote(editor) {
+  const [quote, setQuote] = useState(() => selectedQuote(editor.state.selection))
+  useEffect(() => {
+    const update = () => setQuote(selectedQuote(editor.state.selection))
+    editor.on('selectionUpdate', update)
+    editor.on('update', update)
+    return () => { editor.off('selectionUpdate', update); editor.off('update', update) }
+  }, [editor])
+  return quote
+}
+
+/** Comments and tasks of the open document, in a drawer beside the draft. */
+export default function DraftNotes({ editor, taskId, notes: taskNotes, onSave, onDraft, onClose }) {
+  const anchor = useSelectedQuote(editor)
+  const notes = useMemo(() => { try { return workspaceNotes(taskNotes) || [] } catch { return null } }, [taskNotes])
+  const [legacy] = useState(() => { try { return loadNotes(window.localStorage, taskId).notes } catch { return null } })
   const [notice, setNotice] = useState('')
   const [confirmId, setConfirmId] = useState(null)
   const [backup, setBackup] = useState(null)
-  const [reading, setReading] = useState(false)
+  const [busy, setBusy] = useState(false)
   const picker = useRef(null)
-  function download() {
+  const download = () => {
     try {
       const name = taskId.replace(/[^a-z0-9-]/gi, '').slice(-12)
-      downloadBlob(notesBackup(taskId, snapshot.notes), 'ghi-chu-' + name + '-' + Date.now() + '.json')
+      downloadBlob(notesBackup(taskId, notes), 'ghi-chu-' + name + '-' + Date.now() + '.json')
       setNotice('Đã yêu cầu tải bản sao lưu ghi chú.')
     } catch (error) { setNotice('Chưa thể sao lưu. ' + error.message) }
   }
-  async function preview(event) {
+  const preview = async event => {
     const file = event.target.files?.[0]
     if (!file) return
     event.target.value = ''
-    setReading(true)
-    setBackup(null)
-    setNotice('')
+    setBusy(true); setBackup(null); setNotice('')
     try {
       const incoming = await readNotesBackup(file)
-      setBackup({ ...mergeNotes(snapshot.notes, incoming.notes), different: incoming.taskId !== taskId })
+      setBackup({ ...mergeNotes(notes, incoming.notes), different: incoming.taskId !== taskId })
     } catch (error) { setNotice('Chưa nhập ghi chú. ' + error.message) }
-    finally { setReading(false) }
+    finally { setBusy(false) }
   }
-  function save(notes) {
-    if (reading) return false
+  const save = next => {
+    if (busy) return false
     try {
-      const valid = workspaceNotes(notes)
-      const pending = onSave(snapshot.notes, valid)
-      setSnapshot({ notes: valid })
-      setBackup(null)
-      setConfirmId(null)
-      setNotice('Đang lưu ghi chú…')
-      setReading(true)
-      pending.then(saved => setNotice(saved ? 'Đã lưu trên máy.' : 'Chưa ghi được xuống đĩa. Hãy sao lưu ghi chú trước khi đóng.'))
+      const pending = onSave(notes, workspaceNotes(next))
+      setBackup(null); setConfirmId(null); setBusy(true); setNotice('')
+      pending.then(saved => { if (!saved) setNotice('Chưa ghi được xuống đĩa. Hãy sao lưu ghi chú trước khi đóng.') })
         .catch(() => setNotice('Lưu không thành công. Hãy sao lưu ghi chú trước khi đóng.'))
-        .finally(() => setReading(false))
+        .finally(() => setBusy(false))
       return true
-    } catch (error) {
-      setNotice('Chưa lưu được ghi chú. ' + error.message)
-      return false
-    }
+    } catch (error) { setNotice('Chưa lưu được ghi chú. ' + error.message); return false }
   }
-  function add(event) {
+  const add = event => {
     event.preventDefault()
-    const form = event.currentTarget
-    const data = new FormData(form)
+    const form = event.currentTarget, data = new FormData(form)
     const text = data.get('text').trim()
     if (!text) return setNotice('Hãy nhập nội dung ghi chú.')
-    const note = { id: crypto.randomUUID(), text, anchor, todo: data.has('todo'), done: false }
-    if (save([note, ...snapshot.notes])) form.reset()
+    if (save([{ id: crypto.randomUUID(), text, anchor, todo: data.has('todo'), done: false }, ...notes])) form.reset()
   }
-  function jump(note) {
+  const jump = note => {
     const range = locateQuote(editor.state.doc, note.anchor)
     if (!range) return setNotice('Không xác định được đoạn gốc. Nội dung đã thay đổi hoặc trùng ở nhiều vị trí.')
-    close()
-    editor.chain().focus().setTextSelection(range).scrollIntoView().run()
+    setNotice('')
+    onDraft(() => editor.chain().focus().setTextSelection(range).scrollIntoView().run())
   }
-  return <section style={{padding:16, maxHeight:'72vh', overflow:'auto', overflowWrap:'anywhere'}}>
-    <button className="btn" style={{float:'right'}} onClick={close}>Đóng</button>
-    <h3 id="command-title">Bình luận và việc cần làm</h3>
-    <p>Ghi chú và trích đoạn nằm trong bản sao lưu .vls và được chia sẻ khi bật đồng bộ tài liệu. Không đưa vào PDF, Word hoặc LaTeX.</p>
-    {!snapshot ? <p role="alert">Không đọc được ghi chú. Dữ liệu cũ vẫn được giữ nguyên.</p> : <>
+  const change = (note, next) => save(notes.map(item => item === note ? { ...item, ...next } : item))
+  const card = note => <article key={note.id} data-done={note.done || undefined}>
+    {note.todo && <small>Việc cần làm</small>}
+    <p>{note.text}</p>
+    {note.anchor && <blockquote>{note.anchor.quote}</blockquote>}
+    <div className="note-actions">
+      {note.anchor && <button type="button" onClick={() => jump(note)}>Đi tới đoạn</button>}
+      <button type="button" disabled={busy} onClick={() => change(note, { done: !note.done })}>{note.done ? 'Mở lại' : 'Giải quyết'}</button>
+      {confirmId === note.id
+        ? <><button type="button" className="is-danger" disabled={busy} onClick={() => save(notes.filter(item => item !== note))}>Xác nhận xóa</button><button type="button" onClick={() => setConfirmId(null)}>Hủy</button></>
+        : <button type="button" onClick={() => setConfirmId(note.id)}>Xóa</button>}
+    </div>
+  </article>
+  const open = notes?.filter(note => !note.done) || [], done = notes?.filter(note => note.done) || []
+  return <aside className="tool-drawer notes-drawer" aria-label="Bình luận và việc cần làm">
+    <div className="tool-drawer-head"><strong>Ghi chú</strong>
+      {notes && <PopoverMenu className="sheet-icon" label="Sao lưu và nhập ghi chú" title="Sao lưu và nhập ghi chú" align="end" items={[
+        { label: 'Sao lưu ghi chú', disabled: !notes.length, run: download },
+        { label: 'Nhập ghi chú', disabled: busy, run: () => picker.current.click() },
+        ...(legacy?.length ? [{ label: `Xem ${legacy.length} ghi chú cũ trên máy này`, disabled: busy, run: () => setBackup(mergeNotes(notes, legacy)) }] : []),
+      ]}><MoreHorizontal size={17} /></PopoverMenu>}
+      <button type="button" className="sheet-icon" aria-label="Đóng ngăn ghi chú" title="Đóng" onClick={onClose}><X size={17} /></button>
+    </div>
+    {!notes ? <p role="alert">Không đọc được ghi chú. Dữ liệu cũ vẫn được giữ nguyên.</p> : <>
       {!legacy && <p role="alert">Chưa đọc được ghi chú cục bộ trước đây. Dữ liệu cũ vẫn được giữ nguyên.</p>}
-      {legacy?.length > 0 && <button className="btn" disabled={reading} onClick={() => setBackup(mergeNotes(snapshot.notes, legacy))}>Xem trước khi gộp {legacy.length} ghi chú cũ từ máy này</button>}
-      <button className="btn" disabled={!snapshot.notes.length} onClick={download}>Sao lưu ghi chú</button>
-      <button className="btn" disabled={reading} onClick={() => picker.current.click()}>Nhập ghi chú</button>
       <input hidden type="file" accept=".json,application/json" ref={picker} onChange={preview} />
-      {backup && <div>
+      <form onSubmit={add}>
+        {anchor ? <blockquote>{anchor.quote}</blockquote> : <p>Ghi chú cho cả tài liệu. Chọn chữ trong một đoạn để gắn ghi chú vào đoạn đó.</p>}
+        <textarea autoFocus required name="text" aria-label="Nội dung ghi chú" placeholder="Viết ghi chú" maxLength={2000} rows={3} />
+        <div className="note-submit"><label><input type="checkbox" name="todo" />Việc cần làm</label><button className="sheet-primary" type="submit" disabled={busy}>Thêm ghi chú</button></div>
+      </form>
+      {notice && <p role="status">{notice}</p>}
+      {backup && <div className="note-merge" role="region" aria-label="Xem trước khi gộp">
         {backup.different && <p role="alert">Tệp thuộc tài liệu khác. Một số đoạn trích có thể không khớp với bản thảo này.</p>}
         <p>Thêm {backup.added} ghi chú, bỏ qua {backup.skipped} mục trùng mã. Giữ nguyên ghi chú hiện tại.</p>
-        {backup.added > 0 && <button className="btn" onClick={() => save(backup.notes)}>Gộp vào tài liệu này</button>}
-        <button className="btn" onClick={() => setBackup(null)}>Đóng xem trước</button>
+        <div className="note-submit"><button type="button" className="sheet-action" onClick={() => setBackup(null)}>Đóng xem trước</button>{backup.added > 0 && <button type="button" className="sheet-outline" disabled={busy} onClick={() => save(backup.notes)}>Gộp vào tài liệu này</button>}</div>
       </div>}
-      {anchor ? <blockquote>“{anchor.quote}”</blockquote> :
-        <p>Ghi chú cho cả tài liệu. Để gắn vào văn bản, chọn tối đa 1.000 ký tự trong một đoạn, không kèm công thức hoặc hình.</p>}
-      <form onSubmit={add}>
-        <textarea autoFocus required name="text" aria-label="Nội dung ghi chú" maxLength={2000} rows={3} style={{width:'100%'}} />
-        <p><label><input type="checkbox" name="todo" /> Việc cần làm</label></p>
-        <button className="btn" type="submit" disabled={reading}>Thêm ghi chú</button>
-      </form>
-      <p role="status">{notice}</p>
-      <p>{snapshot.notes.filter(note => !note.done).length} mục đang mở · {snapshot.notes.length} mục</p>
-      {snapshot.notes.map(note => <article key={note.id}>
-        <hr />
-        <strong>{note.todo ? 'Việc cần làm' : 'Bình luận'} · {note.done ? 'Đã giải quyết' : 'Đang mở'}</strong>
-        {note.anchor && <blockquote>“{note.anchor.quote}”</blockquote>}
-        <p style={{whiteSpace:'pre-wrap'}}>{note.text}</p>
-        {note.anchor && <button className="btn" onClick={() => jump(note)}>Đi tới đoạn</button>}
-        <button className="btn" onClick={() => save(snapshot.notes.map(item => item === note ? {...item, done: !item.done} : item))}>{note.done ? 'Mở lại' : 'Giải quyết'}</button>
-        {confirmId === note.id ? <>
-          <button className="btn" onClick={() => save(snapshot.notes.filter(item => item !== note))}>Xác nhận xóa</button>
-          <button className="btn" onClick={() => setConfirmId(null)}>Hủy</button>
-        </> : <button className="btn" onClick={() => setConfirmId(note.id)}>Xóa</button>}
-      </article>)}
+      {open.length > 0 && <section aria-label="Ghi chú đang mở"><h3>Đang mở <span>{open.length}</span></h3>{open.map(card)}</section>}
+      {done.length > 0 && <section aria-label="Ghi chú đã giải quyết"><h3>Đã giải quyết <span>{done.length}</span></h3>{done.map(card)}</section>}
+      <p className="drawer-foot">Ghi chú nằm trong gói sao lưu .vls, không vào PDF, Word hoặc LaTeX.</p>
     </>}
-  </section>
+  </aside>
 }

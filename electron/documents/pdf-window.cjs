@@ -10,6 +10,8 @@ const MAX_PDF_WINDOW_BYTES = 100 * 1024 * 1024
 const MAX_TITLE_LENGTH = 120
 const DEFAULT_TITLE = 'Tài liệu'
 const TEMP_PREFIX = 'vietlatex-pdf-window-'
+// Folders a crash can leave behind: this window's and those of pdf-engine.cjs.
+const STALE_PREFIXES = [TEMP_PREFIX, 'vietlatex-pdf-engine-']
 const STALE_TEMP_MS = 24 * 60 * 60 * 1000
 const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d] // %PDF-
 
@@ -79,7 +81,7 @@ function sweepStalePdfTempDirs(root, { now = Date.now(), maxAgeMs = STALE_TEMP_M
   try { entries = readdirSync(root, { withFileTypes: true }) } catch { return [] }
   const removed = []
   for (const entry of entries) {
-    if (!entry.isDirectory() || !entry.name.startsWith(TEMP_PREFIX)) continue
+    if (!entry.isDirectory() || !STALE_PREFIXES.some(prefix => entry.name.startsWith(prefix))) continue
     const path = join(root, entry.name)
     if (path === keep) continue
     try {

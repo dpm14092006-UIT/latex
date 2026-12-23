@@ -7,7 +7,7 @@ import { editorSnapshot } from '../workspace/useWorkspacePersistence.js'
 export function useTemplateActions({
   store, restoredWorkspace, activeTask, editor, docData, setDocData,
   sourceEdited, sourceDraft, sourceEditedRef, setSourceEdited, setSourceDraftBackup,
-  setSourceTrusted, assets, setImageError, docSnapshotVersionRef, docSnapshotTimerRef,
+  setSourceTrusted, assets, setImageError, cancelDocSnapshot,
   createTemplateId,
 }) {
   const [newTemplateOpen, setNewTemplateOpen] = useState(false)
@@ -87,9 +87,7 @@ export function useTemplateActions({
           ] : []),
         ],
       }
-      docSnapshotVersionRef.current += 1
-      window.clearTimeout(docSnapshotTimerRef.current)
-      docSnapshotTimerRef.current = 0
+      cancelDocSnapshot()
       editor?.commands.setContent(nextDocument, { emitUpdate: false })
       setDocData(nextDocument)
     }
@@ -104,7 +102,6 @@ export function useTemplateActions({
       if (assets.length || (!builtIn && !custom)) return current
       return true
     })
-    store.remove('latex-source-mode')
     setDocumentTemplatesOpen(false)
   }
 

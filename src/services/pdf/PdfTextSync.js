@@ -1,5 +1,4 @@
-// Content-based jumping between the draft and the compiled PDF (there is no
-// SyncTeX). Both sides are reduced to a comparable "match text" (lowercase, no
+// Content-based jumping between the draft and the compiled PDF. Both sides are reduced to a comparable "match text" (lowercase, no
 // Vietnamese diacritics, no punctuation, hyphenation undone) and a snippet from
 // one side is located on the other with a sliding window of consecutive words.
 

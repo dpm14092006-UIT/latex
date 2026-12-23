@@ -11,7 +11,7 @@ import { createProject, createTask } from '../../src/services/workspace/Workspac
 import { toLatex } from '../../src/services/latex/DocumentSerializer.js'
 import { normalizeTextColor } from '../../src/services/document/RichTextFormats.js'
 import { documentEndKey, primaryKey } from '../support/platform-keys.mjs'
-import { useClassicUi } from '../support/classic-ui.mjs'
+import { openMenu } from '../support/sheet-ui.mjs'
 
 const output = resolve('artifacts/dark-text-pdf')
 const userData = await mkdtemp(join(tmpdir(), 'vietlatex-dark-text-'))
@@ -66,7 +66,6 @@ try {
     app = await electron.launch({ args: ['.'], env, timeout: 45000 })
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach(window => { window.webContents.setBackgroundThrottling(false); window.hide() }))
     page = await app.firstWindow()
-    await useClassicUi(page)
   }
   page.on('pageerror', error => { errors.push(error.message); console.error('PAGEERROR', error.stack) })
   await page.getByTestId('doc-title').waitFor({ timeout: 30000 })
@@ -101,9 +100,9 @@ try {
   const darkLatex = toLatex(darkDocument, 'Màu chữ trên MacBook').latex
   assert.doesNotMatch(darkLatex, /\\textcolor\[HTML\]\{(?:FFFFFF|F2F2F2|E0E0E0)\}/)
   assert.match(darkLatex, /\\textcolor\[HTML\]\{C62828\}/)
-  await (async () => { await page.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: 'Xem', exact: true }).click(); await page.getByRole('menuitem', { name: 'Nền sáng' }).click() })()
+  await (async () => { await openMenu(page, 'view'); await page.getByRole('menuitem', { name: 'Nền sáng' }).click() })()
   assert.deepEqual(await editorDoc(), darkDocument, 'theme switching must not change document formatting')
-  await (async () => { await page.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: 'Xem', exact: true }).click(); await page.getByRole('menuitem', { name: 'Nền tối' }).click() })()
+  await (async () => { await openMenu(page, 'view'); await page.getByRole('menuitem', { name: 'Nền tối' }).click() })()
   assert.deepEqual(await editorDoc(), darkDocument)
   await page.evaluate(() => {
     const original = URL.createObjectURL.bind(URL)

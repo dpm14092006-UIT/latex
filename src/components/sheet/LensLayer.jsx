@@ -5,7 +5,7 @@ import { blockAtLine } from '../../services/pdf/BlockPlaces.js'
 import { blockElement, blockIndexAtPoint, selectBlock } from '../../editor/CurrentBlock.js'
 
 const SourceEditor = lazy(() => import('../editor/SourceEditor.jsx'))
-const HEADER = 0, STEP = .04, MIN = .06, MAX = .94
+const STEP = .04, MIN = .06, MAX = .94
 const ignore = () => {}
 
 // A second layer over the right part of the draft page. The draft keeps its
@@ -15,13 +15,14 @@ export default function LensLayer({ kind, onKind, onClose, editor, editorApiRef,
   const [frame, setFrame] = useState(null)
   const [view, setView] = useState(null)
   const rootRef = useRef(null)
+  const windowRef = useRef(null)
   const dragging = useRef(false)
 
   const align = useCallback(() => {
     const { stage, paper } = editorApiRef.current || {}
     if (!stage || !paper || editor.isDestroyed) return
     const bounds = stage.getBoundingClientRect()
-    const visible = box => box && box.bottom > bounds.top + HEADER && box.top < bounds.bottom - 40
+    const visible = box => box && box.bottom > bounds.top && box.top < bounds.bottom - 40
     // Level with the selected block, or with the middle of the window once that block is scrolled away.
     let index = selected
     let box = blockElement(editor, index)?.getBoundingClientRect()
@@ -30,7 +31,7 @@ export default function LensLayer({ kind, onKind, onClose, editor, editorApiRef,
       box = index == null ? null : blockElement(editor, index)?.getBoundingClientRect()
     }
     if (!box) return
-    const offset = box.top - bounds.top
+    const offset = box.top - windowRef.current.getBoundingClientRect().top
     if (kind === 'code') {
       const line = blockLines?.[index]
       if (!view || !line || line > view.state.doc.lines) return
@@ -100,13 +101,12 @@ export default function LensLayer({ kind, onKind, onClose, editor, editorApiRef,
   const at = frame ? frame.left + frame.width * split : 0
   const code = kind === 'code'
   return <div ref={rootRef} className="lens" data-kind={kind} role="group" aria-label={code ? 'Soi mã LaTeX' : 'Soi bản in'} style={frame ? { left: at, width: frame.width * (1 - split) + (code ? Math.max(0, frame.room - 24) : 0) } : { visibility: 'hidden' }}>
-    <div className="lens-window">
+    <div ref={windowRef} className="lens-window">
       {code
-        ? <div className="lens-code" onClick={pick}><Suspense fallback={<p role="status">Đang tải mã LaTeX…</p>}><SourceEditor readOnly wrap value={source} onChange={ignore} identity="lens" onReady={setView} /></Suspense></div>
+        ? <div className="lens-code" onClick={pick}><Suspense fallback={<p role="status">Đang tải mã LaTeX…</p>}><SourceEditor readOnly value={source} onChange={ignore} identity="lens" onReady={setView} /></Suspense></div>
         : <div className="lens-print" style={frame ? { left: -frame.width * split - 20, width: frame.width + 40 } : undefined}><PortalSlot host={pdfHost} /></div>}
     </div>
     <div className="lens-handle" onPointerDown={event => { if (event.target.closest('button:not([role="slider"])')) return; event.currentTarget.setPointerCapture(event.pointerId); dragging.current = true }} onPointerMove={drag} onPointerUp={() => { dragging.current = false }} onPointerCancel={() => { dragging.current = false }}>
-      <span>Viết</span>
       <button type="button" role="slider" aria-label="Vị trí thanh soi" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(split * 100)} onKeyDown={event => {
         const by = { ArrowLeft: -STEP, ArrowRight: STEP }[event.key]
         if (by) { event.preventDefault(); move(split + by) }

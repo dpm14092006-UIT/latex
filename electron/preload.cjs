@@ -4,8 +4,6 @@ let pendingCloseFlush = false
 const testImagePreviewMode = process.env.VIETLATEX_TEST_PACKAGED_RENDERER === 'true'
   ? process.argv.find(argument => argument.startsWith('--vietlatex-test-image-preview='))?.split('=')[1]
   : undefined
-// Sync is paused: the main process passes this flag only when VIETLATEX_ENABLE_SYNC=true.
-const syncEnabled = process.argv.includes('--vietlatex-sync')
 
 ipcRenderer.on('workspace:flush-before-close', () => {
   if (closeFlushCallback) closeFlushCallback()
@@ -38,34 +36,6 @@ contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
   }),
   loadWorkspace: () => ipcRenderer.invoke('workspace:load'),
   saveWorkspace: workspace => ipcRenderer.invoke('workspace:save', workspace),
-  ...(syncEnabled ? {
-  syncStatus: () => ipcRenderer.invoke('sync:status'),
-  onSyncTick: callback => {
-    if (typeof callback !== 'function') return () => {}
-    const listener = () => callback()
-    ipcRenderer.on('sync:tick', listener)
-    return () => ipcRenderer.removeListener('sync:tick', listener)
-  },
-  configureSync: (mode, workspace, code) => ipcRenderer.invoke('sync:configure', mode, workspace, code),
-  exchangeSync: workspace => ipcRenderer.invoke('sync:exchange', workspace),
-  publishSyncPdf: (workspace, input, bytes) => ipcRenderer.invoke('sync:pdf-publish', workspace, input, bytes),
-  getSyncPdf: (workspace, input) => ipcRenderer.invoke('sync:pdf-get', workspace, input),
-  acknowledgeSync: receipt => ipcRenderer.invoke('sync:acknowledge', receipt),
-  resolveSync: (id, choice, currentRev) => ipcRenderer.invoke('sync:resolve', id, choice, currentRev),
-  syncInvitation: address => ipcRenderer.invoke('sync:invitation', address),
-  revokeSyncPeer: id => ipcRenderer.invoke('sync:revoke', id),
-  setSyncKeepAwake: enabled => ipcRenderer.invoke('sync:keep-awake', enabled === true),
-  enableProjectSync: (id, workspace, url) => ipcRenderer.invoke('sync:project-enable', id, workspace, url),
-  joinProjectSync: (code, workspace) => ipcRenderer.invoke('sync:project-join', code, workspace),
-  disconnectProjectSync: (id, workspace) => ipcRenderer.invoke('sync:project-disconnect', id, workspace),
-  cancelProjectJoin: () => ipcRenderer.invoke('sync:project-cancel-join'),
-  projectSyncInvitation: id => ipcRenderer.invoke('sync:project-invitation', id),
-  approveProjectPeer: (id, device, allowed) => ipcRenderer.invoke('sync:project-approve', id, device, allowed === true),
-  revokeProjectPeer: (id, device) => ipcRenderer.invoke('sync:project-revoke', id, device),
-  resolveProjectSync: (id, conflict, choice, revision) => ipcRenderer.invoke('sync:project-resolve', id, conflict, choice, revision),
-  keepProjectAwake: (id, enabled) => ipcRenderer.invoke('sync:project-keep-awake', id, enabled === true),
-  syncFirewall: (address, refresh) => ipcRenderer.invoke('sync:firewall', address, refresh === true),
-  } : {}),
   updates: Object.freeze({
     status: () => ipcRenderer.invoke('update:status'),
     check: () => ipcRenderer.invoke('update:check'),
@@ -124,7 +94,6 @@ contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
   pdfWindow: Object.freeze({
     show: (bytes, title) => ipcRenderer.invoke('pdf-window:show', bytes, String(title ?? '')),
     close: () => ipcRenderer.invoke('pdf-window:close'),
-    isOpen: () => ipcRenderer.invoke('pdf-window:is-open'),
     onClosed: callback => {
       if (typeof callback !== 'function') return () => {}
       const listener = () => callback()

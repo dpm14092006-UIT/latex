@@ -2,20 +2,19 @@ import { Moon, Sun } from 'lucide-react'
 
 // A setting with exactly two values: one click switches to the other one.
 // Both values stay visible so the current choice is never hidden in a menu.
-export default function ToggleChoice({ label, value, options, onChange, disabled = false, className = '', showLabel = false }) {
+export default function ToggleChoice({ label, value, options, onChange, disabled = false }) {
   const [first, second] = options
   const current = value === second[0] ? second : first
   const other = current === first ? second : first
   return <button
     type="button"
-    className={`toggle-choice ${className}`.trim()}
+    className="toggle-choice"
     aria-label={label}
     data-value={current[0]}
     title={`${label}: ${current[1]} — bấm để chuyển sang ${other[1]}`}
     disabled={disabled}
     onClick={() => onChange(other[0])}
   >
-    {showLabel && <span className="toggle-choice-label">{label}</span>}
     <span className="toggle-choice-track" aria-hidden="true">
       {options.map(([id, text, Icon]) => <span key={id} className={id === current[0] ? 'is-on' : undefined}>{Icon && <Icon size={13} />}{text}</span>)}
     </span>

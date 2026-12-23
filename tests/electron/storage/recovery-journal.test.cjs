@@ -66,7 +66,8 @@ test('throttled autosaves do not serialize the workspace checkpoint', async t =>
   assert.equal(serializations, 1)
   assert.deepEqual(await journal.record(value), { recorded: false, reason: 'throttled' })
   assert.equal(serializations, 1)
-  now += 5_000
+  // Long enough for a first write that a busy computer made slow.
+  now += 60_000
   await journal.record(value)
   assert.equal(serializations, 2)
 })

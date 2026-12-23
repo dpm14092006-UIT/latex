@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { createProject, createTask } from '../../src/services/workspace/WorkspaceData.js'
-import { useClassicUi } from '../support/classic-ui.mjs'
+import { openMenu, openSummary } from '../support/sheet-ui.mjs'
 
 const output = 'artifacts/keyboard-shortcuts'
 await mkdir(output, { recursive: true })
@@ -29,7 +29,6 @@ try {
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
     page.setDefaultTimeout(10000)
-    await useClassicUi(page)
     await page.goto(origin)
     const draft = page.locator('.tiptap')
     await draft.waitFor()
@@ -38,13 +37,13 @@ try {
     await page.getByTestId('layout-split').click()
     assert.equal(await page.locator('.studio-drawer').count(), 0, 'old preferences do not recreate the duplicate source viewer')
     assert.equal(await page.getByRole('button', { name: 'Xem LaTeX', exact: true }).count(), 0)
-    await page.getByTestId('layout-write').click()
-    await page.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: 'Chèn', exact: true }).click()
+    await page.getByTestId('kind-draft').click()
+    await openMenu(page, 'insert')
     await page.getByRole('menuitem', { name: /Nhãn, tham chiếu chéo/ }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Nhãn & chú thích', exact: true }).waitFor()
     assert.equal(await page.getByRole('dialog').getByRole('button', { name: 'Nhãn & chú thích', exact: true }).getAttribute('aria-pressed'), 'true')
     await page.keyboard.press('Escape')
-    await page.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: 'Định dạng', exact: true }).click()
+    await openMenu(page, 'file')
     await page.getByRole('menuitem', { name: /Thiết lập trang và tác giả/ }).click()
     assert.equal(await page.getByRole('dialog').getByRole('button', { name: 'Trang & tác giả', exact: true }).getAttribute('aria-pressed'), 'true')
     await page.keyboard.press('Escape')
@@ -156,7 +155,7 @@ try {
     assert.equal(composingHandled, true)
     assert.equal(await page.getByRole('dialog').count(), 0)
 
-    await page.locator('.mono-tree-summary').click()
+    await openSummary(page)
     const summary = await draft.evaluate(node => node.editor.getJSON())
     await draft.press(`${primary}+b`)
     await draft.press(`${primary}+Shift+m`)

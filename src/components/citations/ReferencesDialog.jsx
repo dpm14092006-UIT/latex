@@ -26,7 +26,7 @@ function EntryText({ entry, missing }) {
   </span>
 }
 
-export default function ReferencesDialog({ open, initialTab = 'cite', editing = null, insertionSelection = null, editor, settings, onSettings, templateSource, sourceEdited = false, onClose }) {
+export default function ReferencesDialog({ initialTab = 'cite', editing = null, insertionSelection = null, editor, settings, onSettings, templateSource, sourceEdited = false, onClose }) {
   const [tab, setTab] = useState(initialTab)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(() => editing?.keys || [])
@@ -38,7 +38,6 @@ export default function ReferencesDialog({ open, initialTab = 'cite', editing = 
   const [rawOpen, setRawOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  const searchRef = useRef(null)
   const fileRef = useRef(null)
   const listRef = useRef(null)
   const latestSettingsRef = useRef(settings)
@@ -51,7 +50,7 @@ export default function ReferencesDialog({ open, initialTab = 'cite', editing = 
   const style = resolveCitationStyle(settings.citationStyle, templateSource)
   // Serialize once per document version, not on every keystroke in the dialog's fields: the dialog's own
   // edits (remove all, key renames) produce a new ProseMirror doc and re-render through setMessage/onSettings.
-  const editorDoc = open && editor && !editor.isDestroyed ? editor.state.doc : null
+  const editorDoc = editor && !editor.isDestroyed ? editor.state.doc : null
   const doc = useMemo(() => editorDoc ? editorDoc.toJSON() : null, [editorDoc])
   const occurrences = useMemo(() => citationOccurrences(doc), [doc])
   const citationCount = occurrences.length
@@ -82,7 +81,6 @@ export default function ReferencesDialog({ open, initialTab = 'cite', editing = 
   // (after the trap restores focus) so typing continues right after the citation.
   useEffect(() => () => { window.requestAnimationFrame(() => { if (editor && !editor.isDestroyed && !document.querySelector('.modal-backdrop [role="dialog"]')) editor.commands.focus() }) }, [editor])
   useEffect(() => { listRef.current?.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' }) }, [active])
-  if (!open) return null
 
   const authorYear = isAuthorYearStyle(style)
   const numberText = (key, fallback) => numbers.has(key) ? (authorYear ? '✓' : `[${numbers.get(key)}]`) : fallback
@@ -125,23 +123,10 @@ export default function ReferencesDialog({ open, initialTab = 'cite', editing = 
       const result = await importReferences(text, bibliography, setMessage)
       if (!mountedRef.current) return
       if (latestSettingsRef.current.bibliography !== bibliography) throw Error('Danh mục đã thay đổi trong lúc nhập. Hãy nhập lại để giữ các chỉnh sửa mới.')
-      if (Object.keys(result.keyRenames).length && editor && !editor.isDestroyed) {
-        const transaction = editor.state.tr
-        let changed = false
-        editor.state.doc.descendants((node, position) => {
-          if (node.type.name !== 'citation') return
-          const nextKey = String(node.attrs.key || '').split(',').map(key => result.keyRenames[key] || key).join(',')
-          if (nextKey !== node.attrs.key) { transaction.setNodeMarkup(position, undefined, { ...node.attrs, key: nextKey }); changed = true }
-        })
-        if (changed) editor.view.dispatch(transaction)
-      }
-      const maps = (latestSettingsRef.current.citationSourceMaps || []).map(map => ({
-        ...map,
-        numbers: Object.fromEntries(Object.entries(map.numbers || {}).map(([number, keys]) => [number, Array.isArray(keys) ? keys.map(key => result.keyRenames[key] || key) : keys])),
-      }))
+      const maps = [...(latestSettingsRef.current.citationSourceMaps || [])]
       if (Object.keys(result.sourceNumbers).length) maps.push({ id: crypto.randomUUID(), label: sourceImportLabel.trim() || `Danh mục nhập ${maps.length + 1}`, numbers: result.sourceNumbers })
       onSettings({ ...latestSettingsRef.current, bibliography: result.text, citationSourceMaps: maps.slice(-50) })
-      if (tab === 'cite') setSelected(value => [...new Set([...value.map(key => result.keyRenames[key] || key), ...result.addedKeys])])
+      if (tab === 'cite') setSelected(value => [...new Set([...value, ...result.addedKeys])])
       if (!fromZotero) {
         setImportText('')
         setSourceImportLabel('')
@@ -206,7 +191,7 @@ export default function ReferencesDialog({ open, initialTab = 'cite', editing = 
         {tab === 'cite' && <div className="cite-dialog">
           {diagnostics.duplicates.length > 0 && <p className="studio-notice" role="status">Khóa REF bị trùng: {diagnostics.duplicates.join(', ')}. Sửa danh mục trước khi dùng các khóa này để cite.</p>}
           <div className="cite-search">
-            <input ref={searchRef} className="field" type="search" aria-label="Tìm tài liệu" placeholder="Tìm theo tác giả, năm, tiêu đề, DOI…" value={query} onChange={event => { setQuery(event.target.value); setActive(0) }} onKeyDown={onSearchKey} />
+            <input className="field" type="search" aria-label="Tìm tài liệu" placeholder="Tìm theo tác giả, năm, tiêu đề, DOI…" value={query} onChange={event => { setQuery(event.target.value); setActive(0) }} onKeyDown={onSearchKey} />
             {!editing && <button type="button" className="btn" onClick={() => setAddOpen(value => !value)} aria-expanded={addOpen}><Plus size={14} /> Thêm tài liệu</button>}
           </div>
           {addOpen && addPanel}

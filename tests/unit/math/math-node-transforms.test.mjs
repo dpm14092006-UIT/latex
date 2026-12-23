@@ -5,7 +5,6 @@ import { EditorState, TextSelection } from 'prosemirror-state'
 import { updateMathNode } from '../../../src/services/math/MathNodeTransforms.js'
 import { convertUnicodeScriptMath } from '../../../src/services/math/UnicodeScriptMath.js'
 import { convertDelimitedMath } from '../../../src/editor/EditorExtensions.js'
-import { clearMathRenderCache, renderMathHtml } from '../../../src/services/math/CachedMath.js'
 
 const schema = new Schema({
   nodes: {
@@ -36,22 +35,6 @@ test('delimiter recognition touches local paragraphs only and keeps bibliography
   assert.equal(changed.doc.child(1).firstChild.attrs.latex, 'new')
   const end = doc.content.size - 1
   assert.equal(convertDelimitedMath(state, { ranges: [{ from: end - 1, to: end }] }), null)
-})
-
-test('KaTeX cache budget does not truncate formulas after more than four MiB of HTML', () => {
-  clearMathRenderCache()
-  try {
-    const formulas = Array.from({ length: 8 }, (_, formulaIndex) => Array.from({ length: 300 }, (_, termIndex) => {
-      const variable = formulaIndex * 1000 + termIndex
-      return `x_{${variable}}+\\alpha_{${variable}}`
-    }).join('+'))
-    const rendered = formulas.map(latex => renderMathHtml(latex))
-
-    assert.ok(rendered.every(html => typeof html === 'string' && html.includes('class="katex-mathml"') && html.includes('class="katex-html"')))
-    assert.ok(rendered.reduce((total, html) => total + html.length, 0) > 4 * 1024 * 1024)
-  } finally {
-    clearMathRenderCache()
-  }
 })
 
 test('closing a multiline delimiter still finds its opening paragraph', () => {

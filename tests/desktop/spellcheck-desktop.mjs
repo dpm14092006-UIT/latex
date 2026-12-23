@@ -9,7 +9,6 @@ import { createServer as createPortAllocator } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createTask, createProject } from '../../src/services/workspace/WorkspaceData.js'
 import { sanitizeSettings } from '../../src/services/document/DocumentSettings.js'
-import { useClassicUi } from '../support/classic-ui.mjs'
 
 const userData = await mkdtemp(join(tmpdir(), 'vietlatex-spelling-desktop-'))
 const output = resolve('artifacts/spellcheck-desktop')
@@ -66,7 +65,6 @@ async function closeApp() {
 try {
   app = await launch()
   let page = await app.firstWindow()
-  await useClassicUi(page)
   page.on('pageerror', error => pageErrors.push(error.message))
   page.setDefaultTimeout(30_000)
   await page.locator('.tiptap .spellcheck-error').filter({ hasText: 'teh' }).waitFor()

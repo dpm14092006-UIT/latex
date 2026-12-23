@@ -1,8 +1,8 @@
 // Page equivalents are a batching heuristic, never a prediction of PDF pagination.
-export const PDF_BATCH_POLICY = { idleMs: 5000, intervalMs: 30000, maxDirtyMs: 60000, sourceCharsPerPage: 3000 }
+const PDF_BATCH_POLICY = { idleMs: 5000, intervalMs: 30000, maxDirtyMs: 60000, sourceCharsPerPage: 3000 }
 // 'idle' (default): compile only after the writer has stopped typing for a while,
 // never while they type and never just because a document was opened.
-export const PDF_IDLE_MS = 20000
+const PDF_IDLE_MS = 20000
 // [id, label, hint] in menu order; the first is the default.
 export const PDF_MODE_OPTIONS = [
   ['idle', 'Khi ngừng gõ (mặc định)', 'Không biên dịch khi đang gõ hay khi vừa mở tài liệu; tự cập nhật sau khi bạn ngừng gõ 20 giây. Bấm ⟳ để cập nhật ngay.'],
@@ -75,15 +75,15 @@ export class PdfCompileScheduler {
   publish() {
     if (this.disposed || !this.input) return
     const ready = sameCompileInput(this.result?.input, this.input)
-    const sharedReady = ready && this.result?.cached
-    const error = sharedReady ? '' : this.input.blocked || this.failure?.error
+    const cachedReady = ready && this.result?.cached
+    const error = cachedReady ? '' : this.input.blocked || this.failure?.error
     const state = {
-      status: sharedReady ? 'ready' : this.input.blocked ? 'blocked' : this.active ? 'compiling' : error ? 'error' : ready ? 'ready' : 'dirty',
+      status: cachedReady ? 'ready' : this.input.blocked ? 'blocked' : this.active ? 'compiling' : error ? 'error' : ready ? 'ready' : 'dirty',
       error: typeof error === 'string' ? error : error?.message || '',
       log: this.failure?.error?.log || '', line: this.failure?.error?.line || null,
       blob: this.result?.blob || null,
       stale: Boolean(this.result && !ready),
-      input: this.result?.input || null, shared: Boolean(this.result?.shared), cached: Boolean(this.result?.cached),
+      input: this.result?.input || null, cached: Boolean(this.result?.cached),
     }
     // Most edits keep the same 'dirty' or 'compiling' display. Avoid dispatching
     // the same set of React state updates for every keystroke.
@@ -179,9 +179,10 @@ export class PdfCompileScheduler {
 
   rejectWaiters(error) { for (const waiter of this.waiters.splice(0)) waiter.reject(error) }
 
-  receiveShared(input, blob, { shared = true, sha256 } = {}) {
+  // A kept PDF that matches the current input: shown as up to date, no compile.
+  receiveCached(input, blob) {
     if (this.disposed || this.active || !sameCompileInput(this.input, input)) return false
-    this.result = { input, blob, shared, cached: true, sha256 }
+    this.result = { input, blob, cached: true }
     this.failure = null; this.dirtySince = null
     this.clearTimer(this.timer)
     for (const waiter of this.waiters.splice(0)) waiter.resolve(blob)
@@ -193,7 +194,7 @@ export class PdfCompileScheduler {
   // compile. It never counts as current, so the pane reports pending changes.
   receiveStale(blob) {
     if (this.disposed || this.active || this.result || !this.input) return false
-    this.result = { input: { ...this.input, source: null }, blob, cached: true, restored: true }
+    this.result = { input: { ...this.input, source: null }, blob, cached: true }
     this.publish()
     this.schedule()
     return true

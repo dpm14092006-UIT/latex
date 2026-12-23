@@ -25,6 +25,8 @@ export function useDocumentViewActions({
   const sourceShown = currentView === 'source' || currentView === 'source-split'
   const layout = currentView === 'preview' ? 'preview' : currentView === 'split' || currentView === 'source-split' ? 'split' : 'write'
 
+  const draftHidden = sourceShown || layout === 'preview'
+
   const changeView = view => {
     onLeave?.()
     if (isCompact) {
@@ -47,9 +49,9 @@ export function useDocumentViewActions({
 
   // Menu commands that act on the draft first bring the draft pane into view.
   const withEditorPane = action => {
-    if (sourceShown || layout === 'preview') changeView(layout === 'split' ? 'split' : 'write')
+    if (draftHidden) changeView(layout === 'split' ? 'split' : 'write')
     requestAnimationFrame(() => requestAnimationFrame(() => { if (editorApiRef.current) action(editorApiRef.current) }))
   }
 
-  return { currentView, sourceShown, layout, changeView, changeLayout, changeKind, withEditorPane }
+  return { currentView, sourceShown, layout, draftHidden, changeView, changeLayout, changeKind, withEditorPane }
 }

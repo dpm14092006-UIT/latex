@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useEditorState } from '@tiptap/react'
-import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Highlighter, IndentDecrease, IndentIncrease, Link2, List, ListOrdered, RemoveFormatting, SlidersHorizontal, Strikethrough, Subscript, Superscript, Trash2, Underline, X } from 'lucide-react'
+import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Highlighter, IndentDecrease, IndentIncrease, Link2, RemoveFormatting, SlidersHorizontal, Strikethrough, Subscript, Superscript, Trash2, Underline, X } from 'lucide-react'
 import PopoverMenu from '../shared/PopoverMenu.jsx'
 import { FONT_SIZES, HIGHLIGHT_COLORS, TEXT_COLORS } from '../../services/document/RichTextFormats.js'
 import { locateQuote } from '../../services/document/DraftNotes.js'
@@ -61,7 +61,7 @@ const pillText = ({ issue, spelling, notes }) => issue ? `Lỗi dòng ${issue.li
     : notes.length === 1 ? 'Ghi chú' : `${notes.length} ghi chú`
 
 /** Properties, suggestions and errors beside the selected block; short pills beside the others. */
-export default function BlockCard({ editor, stageRef, paperRef, format, zoom, hidden, ieee, margin, notes, document, issue, onResolveNote, onOpenNotes, onShowIssue, onAi, onFormat, onOpenTableLibrary, onOpenReferences, onOpenLink, onClearFormat }) {
+export default function BlockCard({ editor, stageRef, paperRef, format, zoom, hidden, ieee, margin, notes, document, issue, onResolveNote, onOpenNotes, onShowIssue, onAi, onFormat, onOpenTableLibrary, onOpenLink, onClearFormat }) {
   const block = useEditorState({ editor, selector: currentBlock })
   const { blocks, openSpelling } = useFindings({ editor, margin, notes, document, issue })
   const [docked, setDocked] = useState(false)
@@ -69,6 +69,8 @@ export default function BlockCard({ editor, stageRef, paperRef, format, zoom, hi
   const [place, setPlace] = useState({ left: 0, top: 0, pills: [] })
   const cardRef = useRef(null)
   const index = block?.index ?? 0
+  // A paragraph with nothing to report has nothing the top bar does not already offer.
+  const empty = block?.type === 'paragraph' && !block.textSelected && !blocks.has(index)
 
   useEffect(() => {
     editor.registerPlugin(createCurrentBlockPlugin())
@@ -102,7 +104,7 @@ export default function BlockCard({ editor, stageRef, paperRef, format, zoom, hi
       const own = topOf(at)
       if (own === null) continue
       const y = Math.max(own, last + PILL_STEP)
-      if (y > top - PILL_STEP && y < bottom) continue
+      if (height && y > top - PILL_STEP && y < bottom) continue
       last = y
       pills.push({ index: at, top: y })
     }
@@ -123,7 +125,7 @@ export default function BlockCard({ editor, stageRef, paperRef, format, zoom, hi
     for (const element of [stageRef.current, paperRef.current, editor.view.dom, cardRef.current]) if (element) observer.observe(element)
     editor.on('transaction', later)
     return () => { cancelAnimationFrame(frame); observer.disconnect(); editor.off('transaction', later) }
-  }, [hidden, measure, docked, open, editor, stageRef, paperRef, zoom])
+  }, [hidden, empty, measure, docked, open, editor, stageRef, paperRef, zoom])
 
   if (hidden || !block) return null
   const chain = () => editor.chain().focus()
@@ -153,21 +155,11 @@ export default function BlockCard({ editor, stageRef, paperRef, format, zoom, hi
       <Tool label="Xóa định dạng" Icon={RemoveFormatting} onClick={onClearFormat} />
       <label className="card-field"><span>Cỡ chữ</span><select aria-label="Cỡ chữ phần đang chọn" value={format.fontSize || ''} onChange={event => event.target.value ? chain().setFontSize(event.target.value).run() : chain().unsetFontSize().run()}><option value="">Mặc định</option>{FONT_SIZES.map(size => <option key={size} value={size}>{size}</option>)}</select></label>
     </div>}
-    {text && <>
-      <div className="sheet-segment" role="group" aria-label="Kiểu đoạn">
-        <button type="button" aria-pressed={format.paragraphStyle === 'paragraph' && !format.bulletList && !format.orderedList} onClick={() => chain().clearNodes().run()}>Đoạn</button>
-        {[1, 2, 3].map(level => <button type="button" key={level} aria-label={`Tiêu đề ${level}`} title={`Tiêu đề ${level}`} aria-pressed={format.paragraphStyle === `heading-${level}`} onClick={() => chain().setHeading({ level }).run()}>Mục {level}</button>)}
-      </div>
-      <div className="card-tools">
-        {block.type === 'paragraph' || block.type === 'heading'
-          ? ALIGNMENTS.map(([value, label, Icon]) => <Tool key={value} label={label} Icon={Icon} active={format.align === value} onClick={() => chain().setTextAlign(value).run()} />)
-          : <><Tool label="Giảm mức thụt lề" Icon={IndentDecrease} onClick={() => chain().liftListItem('listItem').run()} /><Tool label="Tăng mức thụt lề" Icon={IndentIncrease} onClick={() => chain().sinkListItem('listItem').run()} /></>}
-        <span className="sheet-rule" />
-        <Tool label="Danh sách" Icon={List} active={Boolean(format.bulletList)} onClick={() => onFormat('toggleBulletList')} />
-        <Tool label="Danh sách đánh số" Icon={ListOrdered} active={Boolean(format.orderedList)} onClick={() => onFormat('toggleOrderedList')} />
-      </div>
-    </>}
-    {block.type === 'heading' && <LabelField name="Nhãn tiêu đề LaTeX" value={block.label} placeholder="sec:gioi-thieu" onSave={label => editor.commands.updateAttributes('heading', { label })} />}
+    {(block.type === 'bulletList' || block.type === 'orderedList') && <div className="card-tools">
+      <Tool label="Giảm mức thụt lề" Icon={IndentDecrease} onClick={() => chain().liftListItem('listItem').run()} />
+      <Tool label="Tăng mức thụt lề" Icon={IndentIncrease} onClick={() => chain().sinkListItem('listItem').run()} />
+    </div>}
+    {block.type === 'heading' && <LabelField name="Nhãn tiêu đề LaTeX" value={block.label} placeholder={block.labelHint} onSave={label => editor.commands.updateAttributes('heading', { label })} />}
     {block.type === 'blockMath' && <><button type="button" className="sheet-outline" onClick={editFormula}>Sửa công thức</button><LabelField name="Nhãn công thức LaTeX" value={block.label} placeholder="eq:ket-qua" onSave={label => editor.commands.updateAttributes('blockMath', { label })} /></>}
     {block.type === 'table' && <div role="toolbar" aria-label="Công cụ bảng" className="card-table">
       <button type="button" className="sheet-outline" onClick={onOpenTableLibrary} title="Chọn kiểu bảng, căn cột, cỡ chữ, giãn dòng và xem mã LaTeX">Kiểu bảng</button>
@@ -176,18 +168,17 @@ export default function BlockCard({ editor, stageRef, paperRef, format, zoom, hi
       <div className="card-commands">{TABLE_MENU.filter(item => item !== 'separator').map(([command, label, danger]) => <button type="button" key={command} title={label} data-danger={danger || undefined} onClick={() => chain()[command]().run()}>{label.replace(' phía ', ' ').replace(' bên ', ' ')}</button>)}</div>
     </div>}
     <div className="card-links">
-      {text && <button type="button" onClick={() => onOpenReferences?.('cite')}>Chèn trích dẫn</button>}
       <button type="button" onClick={onOpenNotes}>Ghi chú</button>
       {onAi && text && <button type="button" onClick={onAi}>Nhờ AI</button>}
     </div>
   </>
 
-  if (docked) return stageRef.current && createPortal(open
+  if (docked) return !empty && stageRef.current && createPortal(open
     ? <section ref={cardRef} className="block-card is-docked" aria-label="Thuộc tính khối đang chọn" onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); setOpen(false); editor.commands.focus() } }}>{body}</section>
-    : <button type="button" className="card-open" data-flagged={found ? '' : undefined} onClick={() => setOpen(true)}><SlidersHorizontal size={16} />{found ? pillText(found) : NAMES[block.type] || 'Khối'}</button>, stageRef.current.parentElement)
+    : <button type="button" className="card-open" data-error={found?.issue ? '' : undefined} onClick={() => setOpen(true)}><SlidersHorizontal size={16} />{found ? pillText(found) : NAMES[block.type] || 'Khối'}</button>, stageRef.current.parentElement)
 
   return <>
-    <section ref={cardRef} className="block-card" aria-label="Thuộc tính khối đang chọn" style={{ left: place.left, top: place.top, width: CARD_WIDTH }}>{body}</section>
+    {!empty && <section ref={cardRef} className="block-card" aria-label="Thuộc tính khối đang chọn" style={{ left: place.left, top: place.top, width: CARD_WIDTH }}>{body}</section>}
     {place.pills.map(pill => blocks.has(pill.index) && <button type="button" key={pill.index} className="block-pill" data-error={blocks.get(pill.index).issue ? '' : undefined} style={{ left: place.left, top: pill.top }} onClick={() => { selectBlock(editor, pill.index); editor.commands.focus(undefined, { scrollIntoView: false }) }}>{pillText(blocks.get(pill.index))}</button>)}
   </>
 }

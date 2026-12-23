@@ -45,6 +45,16 @@ function createPdfCache({ directory, maxEntries = 40, maxBytes = 300 * 1024 * 10
   }
 
   return {
+    // Drops the PDFs of documents that are no longer in the workspace.
+    retain(taskIds) {
+      const keep = new Set(taskIds)
+      return serial(async () => {
+        for (const name of await readdir(directory).catch(() => [])) {
+          const taskId = /^(.+)\.(?:pdf|json)$/.exec(name)?.[1]
+          if (taskId && !keep.has(taskId)) await remove(taskId)
+        }
+      })
+    },
     put(taskId, key, bytes) {
       if (!TASK_ID.test(String(taskId)) || !INPUT_KEY.test(String(key))) return Promise.resolve(false)
       if (!(bytes instanceof Uint8Array) || bytes.byteLength < 8 || bytes.byteLength > maxFileBytes) return Promise.resolve(false)
@@ -72,7 +82,6 @@ function createPdfCache({ directory, maxEntries = 40, maxBytes = 300 * 1024 * 10
         return { key: info.key, bytes }
       } catch { return null }
     },
-    remove: taskId => serial(() => remove(String(taskId))),
   }
 }
 

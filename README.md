@@ -1,8 +1,8 @@
 # Viet LaTeX Studio — macOS và Windows
 
-Ứng dụng desktop soạn tài liệu tiếng Việt, nhập công thức trực quan, chỉnh LaTeX và xem PDF. Bản thảo, tài nguyên, sao lưu và chuyển đổi Word được xử lý trên máy. Tra DOI gửi DOI tới doi.org và các dịch vụ metadata liên quan; đồng bộ chỉ hoạt động khi người dùng bật và ghép máy.
+Ứng dụng desktop soạn tài liệu tiếng Việt, nhập công thức trực quan, chỉnh LaTeX và xem PDF. Bản thảo, tài nguyên, sao lưu và chuyển đổi Word được xử lý trên máy. Tra DOI gửi DOI tới doi.org và các dịch vụ metadata liên quan.
 
-Thay đổi từng phiên bản: [nhật ký thay đổi](docs/CHANGELOG.md). Xem [hướng dẫn công cụ dự án](docs/guides/PROJECT-TOOLS.md), [nhập PDF](docs/guides/PDF-IMPORT.md) và [tối ưu dung lượng desktop](docs/development/DESKTOP-SIZE.md). Tài liệu khác: [trích dẫn](docs/guides/CITATION-GUIDE.md), [thư viện bảng](docs/guides/TABLE-LIBRARY.md), [nhận diện công thức](docs/guides/MATH-SUGGESTION-RECOGNITION.md), [giao diện](docs/development/UI-MONOCHROME.md), [repo tham khảo thiết kế](docs/development/DESIGN-REFERENCES.md).
+Thay đổi từng phiên bản: [nhật ký thay đổi](docs/CHANGELOG.md). Xem [hướng dẫn công cụ dự án](docs/guides/PROJECT-TOOLS.md), [nhập PDF](docs/guides/PDF-IMPORT.md) và [tối ưu dung lượng desktop](docs/development/DESKTOP-SIZE.md). Tài liệu khác: [trích dẫn](docs/guides/CITATION-GUIDE.md), [thư viện bảng](docs/guides/TABLE-LIBRARY.md), [nhận diện công thức](docs/guides/MATH-SUGGESTION-RECOGNITION.md), [repo tham khảo thiết kế](docs/development/DESIGN-REFERENCES.md).
 
 ## Mã nguồn và cấu hình hệ thống
 
@@ -51,22 +51,16 @@ Từ 0.5.7, app tự kiểm tra GitHub Releases và cài bản mới sau khi lư
 | `backend/` | Dịch vụ Go: biên dịch PDF, Word, DOI. Mã riêng nền tảng đặt theo quy ước `*_unix.go` / `*_windows.go` |
 | `electron/` | Tiến trình desktop; phần riêng từng hệ điều hành ở `electron/platform/mac` và `electron/platform/win` |
 | `src/` | Giao diện React: `components`, `hooks`, `editor`, `services`, `styles`, `workers` |
-| `packaging/` | Đóng gói macOS và Windows (`packaging/mac`, `packaging/win`), biểu tượng và font, máy chủ chuyển tiếp (`packaging/relay`), image Docker cho TeX (`packaging/tex-sandbox`) |
+| `packaging/` | Đóng gói macOS và Windows (`packaging/mac`, `packaging/win`), biểu tượng và font, image Docker cho TeX (`packaging/tex-sandbox`) |
 | `scripts/` | Lệnh build, chạy và phát hành |
 | `tests/` | Kiểm thử đơn vị, Electron, tích hợp, giao diện, desktop và benchmark |
-| `docs/` | Hướng dẫn (`docs/guides`), tài liệu phát triển (`docs/development`), ghi chú phiên bản (`docs/releases`), báo cáo cũ (`docs/archive`) |
+| `docs/` | Hướng dẫn (`docs/guides`), tài liệu phát triển (`docs/development`), ghi chú phiên bản (`docs/releases`) |
 
 `build/`, `dist/`, `artifacts/`, `release-desktop/`, `tools/` và `public/` được tạo khi build hoặc kiểm thử, không đưa vào git. Quy tắc phân lớp và chỗ đặt mã mới: [ARCHITECTURE.md](docs/development/ARCHITECTURE.md#cấu-trúc-thư-mục).
 
 ## Dữ liệu ứng dụng
 
 Dữ liệu nằm trong hồ sơ `userData` của Electron, ngoài thư mục cài ứng dụng. Trước khi chuyển máy, dùng **Quản lý tài liệu → Sao lưu** để xuất gói `.vls`. Đóng cửa sổ giữ app chạy; **Cmd+Q** lưu tài liệu rồi thoát.
-
-## Đồng bộ project qua Internet hoặc LAN
-
-Mở **Quản lý tài liệu → Đồng bộ**, chọn project, cấu hình máy chủ HTTPS rồi **Bật đồng bộ project → Thêm thiết bị**. Máy nhận nhập mã, máy giữ project xác nhận. Dữ liệu mã hóa được trao đổi qua Internet khi các máy cùng trực tuyến; ưu tiên LAN nếu kết nối trực tiếp được. Chỉ project đã chọn được chia sẻ, giữ các project riêng trên máy nhận. Xem [hướng dẫn và triển khai máy chủ chuyển tiếp](docs/guides/INTERNET-SYNC.md). Kho mã chưa có máy chủ công khai mặc định.
-
-Chế độ **Đồng bộ LAN toàn workspace** ở phần mở rộng cuối bảng vẫn dùng được mà không cần Internet. Dữ liệu tự kiểm tra mỗi 5 giây, tiếp tục lưu khi offline, giữ cả hai phiên bản khi cùng sửa. Không tự bật chia sẻ khi cài app. Hai chế độ không chạy đồng thời. Xem [hướng dẫn LAN và xung đột](docs/guides/LAN-SYNC.md).
 
 ## Chức năng
 
@@ -79,13 +73,13 @@ Chế độ **Đồng bộ LAN toàn workspace** ở phần mở rộng cuối b
 - Bảng: thêm/xóa hàng/cột, gộp/tách ô. Xuất LaTeX với multirow/multicolumn; longtable trải nhiều trang và lặp hàng tiêu đề, giữ nhóm ô gộp trên cùng trang. Mẫu hai cột giữ bảng nhỏ trong cột; bảng dài chuyển sang trang toàn chiều rộng rồi trở lại hai cột. Caption và hàng tiêu đề được giữ khi xuất Word.
 - Quản lý dự án/tài liệu: tìm, đổi tên, nhân bản, xóa; mỗi tài liệu giữ riêng bản thảo, source, cấu hình và tài nguyên.
 - Thiết lập khung ngay khi tạo dự án/tài liệu: chọn mẫu, tiêu đề tài liệu đầu tiên, tác giả, ngày, Abstract và mục lục trước khi tạo. Mẫu nghiên cứu/IEEE có dàn bài sẵn. Abstract mặc định bật cho tài liệu tạo bằng hộp thoại mới; tài liệu cũ giữ cấu hình hiện có.
-- Cấu hình tác giả/ngày, A4/Letter/A5, cỡ chữ, lề, giãn dòng, mục lục PDF, đánh số công thức; **Trang & tác giả → Abstract** để bật/tắt, chọn “Abstract” hoặc “Tóm tắt” và nhập nội dung. Tiêu đề Abstract luôn căn giữa, in đậm; nội dung căn đều hai lề, nằm sau phần tiêu đề và trước mục lục/nội dung. Bản thảo hiển thị khung riêng với nút **Sửa Abstract**; nội dung được giữ khi xuất Word.
+- Cấu hình tác giả/ngày, A4/Letter/A5, cỡ chữ, lề, giãn dòng, mục lục PDF, đánh số công thức; **Trang & tác giả → Abstract** để bật/tắt, và nhập nội dung. Mọi chữ app tự sinh trong PDF là tiếng Anh. Tiêu đề Abstract luôn căn giữa, in đậm; nội dung căn đều hai lề, nằm sau phần tiêu đề và trước mục lục/nội dung. Bản thảo hiển thị khung riêng với nút **Sửa Abstract**; nội dung được giữ khi xuất Word.
 - Nhãn tiêu đề/công thức, tham chiếu chéo, chú thích chân trang, trích dẫn và BibTeX; tự chạy thêm các lượt XeLaTeX/BibTeX hoặc Biber để cập nhật tham chiếu. Theo mẫu tài liệu mặc định dùng APA 7th, riêng IEEEtran dùng IEEE; có thể chọn số thứ tự, IEEE hoặc Harvard rõ ràng cho từng tài liệu.
 - Quét trích dẫn chưa liên kết: tác giả–năm, nhóm nhiều bài, trích dẫn tường thuật và số gốc; tìm REF theo tác giả/năm/tiêu đề, duyệt và liên kết hàng loạt, giữ lựa chọn khi quét lại, hoàn tác một bước. Nút “Xóa cite trong bản thảo” gỡ mọi citation node; Ctrl+Z hoàn tác riêng thao tác xóa và danh mục BibTeX vẫn được giữ. Khi PDF đang dùng source riêng, quay về bản thảo trước khi dùng nút này; các lệnh cite viết trong source riêng được sửa bằng trình LaTeX. Số trong bản gốc được đối chiếu bằng bảng ánh xạ riêng.
 - CodeMirror tô cú pháp LaTeX, số dòng, tìm/thay thế, undo/redo, đánh dấu dòng lỗi. Khi gõ/dán, thao tác vượt 800 KiB UTF-8 bị chặn nguyên vẹn; source cũ quá lớn vẫn có thể giảm nội dung. PDF có chuyển trang, thu phóng, tải xuống và log; **Cập nhật PDF** / **Thử lại** biên dịch mới tài liệu hiện tại, còn biên dịch tự động dùng cache.
 - Nhập `.tex` thành tài liệu mới; nhập ZIP dự án với tệp chính và tài nguyên; thêm/xóa tài nguyên; xuất ZIP source, ảnh và tài nguyên. Hỗ trợ tài nguyên tex/bib/bst/sty/cls/png/jpg/jpeg/pdf/eps/csv/txt. Tài nguyên trong ZIP phải nằm cùng thư mục với tệp chính hoặc thư mục con; tệp ở ngoài bị báo lỗi để tránh nhập thiếu.
 - Nhập/xuất `.docx` trên desktop bằng Pandoc đóng gói; công thức hỗ trợ chuyển thành OMML chỉnh sửa được trong Word. Có chuyển đổi văn bản, tiêu đề, danh sách, bảng, liên kết, ảnh và chú thích.
-- Lưu workspace nguyên tử: sau 300 ms ngừng sửa, định kỳ 1,5 giây khi gõ, chờ lưu khi đóng. Giữ tối đa 15 backup luân phiên, tự tạo không dày hơn 2 phút; có điểm khôi phục thủ công.
+- Lưu workspace nguyên tử: sau 300 ms ngừng sửa, định kỳ 1,5 giây khi gõ, chờ lưu khi đóng. Tự backup không dày hơn 2 phút: giữ 15 bản gần nhất, thêm mốc theo giờ (12) và theo ngày (14); có điểm khôi phục thủ công.
 - Tự phục hồi backup nếu tệp chính hỏng, giữ riêng tệp hỏng. Khi mở workspace, ứng dụng xóa các tệp tạm ghi nguyên tử đúng mẫu đã cũ hơn 24 giờ; tệp mới hơn được giữ nguyên. Nhập `.vls`/mở backup tạo bản sao dự án, tránh đè dữ liệu đang làm.
 - Source/tài nguyên nhập ngoài chờ **Tin cậy và biên dịch**. Kiểm tra đường dẫn, dung lượng, ZIP mã hóa/liên kết/trùng tên trước khi nhập.
 
@@ -118,7 +112,7 @@ npm run test:go:race
 npm run desktop:build:mac
 ```
 
-`desktop:build` tạo bộ cài cho hệ điều hành đang chạy (`desktop:build:mac` hoặc `desktop:build:win`). `desktop:build:dir` tạo app universal trong `artifacts/mac-package/mac-universal`; `desktop:verify:mac` kiểm tra app đã đóng gói. DMG và SHA-256 đã qua kiểm tra nằm trong `release-desktop/mac`, Setup.exe Windows trong `release-desktop/win`. Xem [MAC-INSTALLER.md](docs/guides/MAC-INSTALLER.md) và [WINDOWS-INSTALLER.md](docs/guides/WINDOWS-INSTALLER.md).
+`desktop:build` tạo bộ cài cho hệ điều hành đang chạy (`desktop:build:mac` hoặc `desktop:build:win`). `desktop:build:dir` tạo app chưa đóng gói thành bộ cài (trên Mac: `artifacts/mac-package/mac-universal`); `desktop:verify:mac` kiểm tra app đã đóng gói. DMG và SHA-256 đã qua kiểm tra nằm trong `release-desktop/mac`, Setup.exe Windows trong `release-desktop/win`. Xem [MAC-INSTALLER.md](docs/guides/MAC-INSTALLER.md) và [WINDOWS-INSTALLER.md](docs/guides/WINDOWS-INSTALLER.md).
 
 Electron chạy backend trên cổng loopback ngẫu nhiên với token riêng. Backend tự tìm bộ TeX/Pandoc trong Resources; PATH được chuẩn bị cho Finder. Huỷ biên dịch dừng cả cây tiến trình (process group trên macOS, Job Object trên Windows). Font Latin Modern đi kèm nạp theo tên file, cache sinh ra nằm ngoài app có chữ ký.
 
@@ -160,7 +154,7 @@ npm run test:desktop
 npm run test:desktop:dist
 ```
 
-`npm run check` chạy kiểm tra ngân sách kích thước mã nguồn, lint, Go vet/unit, `test:unit`, kiểm thử nâng cấp với XeLaTeX/Word và production build. `test:unit` gồm mọi kiểm thử đơn vị, Electron và công cụ, không cần build backend. `npm run check:full` mở rộng sang các smoke/UI/Electron tests, đồng bộ hai cửa sổ desktop, lỗi ghi khi thoát, PDF batching, tải đột biến, stress 64 client × 8 yêu cầu, benchmark có ngưỡng và dependency audit. Các suite chạy tuần tự, lưu log và `report.json` trong `artifacts/full-check`; đặt `FULL_CHECK_OUTPUT` để đổi nơi lưu. Go race detector chạy trên macOS/Linux với C compiler của môi trường phát triển. Có thể chạy riêng bằng `npm run test:go:race`; CI Linux chạy bước này. Upgrade tests có XeLaTeX/BibTeX thật và DOCX roundtrip kiểm tra OMML. Desktop smoke dùng Playwright với hồ sơ tạm riêng: công thức, cấu hình, backup, source/PDF, tin cậy ZIP, nhân bản, lưu khi đóng/mở lại. `test:desktop:dist` kiểm tra production renderer qua `vietlatex://`; đặt `DESKTOP_EXE` để kiểm tra executable đóng gói. Đặt `DESKTOP_SMOKE_SCREENSHOTS=1` để hiển thị cửa sổ và lưu ảnh trong `artifacts/desktop-smoke`.
+`npm run check` chạy kiểm tra ngân sách kích thước mã nguồn, lint, Go vet/unit, `test:unit`, kiểm thử nâng cấp với XeLaTeX/Word và production build. `test:unit` gồm mọi kiểm thử đơn vị, Electron và công cụ, không cần build backend. `npm run check:full` mở rộng sang các smoke/UI/Electron tests, lỗi ghi khi thoát, PDF batching, tải đột biến, stress 64 client × 8 yêu cầu, benchmark có ngưỡng và dependency audit. Các suite chạy tuần tự, lưu log và `report.json` trong `artifacts/full-check`; đặt `FULL_CHECK_OUTPUT` để đổi nơi lưu. Go race detector chạy trên macOS/Linux với C compiler của môi trường phát triển. Có thể chạy riêng bằng `npm run test:go:race`; CI Linux chạy bước này. Upgrade tests có XeLaTeX/BibTeX thật và DOCX roundtrip kiểm tra OMML. Desktop smoke dùng Playwright với hồ sơ tạm riêng: công thức, cấu hình, backup, source/PDF, tin cậy ZIP, nhân bản, lưu khi đóng/mở lại. `test:desktop:dist` kiểm tra production renderer qua `vietlatex://`; đặt `DESKTOP_EXE` để kiểm tra executable đóng gói. Đặt `DESKTOP_SMOKE_SCREENSHOTS=1` để hiển thị cửa sổ và lưu ảnh trong `artifacts/desktop-smoke`.
 
 `test:ui` dùng Chromium do Playwright quản lý; cài bằng `npx playwright install chromium`. GitHub Actions chạy Go vet/unit, lint, `test:unit`, UI smoke trên Chromium, production build và audit dependency; Dependabot kiểm tra npm và GitHub Actions hằng tuần.
 
@@ -170,7 +164,7 @@ Sau khi sửa một suite lỗi, có thể chạy lại riêng và cập nhật 
 
 Biên dịch: tự chọn 1–8 worker theo CPU/RAM + 8 chờ; dưới 256 MiB RAM trống giảm về 1 worker sau hai lần đo liên tiếp, kể cả khi nhiều worker đang chạy; mỗi lượt chương trình tối đa 30 giây, riêng Biber chạy trực tiếp trên Windows tối đa 120 giây để MiKTeX khởi tạo lần đầu; cache 32 bản/32 MiB; PDF tối đa 75 MiB. Tra DOI có hàng đợi riêng 4 chạy + 8 chờ; chẩn đoán môi trường 1 chạy + 2 chờ, quá tải trả 503 kèm Retry-After. Shutdown chặn yêu cầu mới, đánh thức hàng đợi, hủy tác vụ và đợi biên dịch/Word cùng tiến trình khởi động sẵn dọn tài nguyên. Source 800 KiB; tài nguyên 100 tệp, 10 MiB/tệp, tổng 24 MiB; bản thảo tối đa 30 ảnh đã tối ưu (450 KiB/ảnh, tổng 12 MiB). Workspace 128 MiB; Word nhập 25 MiB. Tắt cưỡng bức/mất điện có thể mất phần chưa lưu; backup cùng ổ không thay thế sao lưu sang ổ khác.
 
-Có đồng bộ phiên bản qua LAN và đồng bộ từng project qua máy chủ chuyển tiếp Internet; chưa có lưu trữ project trên cloud để nhận khi máy giữ project đã tắt, cộng tác gõ đồng thời, tracked changes và tự cập nhật có chữ ký. Chạy trực tiếp trên Intel, Apple Developer ID/notarization và Docker runtime cần kiểm tra riêng. Xem [docs/development/ARCHITECTURE.md](docs/development/ARCHITECTURE.md).
+App chỉ lưu trên máy: chưa có đồng bộ giữa các máy, cộng tác gõ đồng thời, tracked changes và tự cập nhật có chữ ký. Chạy trực tiếp trên Intel, Apple Developer ID/notarization và Docker runtime cần kiểm tra riêng. Xem [docs/development/ARCHITECTURE.md](docs/development/ARCHITECTURE.md).
 
 
 ### Tab tài liệu và bản tổng hợp

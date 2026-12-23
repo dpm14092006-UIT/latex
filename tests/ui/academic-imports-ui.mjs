@@ -3,7 +3,7 @@ import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { zipSync, strToU8 } from 'fflate'
 import { createTask, createProject } from '../../src/services/workspace/WorkspaceData.js'
-import { useClassicUi } from '../support/classic-ui.mjs'
+import { openMenu } from '../support/sheet-ui.mjs'
 
 const archive = (cells, target = 'worksheets/sheet1.xml') => Buffer.from(zipSync({
   'xl/workbook.xml': strToU8('<workbook xmlns:r="urn:rel"><sheets><sheet name="Số liệu" r:id="r1"/><sheet name="Ẩn" state="hidden" r:id="r2"/><sheet name="Khác" r:id="r3"/></sheets></workbook>'),
@@ -31,12 +31,11 @@ try {
     localStorage.setItem('latex-workspace-v1', JSON.stringify(data))
     localStorage.setItem('latex-pdf-batch-mode', 'manual')
   }, { version: 1, projects: [project], activeProjectId: project.id, mode: 'write' })
-  await useClassicUi(page)
   await page.goto('http://127.0.0.1:5295')
   const editor = page.locator('.tiptap').first()
   await editor.waitFor()
   const importBook = async buffer => {
-    await page.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: 'Tệp', exact: true }).click()
+    await openMenu(page, 'file')
     await page.getByRole('menuitem', { name: 'Nhập', exact: true }).click()
     const chooser = page.waitForEvent('filechooser')
     await page.getByRole('menuitem', { name: /Nhập Excel/ }).click()

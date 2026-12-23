@@ -36,6 +36,15 @@ test('a damaged entry reads as missing instead of a broken PDF', () => withCache
   assert.equal(await cache.get('task-a'), null)
 }))
 
+test('drops the PDFs of deleted documents only', () => withCache({}, async (cache, directory) => {
+  await cache.put('task-kept', key('a'), pdf('kept'))
+  await cache.put('task-deleted', key('b'), pdf('deleted'))
+  await writeFile(join(directory, 'notes.txt'), 'not ours')
+  await cache.retain(['task-kept', 'task-without-pdf'])
+  assert.ok(await cache.get('task-kept'))
+  assert.deepEqual((await readdir(directory)).sort(), ['notes.txt', 'task-kept.json', 'task-kept.pdf'])
+}))
+
 test('keeps only the most recent documents', () => withCache({ maxEntries: 2 }, async cache => {
   await cache.put('task-1', key('1'), pdf('one'))
   await new Promise(resolve => setTimeout(resolve, 5))

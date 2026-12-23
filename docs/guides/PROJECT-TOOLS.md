@@ -1,6 +1,6 @@
 # Soạn và kiểm tra dự án nhiều chương
 
-Trong bản thảo, mở bảng lệnh bằng Ctrl + K hoặc nút tìm lệnh. Gõ vài từ trong tên lệnh để lọc.
+Các công cụ này nằm trong menu **Công cụ**. Cũng có thể mở bảng lệnh bằng Ctrl + K hoặc nút tìm lệnh rồi gõ vài từ trong tên lệnh, không cần dấu; phím mũi tên chọn dòng, Enter chạy.
 
 ## Bắt đầu dự án
 
@@ -21,7 +21,7 @@ Gõ **Kiểm tra dự án**. Lệnh rà soát cấu trúc và hiển thị số 
 
 Gõ **Tìm và thay thế toàn dự án**. Chọn một chương hoặc toàn dự án, nhập từ và nội dung thay thế, sau đó bấm **Xem trước**. Ô thay thế trống có nghĩa là xóa. Chỉ bấm áp dụng sau khi xem số kết quả. **Hoàn tác lần thay thế cuối** hoạt động trong khi hộp thoại còn mở và dữ liệu chưa thay đổi.
 
-Phạm vi toàn dự án bao gồm chương ngoài bản tổng hợp. Bấm kết quả để mở đúng vị trí và chọn cụm từ. Có thể tìm xuyên qua chữ đậm, nghiêng và chữ thường trong cùng đoạn. Nội dung thay thế kế thừa định dạng ký tự đầu của cụm. Bỏ qua liên kết, mã và công thức. Tối đa 10.000 kết quả, hiện 50 vị trí mỗi trang. Khi đang đồng bộ, dùng AI, xem bản tổng hợp hoặc chỉnh mã riêng, chỉ có thể tìm.
+Phạm vi toàn dự án bao gồm chương ngoài bản tổng hợp. Bấm kết quả để mở đúng vị trí và chọn cụm từ. Có thể tìm xuyên qua chữ đậm, nghiêng và chữ thường trong cùng đoạn. Nội dung thay thế kế thừa định dạng ký tự đầu của cụm. Bỏ qua liên kết, mã và công thức. Tối đa 10.000 kết quả, hiện 50 vị trí mỗi trang. Khi đang dùng AI, xem bản tổng hợp hoặc chỉnh mã riêng, chỉ có thể tìm.
 
 Bật **Bỏ qua dấu tiếng Việt** để tìm cả “Đại học” khi gõ “dai hoc”. Có thể kết hợp với **Phân biệt hoa thường**. Chế độ **Biểu thức chính quy (regex)** luôn dùng mẫu bạn nhập và giữ nguyên văn bản thay thế, gồm cả ký tự như `$1`.
 
@@ -29,11 +29,11 @@ Bật **Tìm công thức và mã LaTeX** để tra cứu theo công thức ho�
 
 ## Bình luận và lịch sử
 
-Chọn tối đa 1.000 ký tự văn bản trong cùng một đoạn rồi tìm **TODO** để ghi chú, đánh dấu việc đã giải quyết hoặc mở lại. Có thể thêm ghi chú không gắn với đoạn. Nếu vị trí gốc không còn rõ, ứng dụng tránh nhảy nhầm đến đoạn khác.
+Chọn tối đa 1.000 ký tự văn bản trong cùng một đoạn rồi mở **Công cụ → Bình luận và việc cần làm** (hoặc tìm **TODO**). Ngăn bên phải cho ghi chú, đánh dấu việc đã giải quyết hoặc mở lại trong lúc vẫn soạn thảo. Có thể thêm ghi chú không gắn với đoạn. Nếu vị trí gốc không còn rõ, ứng dụng tránh nhảy nhầm đến đoạn khác.
 
-Ghi chú mới và trích đoạn đi theo bản sao lưu .vls và được chia sẻ khi đồng bộ tài liệu. Ghi chú cục bộ cũ chỉ được đưa vào dự án khi bạn chọn gộp trong TODO. PDF, Word và LaTeX không chứa ghi chú. Dùng **Sao lưu ghi chú** và **Nhập ghi chú** trong bảng TODO để chuyển riêng. Tệp JSON không mã hóa, có cả đoạn trích và ngữ cảnh, tối đa 16 MiB và 5.000 mục. Khi nhập, ứng dụng bỏ qua mã trùng và cảnh báo nếu khác tài liệu. Xóa các ghi chú không cần giữ trước khi xóa tài liệu.
+Ghi chú mới và trích đoạn đi theo bản sao lưu .vls. Ghi chú cục bộ cũ chỉ được đưa vào dự án khi bạn chọn gộp trong ngăn này. PDF, Word và LaTeX không chứa ghi chú. Dùng **Sao lưu ghi chú** và **Nhập ghi chú** trong menu **⋯** của ngăn để chuyển riêng. Tệp JSON không mã hóa, có cả đoạn trích và ngữ cảnh, tối đa 16 MiB và 5.000 mục. Khi nhập, ứng dụng bỏ qua mã trùng và cảnh báo nếu khác tài liệu. Xóa các ghi chú không cần giữ trước khi xóa tài liệu.
 
-Trong **Tệp → Lịch sử phiên bản** trên desktop, chọn một bản lưu, rồi chọn **So với** để đối chiếu với bản hiện tại hoặc một bản lưu khác. Khi khôi phục, kiểm tra bản đã chọn bên trái. Có thể đặt tên cục bộ cho bản lưu toàn bộ không gian làm việc. Dùng **Ghim bản lưu** để giữ thêm bản quan trọng ngoài 15 bản gần nhất. Bản ghim chiếm dung lượng đến khi bỏ ghim. Đặt tên riêng không tự ghim. Mở **Sao chép một phần từ bản lưu** để lấy lại văn bản thuần hoặc mã LaTeX mà không phải thay cả bản thảo.
+Trong **Tệp → Lịch sử phiên bản** trên desktop, chọn một bản lưu, rồi chọn **So với** để đối chiếu với bản hiện tại hoặc một bản lưu khác. Khi khôi phục, kiểm tra bản đã chọn bên trái. Có thể đặt tên cục bộ cho bản lưu toàn bộ không gian làm việc. Dùng **Ghim bản lưu** để giữ lâu dài một bản quan trọng. Bản tự động gồm 15 bản gần nhất, thêm bản cuối của mỗi giờ (12 giờ) và mỗi ngày (14 ngày) có chỉnh sửa. Bản ghim chiếm dung lượng đến khi bỏ ghim. Đặt tên riêng không tự ghim. Mở **Sao chép một phần từ bản lưu** để lấy lại văn bản thuần hoặc mã LaTeX mà không phải thay cả bản thảo.
 
 ## Trao đổi dữ liệu
 
@@ -50,4 +50,4 @@ Bật **Biểu thức chính quy (regex)** khi tìm văn bản. Ví dụ, dùng 
 
 - Trong ngăn Chính tả, chuyển ngôn ngữ sang Tiếng Việt rồi bật kiểm tra. Từ điển Hunspell dictionary-vi 3.0.0 chạy tại máy, kết hợp từ cá nhân và gợi ý biến thể dấu. Tên riêng, thuật ngữ và từ đúng chính tả nhưng dùng sai nghĩa vẫn cần người viết kiểm tra.
 - Trong hộp công thức, mở **Nhận diện công thức từ ảnh**. Chọn PNG, JPEG hoặc WebP tối đa 8 MB. Chỉ khi nhấn **Gửi ảnh tới Gemini**, ảnh xem trước mới được chuyển đến dịch vụ Gemini bằng khóa đã cấu hình. Có thể phát sinh phí. Kiểm tra LaTeX trước khi dùng. Không gửi ảnh chứa nội dung riêng tư.
-- Sau khi cập nhật PDF, mở **Kiểm tra bố cục PDF** nếu XeLaTeX báo Overfull. Tối đa 64 cảnh báo, theo đơn vị pt. Phần mềm suy đoán loại bảng, ảnh hoặc công thức theo dòng mã nguồn. Khi dùng PDF lưu cũ hoặc được chia sẻ, bấm cập nhật để lấy chẩn đoán mới. Cảnh báo không phát hiện mọi đối tượng vẽ ngoài trang và không khẳng định nội dung đã bị cắt.
+- Sau khi cập nhật PDF, mở **Kiểm tra bố cục PDF** nếu XeLaTeX báo Overfull. Tối đa 64 cảnh báo, theo đơn vị pt. Phần mềm suy đoán loại bảng, ảnh hoặc công thức theo dòng mã nguồn. Khi dùng PDF lưu cũ, bấm cập nhật để lấy chẩn đoán mới. Cảnh báo không phát hiện mọi đối tượng vẽ ngoài trang và không khẳng định nội dung đã bị cắt.

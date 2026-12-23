@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRef } from 'react'
 import { useDefaultLayout } from 'react-resizable-panels'
+import { useMedia } from '../app/useMedia.js'
 
 function createLayoutStorage(storage) {
   return {
@@ -31,12 +32,6 @@ export function useWorkspaceLayout(storage) {
   const layoutStorageRef = useRef(null)
   if (!layoutStorageRef.current) layoutStorageRef.current = createLayoutStorage(storage)
   const { defaultLayout, onLayoutChanged } = useDefaultLayout({ id: 'editor-preview-layout', storage: layoutStorageRef.current })
-  const [isCompact, setIsCompact] = useState(() => window.matchMedia('(max-width: 900px)').matches)
-  const [navCollapsed, setNavCollapsed] = useState(false)
-  const [mobileNavOpen, setMobileNavOpen] = useState(false)
-  const navOpen = isCompact ? mobileNavOpen : !navCollapsed
-  const closeNavigation = useCallback(() => setMobileNavOpen(false), [])
-  const toggleNavigation = () => isCompact ? setMobileNavOpen(value => !value) : setNavCollapsed(value => !value)
-  useEffect(() => { const media = window.matchMedia('(max-width: 900px)'); const onChange = event => setIsCompact(event.matches); media.addEventListener('change', onChange); return () => media.removeEventListener('change', onChange) }, [])
-  return { isCompact, navOpen, closeNavigation, toggleNavigation, defaultLayout, onLayoutChanged }
+  const isCompact = useMedia('(max-width: 900px)')
+  return { isCompact, defaultLayout, onLayoutChanged }
 }

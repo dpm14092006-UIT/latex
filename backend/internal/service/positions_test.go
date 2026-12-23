@@ -1,6 +1,8 @@
 package service
 
 import (
+	"bytes"
+	"compress/gzip"
 	"fmt"
 	"strings"
 	"testing"
@@ -68,7 +70,46 @@ func TestPositionStoreIsBounded(t *testing.T) {
 		store.put(fmt.Sprint(i), []byte("x"))
 	}
 	store.put("empty", nil)
-	if store.order.Len() != maxPositionEntries || len(store.entries) != maxPositionEntries || store.get("0") != nil || store.get("empty") != nil {
+	if store.order.Len() != maxPositionEntries || len(store.entries) != maxPositionEntries || store.entries["0"] != nil || store.get("empty") != nil {
 		t.Fatal("store must drop its oldest entries")
+	}
+	store.put("large", make([]byte, maxPositionBytes))
+	if store.order.Len() != 1 || store.bytes != maxPositionBytes {
+		t.Fatalf("store must stay within its byte limit, holds %d bytes", store.bytes)
+	}
+}
+
+func TestPositionStoreReadsSynctexOnDemand(t *testing.T) {
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+	_, _ = writer.Write([]byte(synctexSample))
+	_ = writer.Close()
+	store := newPositionStore()
+	store.put("pdf", compressed.Bytes())
+	for range 2 {
+		if got := string(store.get("pdf")); !strings.HasPrefix(got, `{"lines":[[10,`) {
+			t.Fatalf("unexpected positions %q", got)
+		}
+	}
+	store.put("damaged", []byte("not gzip"))
+	if store.get("damaged") != nil {
+		t.Fatal("damaged SyncTeX data must read as no positions")
+	}
+}
+
+func BenchmarkPositionsJSON(b *testing.B) {
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+	fmt.Fprint(writer, "SyncTeX Version:1\nInput:1:document.tex\nUnit:1\nY Offset:4736286\nContent:\n")
+	for page := range 100 {
+		fmt.Fprintf(writer, "{%d\n", page+1)
+		for record := range 2000 {
+			fmt.Fprintf(writer, "x1,%d:%d,%d\n", page*40+record/50, record*1000, 6578176+record/50*786432)
+		}
+		fmt.Fprintf(writer, "}%d\n", page+1)
+	}
+	_ = writer.Close()
+	for b.Loop() {
+		positionsJSON(compressed.Bytes())
 	}
 }

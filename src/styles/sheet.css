@@ -1,34 +1,31 @@
 /* One continuous surface: white in light, black in dark. No desk, no cards, no
-   floating bars; space, type and hairlines separate the parts.
-   Everything is scoped to data-ui='sheet'; the classic interface is untouched. */
+   floating bars; space, type and hairlines separate the parts. */
 :root[data-ui='sheet'][data-ui], :root[data-ui='sheet'][data-ui] .mono-root {
   --bg:#fff; --fg:#0c0c0e; --canvas:#fff; --soft:#f5f5f6; --hover:#f0f0f1; --line:#e7e7ea; --line-strong:#c9c9ce;
   --muted:#66666d; --accent:#24477f; --accent-soft:#f0f0f1; --button:#0c0c0e; --button-hover:#2c2c30; --on-button:#fff;
-  --bad:#b3261e; --bad-soft:#fdf0ef; --good:#0c0c0e; --shadow:0 0 0 1px #0000000f,0 12px 32px -8px #00000029;
+  --bad:#b3261e; --good:#0c0c0e; --shadow:0 0 0 1px #0000000f,0 12px 32px -8px #00000029;
   --code-weight:400; --code-command:var(--accent); --code-mark:var(--muted); --column:248px;
   --font-sans:'Be Vietnam Pro',system-ui,sans-serif; --font-serif:'STIX Two Text Variable',Georgia,serif; --font-mono:'IBM Plex Mono',Consolas,monospace;
 }
 :root[data-ui='sheet'][data-ui][data-theme='dark'], :root[data-ui='sheet'][data-ui][data-theme='dark'] .mono-root {
   --bg:#000; --fg:#f2f2f3; --canvas:#000; --soft:#141416; --hover:#1c1c1f; --line:#242427; --line-strong:#48484e;
   --muted:#9d9da5; --accent:#a9c1ea; --accent-soft:#1c1c1f; --button:#f2f2f3; --button-hover:#d6d6da; --on-button:#0c0c0e;
-  --bad:#ff9d96; --bad-soft:#2a1210; --good:#f2f2f3; --shadow:0 0 0 1px #ffffff1f,0 16px 40px -8px #000;
+  --bad:#ff9d96; --good:#f2f2f3; --shadow:0 0 0 1px #ffffff1f,0 16px 40px -8px #000;
 }
 
-/* Surfaces left over from the classic layers */
+/* Surfaces of the shared window frame */
 :root[data-ui='sheet'][data-ui] .studio-app.mono-root { position:relative; background:var(--bg); color:var(--fg); font:13px/20px var(--font-sans); }
 :root[data-ui='sheet'][data-ui] .mono-root :is(.mono-shell,.workbench-row,.studio-workspace,.mono-workspace-content,.studio-paper-stage,.studio-pdf-canvas,.studio-empty,section[aria-label='Soạn thảo tài liệu'],section[aria-label='Bản PDF xem trước'],.mono-workspace-content section) { background:var(--bg); border:0; border-radius:0; box-shadow:none; }
 :root[data-ui='sheet'][data-ui] .has-column .mono-shell { padding-left:var(--column)!important; }
 :root[data-ui='sheet'][data-ui] .mono-root .split-divider.studio-separator { background:linear-gradient(var(--line),var(--line)) center/1px 100% no-repeat; }
-:root[data-ui='sheet'][data-ui] .mono-root :is(.studio-panel-head,.studio-panel-foot,.studio-focus-strip,.studio-pdf-controls) { background:var(--bg); border-color:var(--line); }
+:root[data-ui='sheet'][data-ui] .mono-root :is(.studio-panel-head,.studio-panel-foot,.studio-focus-strip) { background:var(--bg); border-color:var(--line); }
 :root[data-ui='sheet'][data-ui] .mono-root .studio-pdf-page { border:1px solid var(--line); box-shadow:none; }
 :root[data-ui='sheet'][data-ui] .mono-root .btn { border-radius:6px; }
 :root[data-ui='sheet'][data-ui] .mono-root .btn--solid { background:var(--button); color:var(--on-button); border-color:transparent; box-shadow:none; }
 :root[data-ui='sheet'][data-ui] .mono-root .btn--solid:hover:not(:disabled) { background:var(--button-hover); color:var(--on-button); box-shadow:none; }
 :root[data-ui='sheet'][data-ui] .mono-root .btn:not(.btn--ghost):not(.btn--solid):not([aria-pressed='true']):not([aria-expanded='true']):not(.is-active) { background:var(--bg); border-color:var(--line-strong); box-shadow:none; }
-:root[data-ui='sheet'][data-ui] .mono-root .mono-navigator { background:var(--bg); border-color:var(--line); }
-:root[data-ui='sheet'][data-ui] .mono-root .mono-doc-item[aria-current='page'] { background:var(--soft); color:var(--fg); box-shadow:none; }
 :root[data-ui='sheet'][data-ui] :is(.studio-dialog,.studio-manager,.mono-command,.studio-menu,.popover-menu) { background:var(--bg); color:var(--fg); border:0; border-radius:12px; box-shadow:var(--shadow); }
-:root[data-ui='sheet'][data-ui] :is(.studio-dialog-head,.studio-manager>header) { background:var(--bg); border-color:var(--line); }
+:root[data-ui='sheet'][data-ui] .studio-dialog-head { background:var(--bg); border-color:var(--line); }
 :root[data-ui='sheet'][data-ui] .mono-root :is(button,input,select,textarea,[role='slider']):focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 
 @keyframes sheet-arrive { from { opacity:0; transform:translateY(6px); } }
@@ -37,7 +34,6 @@
 /* The page: text straight on the surface, page breaks as hairlines */
 :root[data-ui='sheet'][data-ui] .mono-root .studio-paper-stage { position:relative; padding:28px 24px 96px 44px; }
 @media (max-width:900px) { :root[data-ui='sheet'][data-ui] .mono-root .studio-paper-stage { padding-left:48px!important; } }
-:root[data-ui='sheet'][data-ui][data-theme='dark'] .mono-root .studio-paper { --bg:#000; }
 :root[data-ui='sheet'][data-ui] .mono-root .studio-paper { max-width:736px; padding-left:28px!important; padding-right:28px!important; border:0; background:transparent; color:var(--fg); box-shadow:none; }
 :root[data-ui='sheet'][data-ui] .mono-root .studio-paper::before { filter:none!important; background-image:repeating-linear-gradient(to bottom,transparent 0 calc(var(--studio-page-height) + 17px),var(--line-strong) calc(var(--studio-page-height) + 17px) calc(var(--studio-page-height) + 18px),transparent calc(var(--studio-page-height) + 18px) var(--studio-page-step)); }
 :root[data-ui='sheet'][data-ui] .mono-root .studio-paper .ProseMirror { background:transparent; color:var(--fg); font:18px/1.65 var(--font-serif); }
@@ -56,37 +52,23 @@
 :root[data-ui='sheet'][data-ui] .studio-paper .is-current-block { box-shadow:-16px 0 0 1px var(--bg),-19px 0 0 var(--fg); }
 
 /* LaTeX source follows the theme instead of staying dark */
-:root[data-ui='sheet'][data-ui] .mono-root .studio-source-editor { --bg:#fff; --fg:#0c0c0e; background:var(--bg); }
-:root[data-ui='sheet'][data-ui][data-theme='dark'] .mono-root .studio-source-editor { --bg:#000; --fg:#f2f2f3; }
 :root[data-ui='sheet'][data-ui] .mono-root .cm-editor .cm-gutters { padding-top:0; border:0; background:transparent; color:var(--muted); }
 :root[data-ui='sheet'][data-ui] .mono-root .cm-editor :is(.cm-activeLine,.cm-activeLineGutter) { background:transparent; box-shadow:none; }
 :root[data-ui='sheet'][data-ui] .mono-root .cm-editor .cm-selectionBackground { background:color-mix(in srgb,var(--fg) 13%,transparent)!important; }
 :root[data-ui='sheet'][data-ui] .mono-root .cm-editor ::selection { background:transparent!important; color:inherit; }
 
-/* Drawers and dialogs of the classic interface */
+/* Drawers and dialogs */
 :root[data-ui='sheet'][data-ui] .mono-root section[aria-label='Soạn thảo tài liệu'] { position:relative; }
-:root[data-ui='sheet'][data-ui] .mono-root .tool-drawer { box-shadow:none; }
-:root[data-ui='sheet'][data-ui] .mono-root .tool-drawer-head .btn { font:400 24px/1 var(--font-sans)!important; }
 .studio-workspace:has(>.tool-drawer) :is(.block-card,.block-pill,.card-open) { visibility:hidden; }
 :root[data-ui='sheet'][data-ui] .mono-root .studio-panel-status { background:none; font-size:12px; }
-:root[data-ui='sheet'][data-ui] .mono-root .workbench-row .mono-navigator { position:fixed; z-index:70; inset:0 auto 0 0; width:min(300px,calc(100vw - 32px)); border:0; box-shadow:var(--shadow); }
-:root[data-ui='sheet'] .mono-nav-shade { position:fixed; z-index:69; inset:0; background:#00000026; }
-:root[data-ui='sheet'][data-ui] :is(.mono-search,.mono-command) input:focus-visible { outline:none!important; }
-:root[data-ui='sheet'][data-ui] .mono-root .mono-search { border:0; border-bottom:1px solid var(--line-strong); border-radius:0; background:transparent; outline:none; }
-:root[data-ui='sheet'][data-ui] .mono-root .mono-search:focus-within { border-color:var(--fg); }
+:root[data-ui='sheet'][data-ui] :is(.mono-command) input:focus-visible { outline:none!important; }
 :root[data-ui='sheet'][data-ui] :is(.studio-backdrop,.studio-manager-backdrop), :root[data-ui='sheet'][data-ui] .mono-command::backdrop { background:#0000003d; backdrop-filter:none; }
 :root[data-ui='sheet'][data-theme='dark'] :is(.studio-backdrop,.studio-manager-backdrop), :root[data-ui='sheet'][data-theme='dark'] .mono-command::backdrop { background:#000000a6; }
-:root[data-ui='sheet'][data-ui] .studio-manager>nav { gap:4px; padding:10px 16px; border-color:var(--line); background:var(--bg); }
-:root[data-ui='sheet'][data-ui] .studio-manager>nav button { border:0; border-radius:6px; background:transparent; color:var(--muted); }
-:root[data-ui='sheet'][data-ui] .studio-manager>nav button[aria-pressed='true'] { background:transparent; color:var(--fg); box-shadow:inset 0 0 0 1px var(--fg); }
 
 :root[data-ui='sheet'][data-ui] .mono-root .studio-panel-head { min-height:44px; padding:6px 20px; }
 :root[data-ui='sheet'][data-ui] .mono-root .studio-panel-title :is(strong,h2) { font:600 13px/20px var(--font-sans); letter-spacing:0; text-transform:none; }
-:root[data-ui='sheet'][data-ui] .mono-root .studio-empty-mark { display:none; }
 :root[data-ui='sheet'][data-ui] .mono-root .studio-empty>strong { font:600 20px/28px var(--font-sans); letter-spacing:-.01em; }
 :root[data-ui='sheet'][data-ui] .mono-root .studio-empty>span { font-size:13px; }
-:root[data-ui='sheet'][data-ui] .studio-page-indicator { font-size:12px; }
-:root[data-ui='sheet'][data-ui] .spellcheck-error-list strong { flex:none; max-width:55%; }
 :root[data-ui='sheet'][data-ui] .version-badge { background:var(--soft); color:var(--fg); }
 :root[data-ui='sheet'][data-ui] .math-suggestion-dialog { width:min(760px,calc(100vw - 32px)); }
 :root[data-ui='sheet'][data-ui] .modal-close { border:0; border-radius:6px; background:transparent; }
@@ -96,10 +78,9 @@
 :root[data-ui='sheet'][data-ui] .studio-dialog .seg { display:flex; gap:2px; border:0; border-radius:0; }
 :root[data-ui='sheet'][data-ui] .studio-dialog .seg>button { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:0 12px; border:0; border-radius:6px; background:transparent; color:var(--muted); font:500 13px/20px var(--font-sans); }
 :root[data-ui='sheet'][data-ui] .studio-dialog .seg>button:hover { background:var(--hover); }
-:root[data-ui='sheet'][data-ui] :is(.studio-dialog .seg,.studio-manager .seg,.studio-pdf-modes,.studio-choice-row)>button:is([aria-selected='true'],[aria-pressed='true']) { background:transparent; color:var(--fg); box-shadow:inset 0 0 0 1px var(--fg); }
+:root[data-ui='sheet'][data-ui] :is(.studio-dialog .seg,.studio-choice-row)>button:is([aria-selected='true'],[aria-pressed='true']) { background:transparent; color:var(--fg); box-shadow:inset 0 0 0 1px var(--fg); }
 
 :root[data-ui='sheet'][data-ui] .mono-root .document-frame { margin:0; border:0; border-left:1px solid var(--line); border-radius:0; background:var(--bg); box-shadow:none; }
-:root[data-ui='sheet'][data-ui] .document-frame-eyebrow { display:none; }
 :root[data-ui='sheet'][data-ui] .document-frame-head h2 { margin:0; font:600 16px/24px var(--font-sans); letter-spacing:-.01em; }
 :root[data-ui='sheet'][data-ui] .document-frame-tabs { gap:2px; padding:0; border:0; background:none; }
 :root[data-ui='sheet'][data-ui] .document-frame-tabs button { min-height:32px; padding:0 8px; border-radius:6px; color:var(--muted); font:500 13px/20px var(--font-sans); }
@@ -124,7 +105,6 @@
 .sheet-segment button { flex:1; min-height:30px; padding:0 6px; border:0; border-radius:4px; background:transparent; color:var(--muted); font:500 13px/20px var(--font-sans); white-space:nowrap; cursor:pointer; }
 .sheet-segment button:hover:not(:disabled) { background:var(--hover); }
 .sheet-segment button[aria-pressed='true'] { color:var(--fg); box-shadow:inset 0 0 0 1px var(--fg); }
-.sheet-rule { width:1px; height:18px; margin:0 4px; background:var(--line); }
 
 :root[data-ui='sheet'] .lucide { stroke-width:1.5; }
 
@@ -132,6 +112,9 @@
 .sheet-side { position:absolute; z-index:12; inset:0 auto 0 0; display:flex; flex-direction:column; width:var(--column); padding:12px 16px 12px 20px; border-right:1px solid var(--line); background:var(--bg); color:var(--fg); }
 .sheet-side button { font:13px/20px var(--font-sans); }
 .side-top { display:flex; align-items:center; justify-content:space-between; margin-left:-6px; }
+.side-top>span { display:flex; }
+:root[data-ui='sheet'][data-ui] .sheet-fold { color:var(--muted); }
+:root[data-ui='sheet'][data-ui] .sheet-fold:is(:hover,:focus-visible) { color:var(--fg); background:transparent; }
 .side-home,.side-back,.side-settings>button:first-child { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:0 8px 0 4px; border:0; border-radius:6px; background:transparent; color:var(--muted); cursor:pointer; }
 .side-folder { align-self:flex-start; display:inline-flex; align-items:center; gap:4px; max-width:100%; margin-top:20px; padding:0; border:0; background:none; color:var(--muted); cursor:pointer; }
 .side-folder span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -188,7 +171,6 @@
 :root[data-ui='sheet'][data-ui] .sheet-tools .studio-ribbon-tool:hover { background:var(--hover); }
 :root[data-ui='sheet'][data-ui] .sheet-tools .studio-ribbon-tool.is-active { background:var(--hover); color:var(--fg); box-shadow:inset 0 0 0 1px var(--fg); }
 :root[data-ui='sheet'][data-ui] .sheet-tools .studio-ribbon-select { min-width:0; width:108px; height:32px; border:0; border-radius:6px; background:transparent; font:500 13px/20px var(--font-sans); }
-:root[data-ui='sheet'] .sheet-tools :is(.studio-ribbon-tool.is-extra,.studio-ribbon-select-narrow) { display:none; }
 .sheet-line { position:relative; z-index:13; display:flex; flex:none; align-items:center; gap:0; height:34px; padding:0 8px 0 20px; border-top:1px solid var(--line); background:var(--bg); color:var(--muted); font:400 11.5px/20px var(--font-mono); white-space:nowrap; }
 .sheet-line>:is(span,button) { padding:0 14px; border:0; border-left:1px solid var(--line); background:none; color:inherit; font:inherit; }
 .sheet-line>:first-child { padding-left:0; border-left:0; }
@@ -213,7 +195,7 @@
 .block-card.is-docked { width:264px; max-height:60%; overflow:auto; padding:14px; border:0; border-radius:12px; box-shadow:var(--shadow); }
 .card-open { display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:0 14px; border:1px solid var(--line-strong); border-radius:4px; background:var(--bg); color:var(--fg); font:500 13px/20px var(--font-sans); cursor:pointer; }
 .card-open:hover { border-color:var(--fg); }
-.card-open[data-flagged] { border-color:var(--bad); color:var(--bad); }
+.card-open[data-error] { border-color:var(--bad); color:var(--bad); }
 .card-head { display:flex; align-items:center; }
 .card-head h2 { flex:1; margin:0; font:600 14px/20px var(--font-sans); }
 .card-tools,.card-words,.card-links { display:flex; flex-wrap:wrap; align-items:center; gap:2px; }
@@ -238,21 +220,21 @@
 
 /* Lens */
 .mono-workspace-content { position:relative; }
-.lens { position:absolute; z-index:14; top:0; bottom:0; }
-.lens-window { position:absolute; inset:0; overflow:hidden; background:var(--bg); }
+.lens { position:absolute; z-index:14; top:0; bottom:0; background:var(--bg); }
+/* The controls have a strip of their own, so they never cover the code. */
+.lens-window { position:absolute; inset:44px 0 0; overflow:hidden; border-top:1px solid var(--line); background:var(--bg); }
 :root[data-ui='sheet'] .lens-window .lens-code { height:100%; overflow:hidden; padding-left:12px; background:var(--soft); }
 .lens-code>.studio-source-editor { height:100%; }
 .lens-code .cm-editor { height:100%; background:transparent; font-size:13px; }
 :root[data-ui='sheet'][data-ui] .mono-root .lens-code .cm-content { padding:60vh 0; }
 .lens-print { position:absolute; top:0; bottom:0; }
-.lens-print :is(.studio-panel-head,.studio-pdf-controls) { display:none; }
+.lens-print .studio-panel-head { display:none; }
 :root[data-ui='sheet'][data-ui] .mono-root .lens-print .studio-pdf-canvas { padding-block:60vh; }
-.lens-handle { position:absolute; inset:0 auto 0 -8px; width:16px; display:flex; justify-content:center; align-items:flex-start; padding-top:12px; background:linear-gradient(var(--fg),var(--fg)) center/2px 100% no-repeat; touch-action:none; cursor:ew-resize; }
+.lens-handle { position:absolute; inset:0 auto 0 -8px; width:16px; display:flex; align-items:flex-start; padding:7px 0 0 7px; background:linear-gradient(var(--fg),var(--fg)) center/2px 100% no-repeat; touch-action:none; cursor:ew-resize; }
 .lens-handle>* { flex:none; min-height:30px; padding:5px 10px; border:0; background:var(--button); color:var(--on-button); font:500 12px/20px var(--font-sans); white-space:nowrap; }
 .lens-handle>button { cursor:pointer; }
 .lens-handle>button:hover:not(:disabled) { background:var(--button-hover); }
 .lens-handle>[role='slider'] { cursor:ew-resize; }
-.lens-handle>:first-child { border-radius:6px 0 0 6px; }
 .lens-handle>:last-child { border-radius:0 6px 6px 0; }
 .pdf-block-mark { position:absolute; left:0; right:0; pointer-events:none; border-left:3px solid #0c0c0e; background:#0c0c0e0f; }
 
@@ -325,11 +307,11 @@
   .sheet-top { flex-wrap:wrap; gap:0 12px; padding:0 12px; }
   .sheet-title-row { flex:1; }
   .sheet-tools { order:3; flex:0 0 100%; min-height:40px; border-bottom:1px solid var(--line); }
+  .sheet-tools:has(>.doc-toolbar-slot:empty) { display:none; }
 }
 @media (max-width:760px) {
   :root[data-ui='sheet'][data-ui] { --column:176px; }
-  .sheet-title-row [aria-controls],.sheet-layers>.sheet-icon { display:none; }
+  .sheet-layers>.sheet-icon { display:none; }
   .sheet-faces { gap:12px; margin-right:4px; }
 }
-@media (max-width:900px) { .sheet-line .line-extra,.sheet-line .line-end { display:none; } .sheet-line .line-slot { margin-left:auto; border-left:0; } }
-@media (prefers-reduced-motion:reduce) { :root[data-ui='sheet'] :is(.cover-page,.block-card,.sheet-faces button::after,.studio-dialog,.studio-manager,.mono-command) { animation:none!important; transition:none!important; } .sheet-faces button::after { transition:none; } }
+@media (max-width:900px) { .sheet-line .line-end { display:none; } .sheet-line .line-slot { margin-left:auto; border-left:0; } }

@@ -215,7 +215,7 @@ export const UnicodeScriptRecognition = Extension.create({
         pendingRange = changed && !complete && !pasted ? { from: newState.selection.from, to: newState.selection.to } : null
         const conversion = convertUnicodeScriptMath(newState, {
           ranges,
-          deferAtCursor: !complete && !transactions.some(isClipboardPasteTransaction),
+          deferAtCursor: !complete && !pasted,
         })
         return conversion?.setMeta('unicodeScriptsConverted', true) || null
       },

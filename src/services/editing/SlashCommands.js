@@ -3,7 +3,7 @@
 // editor wiring lives in components/SlashMenu.jsx and EditorPane.jsx.
 import { foldSearchText } from './TextSearch.js'
 
-export const SLASH_QUERY_MAX_LENGTH = 32
+const SLASH_QUERY_MAX_LENGTH = 32
 
 // `requires`: schema node the command inserts; `needs`: editor capability
 // (a callback prop or menu) that must be present. Missing ones hide the item.

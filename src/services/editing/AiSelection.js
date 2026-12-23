@@ -16,12 +16,6 @@ function inlineText(node) {
   }
 }
 
-function blockText(node) {
-  if (node.type.name === 'blockMath') return `\\[${node.attrs.latex}\\]`
-  if (node.isTextblock) { let text = ''; node.forEach(child => { text += inlineText(child) }); return text }
-  return ''
-}
-
 // With an empty selection the paragraph around the caret is used. `inline` is
 // true when the range sits inside one textblock, so the answer can replace it
 // without splitting the paragraph or heading.
@@ -45,7 +39,7 @@ export function selectionForAi(state) {
   } else {
     state.doc.nodesBetween(from, to, (node, pos) => {
       if (!node.isTextblock && node.type.name !== 'blockMath') return true
-      if (node.type.name === 'blockMath') { parts.push(blockText(node)); return false }
+      if (node.type.name === 'blockMath') { parts.push(`\\[${node.attrs.latex}\\]`); return false }
       const start = Math.max(from, pos + 1), end = Math.min(to, pos + node.nodeSize - 1)
       let text = ''
       node.nodesBetween(start - pos - 1, end - pos - 1, (child, offset) => {
@@ -64,7 +58,7 @@ export function selectionForAi(state) {
 
 const INLINE_TOKEN = /\\\(([\s\S]+?)\\\)|(?<!\\)\$\$?([^$\n]+?)\$\$?|\\cite[pt]?\{([^{}]{1,500})\}|\\ref\{([^{}]{1,200})\}|\\footnote\{([^{}]{1,5000})\}/g
 
-export function aiInlineContent(text) {
+function aiInlineContent(text) {
   const content = []
   let cursor = 0
   const plain = value => { if (value) content.push({ type: 'text', text: value }) }

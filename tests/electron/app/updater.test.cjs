@@ -47,6 +47,18 @@ test('selectRelease only accepts newer published releases with trusted assets', 
   assert.equal(selectRelease(noChecksum, '0.5.6').installer, null)
 })
 
+test('start removes installers of this version or older and keeps the newer one', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'vls-updater-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const downloads = join(directory, 'downloads')
+  await mkdir(downloads)
+  const names = [installerName('0.5.5'), installerName('0.5.6', 'win32'), `${installerName('0.5.6')}.part`, installerName('0.5.7'), 'notes.txt']
+  for (const name of names) await writeFile(join(downloads, name), 'x')
+  const updater = createUpdater({ app: { isPackaged: false }, directory, currentVersion: '0.5.6', fetch: fakeFetch({}) })
+  await updater.start({ automatic: false })
+  assert.deepEqual((await readdir(downloads)).sort(), [installerName('0.5.7'), 'notes.txt'].sort())
+})
+
 test('parseChecksum reads shasum output for the named file only', () => {
   const hash = 'a'.repeat(64)
   assert.equal(parseChecksum(`${hash}  file.dmg\n`, 'file.dmg'), hash)
@@ -67,10 +79,10 @@ function fakeFetch(routes) {
   }
 }
 
-async function harness(t, { payload = Buffer.from('hello world'), checksum, platform = 'linux', skippedVersion, wrapFetch = fetch => fetch } = {}) {
+async function harness(t, { payload = Buffer.from('hello world'), checksum, platform = 'linux', skippedVersion, wrapFetch = fetch => fetch, stallMs } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'vls-updater-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
-  if (skippedVersion) { await mkdir(directory, { recursive: true }); await writeFile(join(directory, 'settings.json'), JSON.stringify({ autoCheck: true, skippedVersion })) }
+  if (skippedVersion) { await writeFile(join(directory, 'settings.json'), JSON.stringify({ autoCheck: true, skippedVersion })) }
   const info = release('0.5.7')
   const sha = checksum || createHash('sha256').update(payload).digest('hex')
   const statuses = [], opened = []
@@ -83,7 +95,7 @@ async function harness(t, { payload = Buffer.from('hello world'), checksum, plat
     app: { getVersion: () => '0.5.6', isPackaged: false, getPath: () => '/tmp', quit: () => {} },
     shell: { openPath: async path => { opened.push(path); return '' } },
     fetch: wrapFetch(fakeFetch(routes)),
-    feedUrl: 'https://feed.test/latest', directory, platform,
+    feedUrl: 'https://feed.test/latest', directory, platform, stallMs,
     onStatus: status => statuses.push(status.status),
   })
   await updater.start({ automatic: false })
@@ -110,6 +122,41 @@ test('a failed manual recheck leaves the verified installer usable', async t => 
   const status = await updater.check({ manual: true })
   assert.equal(status.status, 'ready')
   assert.match(status.error, /offline/)
+  assert.equal((await updater.install()).manual, true)
+})
+
+const untilAborted = signal => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+
+test('a silent update server ends the check with an error', async t => {
+  const { updater } = await harness(t, { stallMs: 30, wrapFetch: () => (_url, { signal }) => untilAborted(signal) })
+  const status = await updater.check({ manual: true })
+  assert.equal(status.status, 'error')
+  assert.match(status.error, /không phản hồi/)
+})
+
+test('a download that stops midway fails and can be repeated', async t => {
+  let stall = true
+  const { updater, directory } = await harness(t, { stallMs: 100, wrapFetch: fetch => url => {
+    if (!stall || !url.endsWith('.dmg')) return fetch(url)
+    return new Response(new ReadableStream({ start: stream => stream.enqueue(Buffer.from('hello')) }))
+  } })
+  await updater.check({ manual: true })
+  await assert.rejects(updater.download(), /không phản hồi/)
+  assert.deepEqual(await readdir(join(directory, 'downloads')), [])
+  stall = false
+  await updater.check({ manual: true })
+  assert.equal((await updater.download()).status, 'ready')
+})
+
+test('an installer changed after the download is never opened', async t => {
+  const { updater, directory, opened } = await harness(t)
+  await updater.check({ manual: true })
+  await updater.download()
+  await writeFile(join(directory, 'downloads', installerName('0.5.7')), 'HELLO WORLD')
+  await assert.rejects(updater.install(), /thay đổi/)
+  assert.deepEqual(opened, [])
+  assert.equal(updater.status().status, 'available')
+  await updater.download()
   assert.equal((await updater.install()).manual, true)
 })
 

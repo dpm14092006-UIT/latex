@@ -72,7 +72,7 @@ func TestColdXeLatexRunsInDirectoryWithTeXSpecialCharacters(t *testing.T) {
 			if err := os.WriteFile(source, []byte(`\documentclass{article}\begin{document}Xin chào\end{document}`+"\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := runXeLatex(context.Background(), source, directory, true); err != nil {
+			if err := runXeLatex(context.Background(), source, directory); err != nil {
 				t.Fatalf("cold XeLaTeX failed: %v", err)
 			}
 			if _, err := os.Stat(filepath.Join(directory, "document.xdv")); err != nil {

@@ -4,7 +4,6 @@ import { Schema } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
 import { workspaceArchive, importWorkspace } from '../../../src/services/workspace/ArchiveService.js'
 import { createTask, createProject, mergeWorkspace } from '../../../src/services/workspace/WorkspaceData.js'
-import { workspaceRecords, pdfRecordInput, rebaseSyncWorkspace } from '../../../src/services/sync/LanSyncData.js'
 import { checkNotesSnapshot, loadNotes, locateQuote, mergeNotes, notesBackup, readNotesBackup, selectedQuote } from '../../../src/services/document/DraftNotes.js'
 
 const schema = new Schema({nodes:{doc:{content:'paragraph+'}, paragraph:{content:'text*'}, text:{}}})
@@ -29,21 +28,6 @@ test('.vls validates and restores notes with remapped task IDs', async () => {
   assert.deepEqual(locateQuote(schema.nodeFromJSON(copy.document),copy.notes[0].anchor),{from:5,to:9})
   workspace.projects[0].tasks[0].notes.push(sample)
   await assert.rejects(importWorkspace(await workspaceArchive(workspace)), /trùng lặp/)
-})
-
-test('live note edits survive incoming content and conflicting deletion retains a recovery copy', () => {
-  const base = workspaceWithNotes(), ours = structuredClone(base), theirs = structuredClone(base)
-  const task = workspace => workspace.projects[0].tasks[0]
-  task(ours).notes[0].done = true
-  task(theirs).title = 'Đã đổi'
-  const merged = rebaseSyncWorkspace(base, ours, theirs)
-  assert.equal(merged.recovered,0)
-  assert.equal(task(merged.workspace).notes[0].done,true)
-  assert.equal(task(merged.workspace).title,'Đã đổi')
-  const pdf = workspace => pdfRecordInput(workspaceRecords(workspace), task(workspace).id)
-  assert.deepEqual(pdf(base),pdf(ours))
-  task(theirs).notes = []
-  assert.equal(rebaseSyncWorkspace(base, ours, theirs).recovered,1)
 })
 
 test('portable JSON preserves anchors and local resolutions, ignores unknown fields and repeated IDs', async () => {

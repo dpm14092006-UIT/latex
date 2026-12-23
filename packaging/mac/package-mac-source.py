@@ -15,7 +15,7 @@ selected.extend(root / name for name in [
     "package.json", "package-lock.json", ".nvmrc", ".gitignore", "index.html",
     "vite.config.js", "eslint.config.js",
     "README.md", "docs/development/ARCHITECTURE.md", "packaging/assets/app-icon.png",
-    "packaging/assets/app-icon.svg", "docs/guides/LAN-SYNC.md", "docs/CHANGELOG.md",
+    "packaging/assets/app-icon.svg", "docs/CHANGELOG.md",
 ])
 version = json.loads((root / "package.json").read_text(encoding="utf-8"))["version"]
 output = root / "release-desktop" / "mac" / ("Viet-Latex-Studio-" + version + "-Mac-Build-Source.zip")

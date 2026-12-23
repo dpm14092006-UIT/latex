@@ -11,6 +11,6 @@ Tối ưu backend và sửa các lỗi tìm được trong lượt rà soát ti�
 
 Đo hiệu năng lặp lại qua HTTP trên máy phát triển: cache với 4 MiB tệp đính kèm từ 42–43 ms xuống 37 ms; 20 MiB từ 208–228 ms xuống 183 ms. Các số này gồm mã hóa JSON, HTTP và trả PDF, không phải thời gian XeLaTeX. Số liệu gốc và kết quả kiểm tra được giữ trong `artifacts/backend-optimization`.
 
-Chi tiết: [Báo cáo hiệu năng backend](../archive/BACKEND-PERFORMANCE-20261022.md). Kiểm tra Pandoc thật xác nhận DOCX xuất có ngắt trang và in đậm code; bộ đọc DOCX của Pandoc hiện bỏ ngắt trang và lớp in đậm code khi nhập lại. Sửa tại ranh giới AST không loại bỏ giới hạn bộ đọc này.
+Kiểm tra Pandoc thật xác nhận DOCX xuất có ngắt trang và in đậm code; bộ đọc DOCX của Pandoc hiện bỏ ngắt trang và lớp in đậm code khi nhập lại. Sửa tại ranh giới AST không loại bỏ giới hạn bộ đọc này.
 
 Workspace và hồ sơ được sao lưu trước khi cập nhật ứng dụng cục bộ. Chưa phát hành lên GitHub Releases.

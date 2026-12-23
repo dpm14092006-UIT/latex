@@ -250,12 +250,12 @@ func (s *Service) parseLatex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.word.queue.leave()
-	releaseBody, ok := s.reserveRequestBody(w, r, 800<<10)
+	releaseBody, ok := s.reserveRequestBody(w, r, maxLatexBytes)
 	if !ok {
 		return
 	}
 	defer releaseBody()
-	r.Body = http.MaxBytesReader(w, r.Body, 800<<10)
+	r.Body = http.MaxBytesReader(w, r.Body, maxLatexBytes)
 	input, err := io.ReadAll(r.Body)
 	if err != nil {
 		writeDecodeError(w, err)

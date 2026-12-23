@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { _electron as electron } from 'playwright'
 import { createTask, createProject } from '../../src/services/workspace/WorkspaceData.js'
-import { useClassicUi } from '../support/classic-ui.mjs'
+import { openMenu } from '../support/sheet-ui.mjs'
 
 // Drives the Gemini assistant in the desktop app against a local mock of the
 // Gemini API: key entry, encrypted storage, sending a selection with a formula,
@@ -47,14 +47,14 @@ let app
 try {
   app = await electron.launch({ args: ['.', '--built-renderer'], env, timeout: 45_000 })
   const page = await app.firstWindow()
-  await useClassicUi(page)
   page.on('pageerror', error => pageErrors.push(error.message))
   page.setDefaultTimeout(20_000)
   await page.locator('.tiptap').getByText('Đoạn thứ hai').waitFor()
+  const openAssistant = async () => { await openMenu(page, 'tools'); await page.getByRole('menuitem', { name: /^Trợ lý AI/ }).click() }
 
   // Not connected yet: the panel points to settings.
   await page.locator('.tiptap p').first().click()
-  await page.getByRole('button', { name: 'Trợ lý AI', exact: true }).click()
+  await openAssistant()
   await page.getByRole('complementary', { name: 'Trợ lý AI Gemini' }).getByRole('button', { name: 'Nhập API key' }).click()
   const manager = page.getByRole('dialog', { name: 'Cài đặt' })
   await manager.getByLabel('API key Gemini').fill('wrong_key_000000000000000000000')
@@ -71,7 +71,7 @@ try {
 
   // Send the caret paragraph, replace it, then undo.
   await page.locator('.tiptap p').first().click()
-  await page.getByRole('button', { name: 'Trợ lý AI', exact: true }).click()
+  await openAssistant()
   const panel = page.getByRole('complementary', { name: 'Trợ lý AI Gemini' })
   await panel.getByLabel('Thao tác').selectOption('to-english')
   await panel.getByText(/Sẽ gửi \d+ ký tự/).waitFor()
@@ -79,11 +79,11 @@ try {
   await generating
   // Reopening the assistant while a response is pending used to capture a new
   // selection and associate the previous response with that different text.
-  assert.equal(await page.getByRole('button', { name: 'Trợ lý AI', exact: true }).isDisabled(), true)
+  await openAssistant()
+  assert.equal(await panel.isVisible(), true, 'choosing the assistant again does not close a pending request')
   assert.equal(await panel.getByRole('button', { name: 'Đóng trợ lý AI' }).isDisabled(), true)
   releaseGeneration()
   await panel.getByLabel('Kết quả từ Gemini').waitFor()
-  assert.equal(await page.getByRole('button', { name: 'Trợ lý AI', exact: true }).isEnabled(), true)
   assert.equal(await panel.getByLabel('Kết quả từ Gemini').inputValue(), 'The result $x^2$ holds by \\cite{knuth}.')
   if (show) await page.screenshot({ path: join(output, 'result.png') })
   const generate = requests.find(item => item.url.endsWith(':generateContent'))
@@ -109,9 +109,9 @@ try {
   await source.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A')
   await page.keyboard.insertText('alpha alpha')
   for (let index = 0; index < 5; index++) await source.press('Shift+ArrowLeft')
-  // The drawer stays open after the previous replacement; the rail button would toggle it closed.
+  // Choosing the menu item again would close an open drawer.
   if (await panel.isVisible()) await panel.getByRole('button', { name: 'Lấy lại vùng chọn', exact: true }).click()
-  else await page.getByRole('button', { name: 'Trợ lý AI', exact: true }).click()
+  else await openAssistant()
   await panel.getByText('Sẽ gửi 5 ký tự tới Google', { exact: true }).waitFor()
   const sourceGenerating = new Promise(resolve => { generationStarted = resolve })
   await panel.getByRole('button', { name: 'Gửi tới Gemini' }).click()

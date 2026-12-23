@@ -87,10 +87,6 @@ func runCommandWithLimit(ctx context.Context, executable string, args []string, 
 	if errors.As(err, &pathError) && errors.Is(pathError.Err, os.ErrNotExist) {
 		return nil, &commandError{missing: true, output: joinOutput(stdout.data, stderr.data)}
 	}
-	var exitError *exec.ExitError
-	if errors.As(err, &exitError) {
-		return nil, &commandError{output: joinOutput(stdout.data, stderr.data), cause: err}
-	}
 	if errors.Is(err, exec.ErrNotFound) {
 		return nil, &commandError{missing: true, output: joinOutput(stdout.data, stderr.data)}
 	}

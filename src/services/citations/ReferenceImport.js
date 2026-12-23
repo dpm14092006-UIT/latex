@@ -37,7 +37,6 @@ export async function importReferences(input, bibliography, onProgress, lookup =
   const addedKeys = []
   const errors = []
   const sourceNumbers = {}
-  const keyRenames = {}
   let updated = 0
   let parsedFromText = 0
   const recordNumber = (line, resolvedKeys) => {
@@ -117,5 +116,5 @@ export async function importReferences(input, bibliography, onProgress, lookup =
   }
   const text = currentBibliography
   if (new TextEncoder().encode(text).length > MAX_BIBTEX) throw new Error('Danh mục BibTeX vượt quá 500 KB tính theo UTF-8.')
-  return { text, addedKeys: [...new Set(addedKeys)], errors, added: chunks.length, updated, parsedFromText, sourceNumbers, keyRenames }
+  return { text, addedKeys: [...new Set(addedKeys)], errors, added: chunks.length, updated, parsedFromText, sourceNumbers }
 }

@@ -8,7 +8,7 @@ import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { createProject, createTask } from '../../src/services/workspace/WorkspaceData.js'
-import { useClassicUi } from '../support/classic-ui.mjs'
+import { openMenu } from '../support/sheet-ui.mjs'
 
 const output = 'artifacts/version-history-ui'
 await mkdir(output, { recursive: true })
@@ -69,7 +69,6 @@ try {
 
   // Part 1: the dialog on its own.
   const page = await newPage({ width: 1280, height: 900 }, { task, theme: 'light', editorDocument })
-  await useClassicUi(page)
   await page.goto(fixtureUrl)
   const dialog = page.getByRole('dialog', { name: 'Lịch sử phiên bản & sao lưu' })
   await dialog.waitFor()
@@ -182,7 +181,6 @@ try {
 
   // Dark theme at phone width: readable colours and no horizontal page scroll.
   const phone = await newPage({ width: 390, height: 844 }, { task, theme: 'dark' })
-  await useClassicUi(phone)
   await phone.goto(fixtureUrl)
   const phoneDialog = phone.getByRole('dialog')
   await phoneDialog.getByText('Có tài liệu này', { exact: true }).first().waitFor()
@@ -203,7 +201,6 @@ try {
   const web = await browser.newPage({ viewport: { width: 1000, height: 800 } })
   web.on('pageerror', error => errors.push(error.message))
   await web.addInitScript(value => { window.__versionFixture = value }, { task, theme: 'light' })
-  await useClassicUi(web)
   await web.goto(fixtureUrl)
   await web.getByText(/chỉ có trong ứng dụng VietLaTeX Studio trên máy tính/).waitFor()
   assert.equal(await web.getByRole('button', { name: 'Tải gói sao lưu .vls' }).count(), 1)
@@ -214,31 +211,25 @@ try {
   // Part 2: the real app opens the same dialog from Tệp → Lịch sử phiên bản.
   const app = await newPage({ width: 1440, height: 950 })
   await app.addInitScript(() => { localStorage.setItem('latex-theme', 'light'); localStorage.setItem('latex-theme-default-migrated', '1') })
-  await useClassicUi(app)
   await app.goto(`http://127.0.0.1:${port}`)
   await app.locator('.tiptap').first().waitFor()
-  await app.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: 'Tệp', exact: true }).click()
+  await openMenu(app, 'file')
   await app.getByRole('menuitem', { name: /Lịch sử phiên bản/ }).click()
   const appDialog = app.getByRole('dialog', { name: 'Lịch sử phiên bản & sao lưu' })
   await appDialog.waitFor()
   const appVersions = appDialog.getByRole('navigation', { name: 'Các phiên bản' })
   await appVersions.getByRole('button', { name: /Bản hiện tại/ }).waitFor()
   await appVersions.getByRole('button').nth(2).waitFor()
-  const wired = !(await appVersions.getByText('Chưa mở tài liệu').count())
   await appVersions.getByRole('button').nth(1).click()
-  if (wired) {
-    await appDialog.locator('.version-line.is-add ins').first().waitFor()
-    assert.deepEqual(await appDialog.locator('.version-line.is-del del').allTextContents(), ['Dòng đã xoá trong bản mới.'])
-    assert.equal(await appDialog.getByRole('button', { name: 'Khôi phục thành bản sao' }).count(), 1)
-  } else {
-    console.log('Note: src/main.jsx does not pass currentTask yet; app check limited to the version list and workspace restore.')
-  }
+  await appDialog.locator('.version-line.is-add ins').first().waitFor()
+  assert.deepEqual(await appDialog.locator('.version-line.is-del del').allTextContents(), ['Dòng đã xoá trong bản mới.'])
+  assert.equal(await appDialog.getByRole('button', { name: 'Khôi phục thành bản sao' }).count(), 1)
   assert.equal(await appDialog.getByRole('button', { name: 'Khôi phục toàn bộ không gian làm việc' }).count(), 1)
   await app.screenshot({ path: `${output}/app.png` })
   await app.close()
 
   assert.deepEqual(errors, [], 'no page errors')
-  console.log(`Version history UI test passed${wired ? '' : ' (app diff check skipped until currentTask is wired)'}.`)
+  console.log('Version history UI test passed.')
 } finally {
   await browser?.close()
   await server.close()

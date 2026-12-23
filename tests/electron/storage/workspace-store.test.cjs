@@ -4,7 +4,7 @@ const { tmpdir } = require('node:os')
 const { join, basename } = require('node:path')
 const { randomUUID } = require('node:crypto')
 const test = require('node:test')
-const { createWorkspaceStore, renameWithRetry } = require('../../../electron/storage/workspace-store.cjs')
+const { createWorkspaceStore, expiredBackups, renameWithRetry } = require('../../../electron/storage/workspace-store.cjs')
 
 test('pinned snapshots survive rotation and restart until explicitly released', async t => {
   const userData = await mkdtemp(join(tmpdir(), 'vietlatex-workspace-pins-'))
@@ -29,6 +29,41 @@ test('pinned snapshots survive rotation and restart until explicitly released', 
   await reopened.backup()
   assert.equal((await reopened.listBackups()).length, 15)
   await assert.rejects(reopened.readBackup(id), {code:'ENOENT'})
+})
+
+test('backup rotation keeps recent, hourly and daily restore points', () => {
+  let kept = [{ id: 'pinned', createdAt: 0, size: 1, pinned: true }]
+  const start = new Date(2026, 0, 1, 9).getTime()
+  for (let day = 0; day < 20; day++) for (let minute = 0; minute < 8 * 60; minute += 2) {
+    const createdAt = start + day * 86_400_000 + minute * 60_000
+    kept.unshift({ id: String(createdAt), createdAt, size: 1, pinned: false })
+    const expired = new Set(expiredBackups(kept))
+    kept = kept.filter(entry => !expired.has(entry))
+  }
+  const newest = kept[0].createdAt, automatic = kept.filter(entry => !entry.pinned)
+  assert.ok(kept.some(entry => entry.pinned))
+  assert.ok(automatic.length <= 41, `${automatic.length} backups kept`)
+  assert.equal(automatic.filter(entry => newest - entry.createdAt <= 28 * 60_000).length, 15)
+  assert.equal(new Set(automatic.filter(entry => newest - entry.createdAt < 8 * 3_600_000).map(entry => new Date(entry.createdAt).getHours())).size, 8)
+  assert.equal(new Set(automatic.map(entry => new Date(entry.createdAt).toDateString())).size, 14)
+})
+
+test('older restore points stay within their size limit, oldest dropped first', () => {
+  const snapshots = Array.from({ length: 25 }, (_, index) => ({ id: index, createdAt: new Date(2026, 0, 30 - index, 12).getTime(), size: 10, pinned: false }))
+  assert.deepEqual(expiredBackups(snapshots, { maxOlderBytes: 1000 }).map(entry => entry.id), Array.from({ length: 10 }, (_, index) => index + 15))
+  const hourly = Array.from({ length: 25 }, (_, index) => ({ id: index, createdAt: new Date(2026, 0, 30, 12, 0).getTime() - (index < 15 ? 0 : (index - 14) * 3_600_000), size: 10, pinned: false }))
+  assert.deepEqual(expiredBackups(hourly, { maxOlderBytes: 30 }).map(entry => entry.id), [18, 19, 20, 21, 22, 23, 24])
+})
+
+test('a workspace file changed outside the app is checked again before a backup', async t => {
+  const userData = await mkdtemp(join(tmpdir(), 'vietlatex-workspace-changed-'))
+  t.after(() => rm(userData, { recursive: true, force: true }))
+  const store = createWorkspaceStore({ getPath: () => userData })
+  await store.save({ version: 1, projects: [{ id: 'first' }] })
+  assert.ok((await store.backup()).id)
+  await writeFile(join(userData, 'workspace-v1.json'), '{"version":1,"proj')
+  await assert.rejects(store.backup(), SyntaxError)
+  assert.equal((await store.listBackups()).length, 1)
 })
 
 test('shutdown can wait for saves queued before and during the wait', async t => {

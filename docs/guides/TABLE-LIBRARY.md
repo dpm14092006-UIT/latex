@@ -10,17 +10,17 @@ Chọn một mẫu dựng sẵn (kết quả, so sánh, số liệu, danh mục,
 
 Số bảng và tiêu đề được nhập riêng:
 
-- **Table No.**: tự gõ `5.2.2`, `S1` hoặc `???`; không có số thứ tự tự sinh.
-- **Caption**: chỉ gõ tiêu đề, ví dụ `Forecast comparison`.
+- **Số bảng**: tự gõ `5.2.2`, `S1` hoặc `???`; không có số thứ tự tự sinh.
+- **Tên bảng**: chỉ gõ tiêu đề, ví dụ `Forecast comparison`.
 - PDF và Word ghép thành `Table 5.2.2. Forecast comparison` hoặc `Table ???. Forecast comparison`. Chỉ nhập số thì hiện `Table 5.2.2`; để cả hai ô trống thì không có caption.
 
-Hai ô có ngay trên bảng, trong thanh công cụ và thư viện bảng; dùng chung cho bảng một cột, hai cột, nhiều trang và mã LaTeX xem trước. Caption cũ bắt đầu bằng `Bảng 5.2.2.` hoặc `Table 5.2.2.` tự tách số sang **Table No.**, giữ nguyên tiêu đề và chuẩn hóa tên thành `Table`.
+Hai ô nằm trong thư viện bảng; dùng chung cho bảng một cột, hai cột, nhiều trang và mã LaTeX xem trước. Caption cũ bắt đầu bằng `Bảng 5.2.2.` hoặc `Table 5.2.2.` tự tách số sang **Số bảng**, giữ nguyên tiêu đề và chuẩn hóa tên thành `Table`.
 
 Caption hình vẫn nhập toàn bộ, ví dụ `Figure 1. Forecast results` hoặc `Figure ???`. `Table` và `Figure` giữ tiếng Anh khi bản nháp có tiếng Việt; nội dung tiêu đề do người dùng gõ không tự dịch. Ghi chú chưa có nhãn dùng `Note:`; nhãn tự nhập như `Source:` được giữ nguyên.
 
 Ghi chú bảng hỗ trợ công thức trong dòng: đặt con trỏ trong ghi chú rồi bấm **ƒx**, **Chèn công thức** hoặc phím tắt **⌘⇧M / Ctrl+Shift+M**. Bấm công thức để sửa bằng cùng hộp soạn trực quan/LaTeX của bản thảo. Có thể gõ/dán `$p=n+k$`, `\(x_1\)` và chỉ số Unicode như `NO₂`. Công thức được giữ khi lưu, xuất PDF và xuất Word dưới dạng công thức Office có thể sửa; giá tiền như `$5 và $10` vẫn là chữ. Giới hạn ghi chú vẫn là 2.000 ký tự, hỗ trợ hoàn tác/làm lại và khóa chỉnh khi xem Tổng hợp.
 
-Tham chiếu LaTeX tới bảng lấy đúng giá trị ở **Table No.**. Để trống số thì tham chiếu dùng `??`, không suy đoán theo vị trí bảng. Số và tiêu đề được giữ khi xuất/nhập Word.
+Tham chiếu LaTeX tới bảng lấy đúng giá trị ở **Số bảng**. Để trống số thì tham chiếu dùng `??`, không suy đoán theo vị trí bảng. Số và tiêu đề được giữ khi xuất/nhập Word.
 
 ## Kiểu đường kẻ
 

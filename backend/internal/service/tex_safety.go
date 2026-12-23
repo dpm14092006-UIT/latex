@@ -23,28 +23,29 @@ func restrictTexFileAccess() {
 // Passing it explicitly stops Biber from loading a biber.conf that a document
 // wrote into its own directory, which could redirect Biber's output.
 var biberConfig struct {
-	once sync.Once
+	sync.Mutex
 	path string
-	err  error
 }
 
 const biberConfigXML = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<config>\n  <mincrossrefs>2</mincrossrefs>\n</config>\n"
 
 func biberConfigPath() (string, error) {
-	biberConfig.once.Do(func() {
-		directory, err := os.MkdirTemp("", "vietlatex-biber-")
-		if err != nil {
-			biberConfig.err = err
-			return
-		}
-		path := filepath.Join(directory, "biber.conf")
-		if err := os.WriteFile(path, []byte(biberConfigXML), 0o600); err != nil {
-			biberConfig.err = err
-			return
-		}
-		biberConfig.path = path
-	})
-	return biberConfig.path, biberConfig.err
+	biberConfig.Lock()
+	defer biberConfig.Unlock()
+	// The stale-folder sweep of a later session may have removed it.
+	if _, err := os.Stat(biberConfig.path); err == nil {
+		return biberConfig.path, nil
+	}
+	directory, err := os.MkdirTemp("", "vietlatex-biber-")
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(directory, "biber.conf")
+	if err := os.WriteFile(path, []byte(biberConfigXML), 0o600); err != nil {
+		return "", err
+	}
+	biberConfig.path = path
+	return path, nil
 }
 
 // rejectRemoteBibliography refuses bibliography sources Biber would download

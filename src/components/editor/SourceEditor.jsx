@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { EditorState } from '@codemirror/state'
 import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection } from '@codemirror/view'
-import { history, historyKeymap, defaultKeymap, indentWithTab, isolateHistory } from '@codemirror/commands'
-import { searchKeymap, highlightSelectionMatches } from '@codemirror/search'
+import { history, historyKeymap, defaultKeymap, indentWithTab, isolateHistory, redo, selectAll, undo } from '@codemirror/commands'
+import { highlightSelectionMatches, openSearchPanel, searchKeymap } from '@codemirror/search'
 import { HighlightStyle, StreamLanguage, syntaxHighlighting, bracketMatching } from '@codemirror/language'
 import { tags } from '@lezer/highlight'
 import { stex } from '@codemirror/legacy-modes/mode/stex'
@@ -26,19 +26,32 @@ class SourceView extends EditorView {
   selectSpelling(anchor, length) {
     this.dispatch({ selection: { anchor, head: anchor + length }, effects: EditorView.scrollIntoView(anchor, { y: 'center' }) })
   }
+
+  // The Edit menu acts on the source while it is the view on screen.
+  menuCommand(name) {
+    ({ undo, redo, selectAll, find: openSearchPanel, replace: openSearchPanel })[name](this)
+    if (name === 'replace') this.dom.querySelector('.cm-search [name="replace"]')?.focus()
+    else if (name !== 'find') this.focus()
+  }
 }
 
-// Two-colour syntax: structure is carried by weight, slant and underline instead of hue.
+const searchPhrases = {
+  Find: 'Tìm', Replace: 'Thay bằng', next: 'Tiếp', previous: 'Trước', all: 'Chọn hết', 'match case': 'Phân biệt hoa thường',
+  regexp: 'Biểu thức chính quy', 'by word': 'Nguyên từ', replace: 'Thay', 'replace all': 'Thay hết', close: 'Đóng',
+  'current match': 'kết quả hiện tại', 'on line': 'ở dòng', 'replaced match on line $': 'đã thay ở dòng $', 'replaced $ matches': 'đã thay $ chỗ',
+  'Go to line': 'Đến dòng', go: 'Đi',
+}
+
+// Two-colour syntax: structure is carried by weight and slant instead of hue.
 const monochromeHighlight = HighlightStyle.define([
   { tag: [tags.keyword, tags.macroName, tags.function(tags.variableName), tags.tagName], fontWeight: 'var(--code-weight, 700)', color: 'var(--code-command, inherit)' },
   { tag: [tags.comment, tags.lineComment, tags.blockComment], fontStyle: 'italic', opacity: '.55' },
-  { tag: [tags.string, tags.special(tags.string), tags.atom], textDecoration: 'underline', textUnderlineOffset: '3px' },
   { tag: [tags.bracket, tags.paren, tags.squareBracket, tags.brace], fontWeight: 'var(--code-weight, 700)', color: 'var(--code-mark, inherit)' },
   { tag: [tags.number, tags.bool], fontStyle: 'italic' },
   { tag: tags.invalid, textDecoration: 'line-through' },
 ])
 
-export default function SourceEditor({ readOnly = false, value, onChange, onLimitError, errorLine, identity, onReady, wrap = false }) {
+export default function SourceEditor({ readOnly = false, value, onChange, onLimitError, errorLine, identity, onReady }) {
   const host = useRef(null), view = useRef(null), callback = useRef(onChange), external = useRef(false), lastLocalValue = useRef(value)
   const rejected = useRef(onLimitError)
   callback.current = onChange
@@ -46,8 +59,8 @@ export default function SourceEditor({ readOnly = false, value, onChange, onLimi
   useEffect(() => {
     lastLocalValue.current = value
     const instance = new SourceView({ parent: host.current, state: EditorState.create({ doc: value, extensions: [
-      ...(wrap ? [EditorView.lineWrapping] : []),
-      EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly),
+      EditorView.lineWrapping,
+      EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly), EditorState.phrases.of(searchPhrases),
       lineNumbers(), highlightActiveLine(), drawSelection(), history(), bracketMatching(), highlightSelectionMatches(), sourceSpellingField,
       EditorState.transactionFilter.of(transaction => {
         if (!transaction.docChanged || external.current || acceptsSourceEdit(transaction.startState.doc.toString(), transaction.newDoc.toString())) return transaction
@@ -71,6 +84,14 @@ export default function SourceEditor({ readOnly = false, value, onChange, onLimi
         '&.cm-focused .cm-matchingBracket': { backgroundColor: 'transparent', outline: '1px solid var(--fg)' },
         '.cm-panels': { backgroundColor: 'var(--bg)', color: 'var(--fg)', borderTop: '1px solid var(--fg)' },
         '.cm-searchMatch': { backgroundColor: 'transparent', outline: '1px solid var(--fg)' },
+        '.cm-panels.cm-panels-bottom': { borderTop: '1px solid var(--line)' },
+        '.cm-panel.cm-search': { padding: '10px 44px 10px 16px', font: '13px/20px var(--font-sans)' },
+        '.cm-panel.cm-search label': { display: 'inline-flex', alignItems: 'center', gap: '6px', margin: '4px 12px 4px 4px', fontSize: '12px', color: 'var(--muted)' },
+        '.cm-panel.cm-search input[type=checkbox]': { width: '14px', height: '14px', margin: '0', accentColor: 'var(--fg)' },
+        '.cm-panel.cm-search [name=close]': { top: '10px', right: '12px', width: '28px', height: '28px', fontSize: '18px', cursor: 'pointer' },
+        '.cm-textfield': { width: '240px', height: '30px', margin: '4px 6px 4px 0', padding: '0 10px', border: '1px solid var(--line-strong)', borderRadius: '4px', fontSize: '13px' },
+        '.cm-button': { height: '30px', margin: '4px 6px 4px 0', padding: '0 10px', border: '1px solid var(--line-strong)', borderRadius: '4px', backgroundImage: 'none', fontSize: '13px', cursor: 'pointer' },
+        '.cm-button:hover': { backgroundColor: 'var(--hover)' },
       }),
       EditorView.updateListener.of(update => {
         if (!update.docChanged || external.current) return
@@ -84,7 +105,7 @@ export default function SourceEditor({ readOnly = false, value, onChange, onLimi
     return () => { onReady?.(null); instance.destroy(); view.current = null }
   // The editor instance is recreated when the document identity changes; the following effect applies later value updates.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [identity, readOnly, onReady, wrap])
+  }, [identity, readOnly, onReady])
   useEffect(() => {
     const instance = view.current
     if (!instance || value === lastLocalValue.current) return

@@ -90,6 +90,8 @@ function removeRepeatedTemplateHeading(templateSource, doc) {
     .replace(/\s+/g, ' ')
     .trim()
     .toLocaleLowerCase()
+    // The templates print "Introduction"; a Vietnamese draft may open with the same heading.
+    .replace(/^giới thiệu$/u, 'introduction')
 
   const beforePlaceholder = templateSource.slice(0, placeholderAt)
   const sectionLine = /(?:^|\r?\n)[ \t]*(\\(chapter|section|subsection|subsubsection)\*?\s*\{([^{}]+)\})[ \t]*(?:\r?\n[ \t]*)*$/.exec(beforePlaceholder)
@@ -100,12 +102,11 @@ function removeRepeatedTemplateHeading(templateSource, doc) {
 }
 
 function prepareManualCitationReuse(doc, bibliography, citationStyle) {
-  const bibliographyEntries = parseBibtex(bibliography)
-  const bibliographyByKey = new Map(bibliographyEntries.map(entry => [entry.key, entry]))
   const occurrences = citationOccurrences(doc)
+  const bibliographyEntries = occurrences.length ? parseBibtex(bibliography) : []
+  const bibliographyByKey = new Map(bibliographyEntries.map(entry => [entry.key, entry]))
   const citedKeys = [...new Set(occurrences.flat())]
   const emptyReuse = {
-    bibliographyEntries,
     bibliographyByKey,
     citationNumbers: citationNumbers(occurrences, bibliographyEntries, citationStyle),
     manualCitationKeys: new Set(),
@@ -199,7 +200,7 @@ export function toLatex(doc, title, templateSource = defaultDocumentTemplate, do
   })
   // Text that already uses these characters keeps them; it just gets no line map.
   const markable = blocks.length <= BLOCK_MARK_LIMIT && (!draftIndexes || draftIndexes.length === blocks.length)
-    && ![source, title, settings.author, settings.date, settings.abstract, settings.abstractTitle, ...pieces].some(text => String(text ?? '').search(BLOCK_MARKS) !== -1)
+    && ![source, title, settings.author, settings.date, settings.abstract, ...pieces].some(text => String(text ?? '').search(BLOCK_MARKS) !== -1)
   const body = (markable
     ? pieces.map((piece, index) => piece.trim() ? String.fromCodePoint(BLOCK_MARK + (draftIndexes ? draftIndexes[index] : index)) + piece : piece)
     : pieces).join('')
@@ -229,7 +230,7 @@ export function toLatex(doc, title, templateSource = defaultDocumentTemplate, do
 \makeatletter
 \@ifundefined{abstract}{\newenvironment{abstract}{}{}}{}
 \makeatother
-\renewenvironment{abstract}{\par\begin{center}\normalfont\bfseries ${latexEscape(settings.abstractTitle)}\end{center}\begin{quotation}\normalfont\leftskip=0pt\rightskip=0pt\parfillskip=0pt plus 1fil\parindent=1.5em\ignorespaces}{\par\end{quotation}\ignorespacesafterend}`
+\renewenvironment{abstract}{\par\begin{center}\normalfont\bfseries Abstract\end{center}\begin{quotation}\normalfont\leftskip=0pt\rightskip=0pt\parfillskip=0pt plus 1fil\parindent=1.5em\ignorespaces}{\par\end{quotation}\ignorespacesafterend}`
     latex = latex.replace(/\\begin\{document\}/, () => `${definition}\n\\begin{document}`)
   }
   if (/\\(?:includegraphics|resizebox)\b/.test(latex)) latex = ensureLatexPackage(latex, 'graphicx')

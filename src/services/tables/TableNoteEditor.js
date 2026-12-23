@@ -78,7 +78,7 @@ export class TableNoteEditor {
         }, 0)
       },
       onUpdate: ({ transaction, appendedTransactions }) => {
-        const pasted = containsUntrustedLatex(transaction, appendedTransactions) || transaction.getMeta('paste') === true || transaction.getMeta('uiEvent') === 'paste'
+        const pasted = containsUntrustedLatex(transaction, appendedTransactions) || isClipboardPasteTransaction(transaction)
         owner.commit('note', tableNoteText(this.editor.getJSON()), pasted ? UNTRUSTED_LATEX_PASTE_META : null)
       },
     })

@@ -9,7 +9,7 @@ import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 import { createProject, createTask } from '../../src/services/workspace/WorkspaceData.js'
-import { useClassicUi } from '../support/classic-ui.mjs'
+import { openMenu } from '../support/sheet-ui.mjs'
 
 const require = createRequire(import.meta.url)
 const root = resolve('.')
@@ -40,7 +40,6 @@ try {
     if (!page) await delay(100)
   }
   assert.ok(page, stderr)
-  await useClassicUi(page)
   page.setDefaultTimeout(15000)
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
@@ -56,7 +55,7 @@ try {
   await draft.press(`${primary}+u`)
   assert.equal(await draft.locator('u').innerText(), 'Phím tắt chạy trên ứng dụng desktop')
   await draft.press(`${primary}+s`)
-  await page.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: 'Trợ giúp', exact: true }).click()
+  await openMenu(page, 'help')
   await page.getByRole('menuitem', { name: /^Phím tắt/ }).click()
   const help = page.getByRole('dialog', { name: 'Phím tắt', exact: true })
   await help.waitFor()

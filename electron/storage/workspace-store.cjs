@@ -3,17 +3,20 @@ const { join } = require('node:path')
 const { randomUUID } = require('node:crypto')
 const { COPYFILE_EXCL } = require('node:fs').constants
 const { setTimeout: delay } = require('node:timers/promises')
+const { MAX_WORKSPACE_BYTES, TRANSIENT_WORKSPACE_READ_CODES } = require('./recovery-journal.cjs')
 
-const MAX_WORKSPACE_BYTES = 128 * 1024 * 1024
 const STALE_WRITE_FILE_MS = 24 * 60 * 60 * 1000
 const WORKSPACE_TEMP_PATTERN = /^workspace-v1\.json\.\d+\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/
 const BACKUP_TEMP_PATTERN = /^snapshot-\d+-[a-f0-9-]+\.json\.tmp$/
 const BACKUP_PATTERN = /^snapshot-\d+-[a-f0-9-]+\.json$/
+const RECENT_BACKUPS = 15
+const HOURLY_BACKUPS = 12
+const DAILY_BACKUPS = 14
+const MAX_OLDER_BACKUP_BYTES = 1024 ** 3
 const TRANSIENT_RENAME_CODES = new Set(['EPERM', 'EACCES', 'EBUSY'])
-const TRANSIENT_READ_CODES = new Set(['EPERM', 'EACCES', 'EBUSY', 'EIO', 'EMFILE', 'ENFILE', 'EAGAIN', 'ETIMEDOUT', 'UNKNOWN'])
 
 function isTransientReadError(error) {
-  return TRANSIENT_READ_CODES.has(error?.code)
+  return TRANSIENT_WORKSPACE_READ_CODES.has(error?.code)
 }
 
 // Windows reports EPERM/EACCES/EBUSY while antivirus, indexing or backup tools
@@ -36,12 +39,35 @@ async function syncDirectory(directory) {
   } finally { await handle?.close().catch(() => {}) }
 }
 
+// Automatic backups run every two minutes, so the newest ones alone cover
+// less than an hour of typing. Also keep the last backup of each of the latest
+// hours and days that have one. `snapshots` is newest first.
+function expiredBackups(snapshots, { maxOlderBytes = MAX_OLDER_BACKUP_BYTES } = {}) {
+  const hours = new Set(), days = new Set()
+  let olderBytes = 0
+  return snapshots.filter(entry => !entry.pinned).filter((entry, index) => {
+    const hour = Math.floor(entry.createdAt / 3_600_000), day = new Date(entry.createdAt).toDateString()
+    const lastOfHour = !hours.has(hour) && hours.size < HOURLY_BACKUPS
+    const lastOfDay = !days.has(day) && days.size < DAILY_BACKUPS
+    if (lastOfHour) hours.add(hour)
+    if (lastOfDay) days.add(day)
+    if (index < RECENT_BACKUPS) return false
+    if (!lastOfHour && !lastOfDay) return true
+    olderBytes += entry.size
+    return olderBytes > maxOlderBytes
+  })
+}
+
 function createWorkspaceStore(app) {
   const userDataPath = app.getPath('userData')
   const workspacePath = join(userDataPath, 'workspace-v1.json')
   const backupPath = join(userDataPath, 'backups')
   let writes = Promise.resolve()
   let lastBackup = 0
+  // Size and time of the workspace file last written or read as valid here, so
+  // a backup need not parse the whole file again.
+  let knownValid = ''
+  const fileStamp = info => `${info.size}:${info.mtimeMs}:${info.ino}`
 
   function validate(value) {
     if (!value || value.version !== 1 || !(Array.isArray(value.projects) && value.projects.length || !value.projects && value.document?.type === 'doc' && Array.isArray(value.document.content))) throw new Error('Snapshot workspace không hợp lệ.')
@@ -97,7 +123,13 @@ function createWorkspaceStore(app) {
   }
   async function backupNow() {
     await mkdir(backupPath, { recursive: true, mode: 0o700 })
-    try { await readSnapshot(workspacePath) } catch (error) { if (error.code === 'ENOENT') return null; throw error }
+    try {
+      const stamp = fileStamp(await lstat(workspacePath))
+      if (stamp !== knownValid) {
+        await readSnapshot(workspacePath)
+        knownValid = stamp
+      }
+    } catch (error) { if (error.code === 'ENOENT') return null; throw error }
     const id = `snapshot-${Date.now()}-${randomUUID()}.json`
     const destination = join(backupPath, id)
     const temporary = `${destination}.tmp`
@@ -118,8 +150,7 @@ function createWorkspaceStore(app) {
       await rm(temporary, { force: true }).catch(() => {})
     }
     lastBackup = Date.now()
-    const snapshots = await listBackupsNow()
-    for (const old of snapshots.filter(entry => !entry.pinned).slice(15)) await rm(join(backupPath, old.id), { force: true })
+    for (const old of expiredBackups(await listBackupsNow())) await rm(join(backupPath, old.id), { force: true })
     return { id }
   }
   function backup() { const pending = writes.then(backupNow); writes = pending.catch(() => {}); return pending }
@@ -228,6 +259,7 @@ function createWorkspaceStore(app) {
         handle = null
         await renameWithRetry(temporaryPath, workspacePath)
         await syncDirectory(userDataPath)
+        knownValid = await lstat(workspacePath).then(fileStamp, () => '')
         return { saved: true, savedAt: value.savedAt || new Date().toISOString() }
       } catch (error) {
         await handle?.close().catch(() => {})
@@ -248,4 +280,4 @@ function createWorkspaceStore(app) {
   return { load, save, backup, listBackups, readBackup, setPinned, whenIdle }
 }
 
-module.exports = { createWorkspaceStore, renameWithRetry, syncDirectory }
+module.exports = { createWorkspaceStore, expiredBackups, renameWithRetry, syncDirectory }

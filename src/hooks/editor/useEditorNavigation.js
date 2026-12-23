@@ -13,14 +13,13 @@ export function useEditorNavigation({ editor, currentView, isCompact, mode, setM
   useEffect(() => {
     if (pendingHeading === null || currentView === 'preview' || currentView === 'source' || currentView === 'source-split') return
     const frame = requestAnimationFrame(() => {
-      let headingIndex = 0
-      editor?.state.doc.forEach((node, position) => {
-        if (node.type.name !== 'heading') return
-        if (headingIndex === pendingHeading) editor.commands.setTextSelection(position + 1)
-        headingIndex += 1
-      })
+      // The outline lists top-level headings only; quotes and cells may hold more.
+      const positions = []
+      editor?.state.doc.forEach((node, position) => { if (node.type.name === 'heading') positions.push(position) })
+      const position = positions[pendingHeading]
+      if (position !== undefined) editor.commands.setTextSelection(position + 1)
       editor?.commands.focus(undefined, { scrollIntoView: false })
-      editor?.view.dom.querySelectorAll('h1, h2, h3')[pendingHeading]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      if (position !== undefined) editor.view.nodeDOM(position)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       setPendingHeading(null)
     })
     return () => cancelAnimationFrame(frame)

@@ -16,7 +16,13 @@ import (
 const (
 	maxDOIBytes      = 256 << 10
 	doiLookupTimeout = 15 * time.Second
+	// A Crossref record lists every reference of the article.
+	maxCrossrefBytes = 4 << 20
 )
+
+// crossrefExtraWait is how long a finished lookup waits for the optional
+// print year.
+var crossrefExtraWait = 4 * time.Second
 
 var doiPattern = regexp.MustCompile(`^10\.\d{4,9}/[^\s"<>{}\\]{1,300}$`)
 var bibtexYearField = regexp.MustCompile(`(?is)(\byear\s*=\s*)(\{[^}]*\}|"[^"]*"|[^,\r\n]+)`)
@@ -59,13 +65,15 @@ func lookupDOI(ctx context.Context, raw string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, doiLookupTimeout)
 	defer cancel()
+	printYear := make(chan int, 1)
+	go func() { printYear <- crossrefPrintYear(ctx, doi) }()
 	target := "https://doi.org/" + (&url.URL{Path: doi}).EscapedPath()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return "", appError(http.StatusBadRequest, "DOI không hợp lệ.")
 	}
 	request.Header.Set("Accept", "application/x-bibtex; charset=utf-8")
-	request.Header.Set("User-Agent", "VietLaTeXStudio/0.4 (citation lookup)")
+	request.Header.Set("User-Agent", "VietLaTeXStudio (citation lookup)")
 	response, err := doiClient.Do(request)
 	if err != nil {
 		return "", appError(http.StatusBadGateway, "Không kết nối được doi.org. Kiểm tra mạng rồi thử lại.")
@@ -85,8 +93,12 @@ func lookupDOI(ctx context.Context, raw string) (string, error) {
 	if !strings.HasPrefix(text, "@") {
 		return "", appError(http.StatusBadGateway, "DOI "+doi+" không có dữ liệu BibTeX.")
 	}
-	if year := crossrefPrintYear(ctx, doi); year > 0 {
-		text = usePrintYear(text, year)
+	select {
+	case year := <-printYear:
+		if year > 0 {
+			text = usePrintYear(text, year)
+		}
+	case <-time.After(crossrefExtraWait):
 	}
 	return text, nil
 }
@@ -103,7 +115,7 @@ func crossrefPrintYear(ctx context.Context, doi string) int {
 		return 0
 	}
 	request.Header.Set("Accept", "application/json")
-	request.Header.Set("User-Agent", "VietLaTeXStudio/0.4 (citation lookup)")
+	request.Header.Set("User-Agent", "VietLaTeXStudio (citation lookup)")
 	response, err := doiClient.Do(request)
 	if err != nil {
 		return 0
@@ -112,8 +124,8 @@ func crossrefPrintYear(ctx context.Context, doi string) int {
 	if response.StatusCode != http.StatusOK {
 		return 0
 	}
-	body, err := io.ReadAll(io.LimitReader(response.Body, maxDOIBytes+1))
-	if err != nil || len(body) > maxDOIBytes {
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxCrossrefBytes+1))
+	if err != nil || len(body) > maxCrossrefBytes {
 		return 0
 	}
 	var result struct {

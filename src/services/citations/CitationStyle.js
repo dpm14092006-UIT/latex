@@ -24,6 +24,6 @@ export function resolveCitationStyle(style, templateSource = '') {
   return /\\documentclass(?:\[[^\]]*\])?\s*\{\s*IEEEtran\s*\}/iu.test(String(templateSource)) ? 'ieee' : 'apa'
 }
 
-export const bibliographyStyleName = style => ({ unsrt: 'unsrt', ieee: 'IEEEtran', plain: 'plain', apa: 'apacite', authoryear: 'plainnat' })[style] || 'unsrt'
+export const bibliographyStyleName = style => ({ unsrt: 'unsrt', ieee: 'IEEEtran', plain: 'plain', authoryear: 'plainnat' })[style] || 'unsrt'
 export const isAuthorYearStyle = style => style === 'apa' || style === 'authoryear'
 

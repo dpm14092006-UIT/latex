@@ -160,7 +160,7 @@ export function abbreviationsToLatex(rows) {
   const valid = rows.filter(row => !row.inconsistent)
   const lines = [
     '% Danh mục từ viết tắt được tạo từ bản thảo.',
-    '\\section*{Danh mục từ viết tắt}',
+    '\\section*{List of Abbreviations}',
     '\\begin{description}',
     ...valid.map(row => `\\item[${latexEscape(row.acronym)}] ${latexEscape(row.expansion)}`),
     '\\end{description}',

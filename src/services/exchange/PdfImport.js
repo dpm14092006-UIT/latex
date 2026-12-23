@@ -7,8 +7,8 @@ import { pageText } from './PdfTextCheck.js'
 // formulas, tables and figures. Without it only the text layer is used: a PDF
 // stores positioned glyphs, not structure, so lines are rebuilt from coordinates
 // and headings guessed from font size.
-export const MAX_PDF_BYTES = 50 * 1024 * 1024
-export const MAX_PDF_PAGES = 1000
+const MAX_PDF_BYTES = 50 * 1024 * 1024
+const MAX_PDF_PAGES = 1000
 const MAX_PDF_CHARS = 2_000_000
 const SENTENCE_END = /[.!?…:;)"”’»]$/u
 // "3.1 Dữ liệu" or "3.1.1 Night light": subsection titles set near body size.

@@ -1,4 +1,4 @@
-import { downloadBlob } from '../workspace/ArchiveService.js'
+import { downloadBlob, safeFileName } from '../workspace/ArchiveService.js'
 import { MAX_DOCUMENT_IMAGE_BYTES } from '../document/DocumentLimits.js'
 import { base64ByteLength, isValidBase64, matchesImageSignature } from '../workspace/ProjectAssets.js'
 import { normalizeLinkInput } from '../document/RichTextFormats.js'
@@ -89,10 +89,9 @@ export function markdownAst(doc, title, settings, template) {
   return ast
 }
 
-export async function writeMarkdown(doc, title, settings, template) {
+export async function writeMarkdown(doc, title, settings, template, fileName = title) {
   const { bytes } = await converter()('markdown-export', markdownAst(doc, title, settings, template))
   if (!bytes?.length) throw new Error('Không có nội dung để xuất Markdown.')
-  const name = String(title || 'tai-lieu').replace(/[<>:"/\\|?*\p{Cc}]/gu, '-')
   const body = new TextDecoder().decode(bytes).replace(/\r\n/gu, '\n')
-  downloadBlob(new Blob([frontMatter(title, settings) + body], { type: 'text/markdown;charset=utf-8' }), name + '.md')
+  downloadBlob(new Blob([frontMatter(title, settings) + body], { type: 'text/markdown;charset=utf-8' }), safeFileName(fileName) + '.md')
 }

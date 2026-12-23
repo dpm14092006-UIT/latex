@@ -9,8 +9,7 @@
 .studio-manager-body .version-list .version-item[aria-pressed=true] { color: var(--fg); background: var(--accent-soft); border-color: var(--accent); }
 .version-item strong { font-size: 12px; font-weight: 600; }
 .version-item small { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
-.version-badge { padding: 1px 6px; border-radius: 999px; color: var(--version-add-fg); background: var(--version-add-bg); font-size: 10px; font-weight: 600; }
-.version-badge.is-missing { color: var(--muted); background: var(--soft); }
+.version-badge { padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 600; }
 .version-empty { color: var(--muted); }
 .version-preview { display: grid; align-content: start; gap: 8px; min-width: 0; }
 .version-preview-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }

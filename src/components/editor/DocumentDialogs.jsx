@@ -3,6 +3,7 @@ import { useLayoutEffect, useState } from 'react'
 import { recognizeFormula } from '../../services/math/FormulaRecognition.js'
 import AbstractSettings from './AbstractSettings.jsx'
 import FormulaImage from '../math/FormulaImage.jsx'
+import { renderFormula } from '../../services/math/FormulaHtml.js'
 import { formatShortcut } from '../../services/editing/KeyboardShortcuts.js'
 
 function DialogFrame({ title, Icon, width, onClose, children, bottomInset = 0 }) {
@@ -19,23 +20,7 @@ function DialogFrame({ title, Icon, width, onClose, children, bottomInset = 0 })
   )
 }
 
-function renderFormula(renderer, latex, displayMode) {
-  const escapedLatex = String(latex).replace(/[&<>"']/g, character => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  })[character])
-  if (!renderer) return escapedLatex
-  try {
-    return renderer.renderToString(latex, { throwOnError: false, displayMode })
-  } catch {
-    return escapedLatex
-  }
-}
-
-export function WorkspaceDialog({ type, value, onChange, onClose, onSave, frame, onFrameChange, templates = [], folderName = '' }) {
+export function WorkspaceDialog({ type, value, onChange, onClose, onCancel, onSave, frame, onFrameChange, templates = [], folderName = '' }) {
   if (!type) return null
   const isProject = type === 'project'
   const label = isProject ? 'Tên thư mục' : 'Tên tài liệu'
@@ -59,7 +44,7 @@ export function WorkspaceDialog({ type, value, onChange, onClose, onSave, frame,
     <div className="studio-dialog-foot">
       <span />
       <div className="flex gap-2">
-        <button type="button" className="btn" onClick={onClose}>Hủy</button>
+        <button type="button" className="btn" onClick={onCancel}>Hủy</button>
         <button type="button" className="btn btn--solid" disabled={!value.trim()} onClick={onSave}><Plus size={14} /> {isProject ? 'Tạo thư mục' : 'Tạo tài liệu'}</button>
       </div>
     </div>

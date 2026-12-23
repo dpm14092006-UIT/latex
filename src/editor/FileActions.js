@@ -1,16 +1,17 @@
 import { FileUp, Upload, X } from 'lucide-react'
 import { MAX_LATEX_SOURCE_BYTES } from '../services/document/DocumentLimits.js'
 import { exportLatexProject, exportWorkspace, importWorkspace } from '../services/workspace/ArchiveService.js'
-import { writeWord } from '../services/exchange/WordDocument.js'
+import { readLatexSource, writeWord } from '../services/exchange/WordDocument.js'
 import { checkWordExport, matchingConversion } from '../services/document/ConversionGuard.js'
 import { sanitizeSettings } from '../services/document/DocumentSettings.js'
+import { normalizeDocumentContent } from '../services/document/RichTextFormats.js'
 import { createTask } from '../services/workspace/WorkspaceData.js'
 
 // A PDF can take minutes; the import menu offers to stop it meanwhile.
 let readingPdf = false
 
 export function createFileActions({
-  editor, editorTaskIdRef, activeTask, sourceEditedRef, sourceDraftRef, lastSourceSyncRef,
+  cvMode, editor, editorTaskIdRef, activeTask, sourceEditedRef, sourceDraftRef, lastSourceSyncRef,
   summaryMode, compilation, sourceSyncStatus, assets, title, settings, activeDocumentTemplate,
   latestCompileCaptureRef, setWorkspaceNotice, appendIncoming, captureWorkspace,
   addImportedDocument, importWord, importLatex,
@@ -29,22 +30,39 @@ export function createFileActions({
   const runFileAction = task => { void Promise.resolve().then(task).then(message => { if (typeof message === 'string') setWorkspaceNotice(message) }, error => setWorkspaceNotice(error.message || 'Không thực hiện được thao tác.')) }
   const importBackupFile = async file => { await appendIncoming(await importWorkspace(file)); return 'Đã mở gói sao lưu thành các thư mục mới.' }
   const exportBackupFile = async () => { await exportWorkspace(captureWorkspace()); return 'Đã xuất gói sao lưu.' }
+  // A CV has no draft, so its LaTeX is read at the moment it is exported.
+  const cvContent = async format => {
+    const source = sourceDraftRef.current
+    checkWordExport({ source, conversion: { kind: 'ready' }, format })
+    const { document, title: heading, metadata, warnings } = await readLatexSource(source, [], assets)
+    return {
+      document: normalizeDocumentContent(document), heading, settings: { ...settings, ...metadata }, template: '',
+      warning: checkWordExport({ source, format, conversion: { kind: warnings.length ? 'warning' : 'ready', text: `Một số phần của CV được giản lược: ${warnings.slice(0, 3).join('; ')}` } }),
+    }
+  }
+  const draftContent = format => {
+    const source = sourceEditedRef.current ? sourceDraftRef.current : null
+    return {
+      document: editor.getJSON(), heading: title, settings, template: activeDocumentTemplate?.source,
+      warning: checkWordExport({
+        errors: summaryMode ? compilation.errors : [], format,
+        source, status: sourceSyncStatus,
+        conversion: matchingConversion(lastSourceSyncRef.current, activeTask.id, source, editor.state.doc, assets),
+      }),
+    }
+  }
   const exportWordFile = async (format = 'Word') => {
     if (!editor || editor.isDestroyed || editorTaskIdRef.current !== activeTask.id) throw new Error('Tài liệu đã thay đổi. Hãy mở lại menu xuất.')
-    const source = sourceEditedRef.current ? sourceDraftRef.current : null
-    const warning = checkWordExport({
-      errors: summaryMode ? compilation.errors : [], format,
-      source, status: sourceSyncStatus,
-      conversion: matchingConversion(lastSourceSyncRef.current, activeTask.id, source, editor.state.doc, assets),
-    })
-    if (warning && !window.confirm(warning)) return
+    const content = cvMode ? await cvContent(format) : draftContent(format)
+    if (content.warning && !window.confirm(content.warning)) return
+    // The file is named after the document; a CV prints its own heading, not the name it is kept under.
+    const parts = [content.document, content.heading, content.settings, content.template, title]
     if (format === 'Markdown') {
-      const snapshot = editor.getJSON()
       const { writeMarkdown } = await import('../services/exchange/MarkdownDocument.js')
-      await writeMarkdown(snapshot, title, settings, activeDocumentTemplate?.source)
+      await writeMarkdown(...parts)
       return 'Đã xuất Markdown. Tiêu đề, tác giả và ngày nằm ở đầu tệp; bố cục trang và kiểu chữ được giản lược. Hãy lưu thêm gói sao lưu để giữ nguyên dự án.'
     }
-    await writeWord(editor.getJSON(), title, settings, activeDocumentTemplate?.source)
+    await writeWord(...parts)
     return 'Đã xuất Word. Trích dẫn và danh mục tài liệu theo kiểu đã chọn; tham chiếu chéo được giữ dưới dạng tên nhãn — hãy rà soát bố cục trong Word.'
   }
   const importExcelFile = async file => {

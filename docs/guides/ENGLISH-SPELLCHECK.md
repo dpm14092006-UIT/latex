@@ -4,13 +4,13 @@ Viet LaTeX Studio có bộ kiểm tra tiếng Anh chạy cục bộ bằng từ 
 
 ## Sử dụng
 
-1. Mở tab tài liệu cần kiểm tra, bật **Chính tả tiếng Anh** trên thanh phía trên trình soạn thảo.
+1. Mở tab tài liệu cần kiểm tra, mở **Công cụ → Chính tả** rồi bật kiểm tra trong ngăn đó.
 2. Chọn **Anh Mỹ** hoặc **Anh Anh**. Lựa chọn được lưu theo tài liệu; tài liệu cũ mặc định tắt.
 3. Từ nghi sai có gạch chân lượn sóng. Nhấp từ để xem tối đa 5 gợi ý, chọn từ sửa hoặc bỏ qua. Phần caption/chú thích có thể được đánh dấu bằng viền chấm.
-4. Chọn **Kiểm tra bản thảo** hoặc **Kiểm tra LaTeX** để mở danh sách lỗi. Nhấp một mục để chọn vị trí và mở gợi ý. Danh sách kiểm tra được cập nhật khi nội dung thay đổi.
+4. Thẻ **Lỗi** liệt kê từ nghi sai trong bản thảo, hoặc trong mã nếu đang xem **Mã**. Nhấp một mục để chọn vị trí và mở gợi ý. Danh sách cập nhật khi nội dung thay đổi; bấm lại thẻ **Lỗi** để rà soát ngay.
 5. Chọn **Từ điển cá nhân** để quản lý thuật ngữ và tên riêng.
 
-Kiểm tra sau khoảng 350 ms ngừng gõ. Từ chứa con trỏ đang gõ được tạm bỏ qua; dùng nút Kiểm tra để rà soát toàn bộ. Trong IME composition, bộ kiểm tra chờ kết thúc nhập. Gợi ý chỉ tính khi mở xem, trong worker riêng; việc phân tích source LaTeX cũng chạy trong worker.
+Kiểm tra sau khoảng 350 ms ngừng gõ. Từ chứa con trỏ đang gõ được tạm bỏ qua; bấm thẻ **Lỗi** để rà soát toàn bộ. Trong IME composition, bộ kiểm tra chờ kết thúc nhập. Gợi ý chỉ tính khi mở xem, trong worker riêng; việc phân tích source LaTeX cũng chạy trong worker.
 
 Popup hỗ trợ Tab/Shift+Tab và Escape. Sau khi sửa trong bản thảo hoặc source, dùng Ctrl+Z (Windows) / Cmd+Z (macOS) để hoàn tác một bước. Với tiêu đề tài liệu và Abstract, thanh chính tả có nút **Hoàn tác sửa tiêu đề/Abstract** cho lần sửa gần nhất; nếu trường đã được sửa tiếp, ứng dụng từ chối hoàn tác đó để bảo vệ nội dung mới.
 
@@ -35,14 +35,14 @@ Macro không biết được xử lý thận trọng: bỏ qua các đối số 
 - **Bỏ qua lần này:** bỏ qua một vị trí trong phiên. Khi bản thảo được chỉnh sửa, những lựa chọn này có thể được xóa để quét lại vị trí mới.
 - **Bỏ qua từ trong phiên tài liệu:** bỏ qua từ đó cho phiên tab hiện tại; không lưu sau khi mở lại/chuyển tab.
 - **Thêm vào từ điển:** lưu từ lâu dài trên máy, áp dụng cho cả hai biến thể tiếng Anh. Có thể xóa trong bảng từ điển để kiểm tra lại.
-- **Nhập từ điển:** TXT, mỗi dòng một từ, hoặc JSON dạng mảng từ / đối tượng chứa `words`. Từ nhập được gộp vào danh sách đang có.
-- **Xuất từ điển:** JSON để chuyển máy hoặc sao lưu riêng.
+- **Nhập từ điển** (menu **⋯** ở đầu ngăn): TXT, mỗi dòng một từ, hoặc JSON dạng mảng từ / đối tượng chứa `words`. Từ nhập được gộp vào danh sách đang có.
+- **Xuất từ điển** (cùng menu): JSON để chuyển máy hoặc sao lưu riêng.
 
 Giới hạn: 10.000 từ, 64 ký tự mỗi từ, tệp nhập tối đa 1 MiB. Từ chỉ chứa chữ, dấu nháy và gạch nối; không nhận cú pháp cờ affix. Tên riêng giữ quy tắc viết hoa; thêm một tên không đồng nghĩa chấp nhận mọi biến thể viết thường hoặc dạng sở hữu của tên đó.
 
 Desktop lưu `spellcheck-v1.json` trong hồ sơ userData bằng ghi nguyên tử. Các cửa sổ nhận cập nhật revision khi từ điển thay đổi. Nếu tệp hỏng về nội dung/định dạng, ứng dụng giữ tệp `.damaged-*` rồi mở danh sách trống có thông báo. Lỗi truy cập/ghi không được báo thành lưu thành công. Web dùng localStorage và khóa ghi khi trình duyệt hỗ trợ Web Locks.
 
-Từ điển cá nhân không nằm trong `.vls` và không tự đồng bộ LAN. Dùng Nhập/Xuất để chuyển danh sách. Thiết lập bật/tắt và Anh Mỹ/Anh Anh trong từng tài liệu vẫn đi cùng backup, nhân bản và LAN.
+Từ điển cá nhân không nằm trong `.vls`. Dùng Nhập/Xuất để chuyển danh sách. Thiết lập bật/tắt và Anh Mỹ/Anh Anh trong từng tài liệu vẫn đi cùng backup và nhân bản.
 
 ## Giới hạn nhận diện
 
@@ -81,5 +81,3 @@ npm run desktop:preview
 ```
 
 Lệnh dựng lại backend/renderer rồi mở app bằng runtime phát triển. Việc ký/phát hành executable cho môi trường Application Control cần chứng thư và quy trình phát hành phù hợp; các bài kiểm tra phát triển không thay thế bước đó.
-
-Kiến trúc và yêu cầu ban đầu: [kế hoạch triển khai](../archive/ENGLISH-SPELLCHECK-PLAN.md).

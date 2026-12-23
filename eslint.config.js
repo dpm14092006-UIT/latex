@@ -32,7 +32,7 @@ export default defineConfig([
     languageOptions: { globals: globals.node },
   },
   {
-    files: ['tests/desktop/desktop-smoke.mjs', 'tests/ui/monochrome-ui-smoke.mjs', 'tests/desktop/lan-sync-desktop.mjs', 'tests/desktop/quit-failure-desktop.mjs', 'tests/ui/spellcheck-ui.mjs', 'tests/desktop/spellcheck-desktop.mjs'],
+    files: ['tests/desktop/desktop-smoke.mjs', 'tests/ui/sheet-ui.mjs', 'tests/desktop/quit-failure-desktop.mjs', 'tests/ui/spellcheck-ui.mjs', 'tests/desktop/spellcheck-desktop.mjs'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {

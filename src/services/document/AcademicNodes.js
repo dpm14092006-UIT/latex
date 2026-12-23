@@ -96,7 +96,7 @@ function tableTextField(className, label, placeholder, multiline, ariaLabel = la
 // attributes, so the style is mirrored on every update for the draft preview.
 // The caption and the note are typed where they appear in the PDF: above or
 // below the table, outside the cells ProseMirror edits.
-export class StyledTableView extends TableView {
+class StyledTableView extends TableView {
   constructor(node, cellMinWidth, view, HTMLAttributes) {
     super(node, cellMinWidth, view, HTMLAttributes)
     this.view = view

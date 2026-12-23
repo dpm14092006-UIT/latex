@@ -1,6 +1,7 @@
 // The default interface: side column, block margin, the LaTeX lens, layers, start screen.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { openMenu } from '../support/sheet-ui.mjs'
 import { createServer } from 'vite'
 import { createProject, createTask } from '../../src/services/workspace/WorkspaceData.js'
 
@@ -11,7 +12,7 @@ const filler = 'Kết quả ổn định khi số mẫu tăng và sai số giả
 const document = { type: 'doc', content: [
   heading(1, 'Giới thiệu'), text('Đoạn mở đầu.'), heading(2, 'Mô hình'), text(filler),
   { type: 'table', content: [{ type: 'tableRow', content: [cell('Một'), cell('Hai')] }] },
-  ...Array.from({ length: 12 }, (_, index) => text(`Mục ${index + 1}. ${filler}`)), heading(1, 'Kết luận'), text('Đoạn kết.'),
+  ...Array.from({ length: 12 }, (_, index) => text(`Mục ${index + 1}. ${filler}`)), { type: 'blockquote', content: [heading(3, 'Tiêu đề trong trích dẫn')] }, heading(1, 'Kết luận'), text('Đoạn kết.'),
 ] }
 const project = createProject('Luận văn', {
   ...createTask('Ước lượng sai số', document),
@@ -40,23 +41,36 @@ try {
 
   // White in light, black in dark.
   const surface = () => page.locator('.studio-app').evaluate(node => globalThis.getComputedStyle(node).backgroundColor)
-  const themeToggle = page.locator('.sheet-side').getByTestId('theme-toggle')
-  if (await page.locator('html').getAttribute('data-theme') === 'dark') await themeToggle.click()
+  const toggleTheme = async () => { await openMenu(page, 'view'); await page.getByRole('menuitem', { name: /^Nền (sáng|tối)$/ }).click() }
+  if (await page.locator('html').getAttribute('data-theme') === 'dark') await toggleTheme()
   assert.equal(await surface(), 'rgb(255, 255, 255)')
-  await themeToggle.click()
+  await toggleTheme()
   assert.equal(await surface(), 'rgb(0, 0, 0)')
-  await themeToggle.click()
+  await toggleTheme()
+
+  // The side column folds away, stays folded after a reload, and comes back.
+  await page.getByTestId('side-hide').click()
+  assert.equal(await page.locator('.mono-shell .sheet-side').count(), 0)
+  await page.reload()
+  await page.getByTestId('side-show').click()
+  await page.locator('.mono-shell .sheet-side').waitFor()
 
   // The margin follows the selected block.
   const card = page.locator('.block-card')
+  await page.getByTestId('rail-spell').getByText('Chính tả', { exact: true }).waitFor()
+  await page.locator('.sheet-side').getByRole('button', { name: '1 ghi chú' }).click()
+  await page.getByRole('complementary', { name: 'Bình luận và việc cần làm' }).getByText('Nêu rõ cỡ mẫu').waitFor()
+  await page.getByRole('button', { name: 'Đóng ngăn ghi chú' }).click()
   await page.locator('.tiptap p', { hasText: 'Đoạn mở đầu.' }).click()
   await card.getByText('Nêu rõ cỡ mẫu').waitFor()
-  await card.getByRole('button', { name: 'Tiêu đề 2' }).click()
+  await page.locator('#editor-paragraph-style').selectOption({ label: 'Tiêu đề 2' })
   assert.equal(await page.locator('.tiptap h2').count(), 2)
-  await card.getByRole('button', { name: 'Đoạn', exact: true }).click()
+  await page.locator('#editor-paragraph-style').selectOption({ label: 'Đoạn văn' })
   assert.equal(await page.locator('.tiptap h2').count(), 1)
   await card.getByRole('button', { name: 'Đã giải quyết' }).click()
   await card.getByText('Nêu rõ cỡ mẫu').waitFor({ state: 'detached' })
+  // With nothing left to say about the paragraph, the card gets out of the way.
+  await card.waitFor({ state: 'detached' })
   await page.locator('.tiptap td').first().click()
   await card.getByRole('button', { name: 'Thêm hàng dưới' }).click()
   assert.equal(await page.locator('.tiptap tr').count(), 2)
@@ -64,7 +78,8 @@ try {
 
   // The lens keeps the LaTeX of the selected block level with it.
   await page.locator('.tiptap h2', { hasText: 'Mô hình' }).click()
-  await page.getByTestId('lens').click()
+  await openMenu(page, 'view')
+  await page.getByRole('menuitem', { name: /^Soi mã LaTeX/ }).click()
   const gap = () => page.evaluate(() => {
     const line = [...globalThis.document.querySelectorAll('.lens .cm-line')].find(node => node.textContent.includes('{Mô hình}'))
     return line ? Math.abs(line.getBoundingClientRect().top - globalThis.document.querySelector('.is-current-block').getBoundingClientRect().top) : Infinity
@@ -91,7 +106,7 @@ try {
   await page.getByTestId('kind-draft').click()
   await page.waitForFunction(() => globalThis.document.querySelector('.is-current-block')?.textContent.startsWith('Mục 3.'))
 
-  // Outline, menus and export dialog.
+  // Outline (a heading inside a quote is not part of it), menus and export dialog.
   const side = page.locator('.sheet-side')
   await side.getByRole('button', { name: 'Kết luận' }).click()
   await page.waitForFunction(() => globalThis.document.querySelector('.is-current-block')?.textContent === 'Kết luận')
@@ -150,10 +165,6 @@ try {
   await page.keyboard.type('Viết ngay')
   await page.locator('.tiptap', { hasText: 'Viết ngay' }).waitFor()
 
-  // The previous interface stays one setting away.
-  await page.locator('.sheet-side').getByRole('button', { name: 'Cài đặt' }).click()
-  await page.getByRole('button', { name: 'Giao diện', exact: true }).last().click()
-  assert.equal(await page.locator('html').getAttribute('data-ui'), 'classic')
   assert.deepEqual(errors, [])
   console.log('Sheet interface passed')
 } finally { await browser?.close(); await server.close() }
