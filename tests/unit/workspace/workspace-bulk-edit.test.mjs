@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createProject, createTask } from '../../../src/services/workspace/WorkspaceData.js'
+import { addTask, createProject, createTask, documentTasks, updateWorkspaceTask } from '../../../src/services/workspace/WorkspaceData.js'
 import { editWorkspaceTasks } from '../../../src/services/workspace/WorkspaceBulkEdit.js'
 
 function workspace() {
@@ -20,6 +20,21 @@ test('several documents are deleted across folders and the rest stays', () => {
   assert.notEqual(next.projects[1].tasks[0].title, 'Bốn')
   assert.equal(next.projects[0].activeTaskId, next.projects[0].tasks[0].id)
   assert.deepEqual(data, before, 'the original workspace is untouched')
+})
+
+test('an empty folder accepts a new document or edits to its blank page', () => {
+  const data = workspace()
+  const empty = editWorkspaceTasks(data, 'delete-task', pick(data, 'Bốn'))
+  const folder = empty.projects[1]
+  assert.deepEqual(documentTasks(folder), [])
+  const blank = createTask()
+  assert.deepEqual(addTask(empty, blank, folder.id).projects[1].tasks, [blank])
+  const moved = editWorkspaceTasks(empty, 'move-task', pick(data, 'Hai'), folder.id).projects[1]
+  assert.deepEqual(moved.tasks.map(task => task.title), ['Hai'])
+  assert.equal(moved.activeTaskId, moved.tasks[0].id)
+  const document = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Viết tiếp' }] }] }
+  const edited = updateWorkspaceTask(empty, folder.id, folder.activeTaskId, { document })
+  assert.deepEqual(documentTasks(addTask(edited, blank, folder.id).projects[1]).map(task => task.document), [document, blank.document])
 })
 
 test('several documents move to one folder; those already there stay', () => {

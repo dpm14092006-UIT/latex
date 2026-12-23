@@ -266,3 +266,7 @@ Người dùng duyệt sáu mục lược bớt sau đợt rà soát giao diện
 - **Theo phản hồi khi dùng thử:** thanh trên thêm danh sách đánh số và nút căn lề; thẻ khối bỏ "Chèn trích dẫn" và ẩn hẳn ở đoạn văn không có ghi chú, lỗi hay chữ đang chọn. Cột bên thu gọn được (nút ô vuông chia đôi hoặc menu Xem → Cột bên), app nhớ lựa chọn.
 - **Kiểm tra trên Windows:** unit đạt; 32/32 test giao diện trình duyệt đạt; desktop smoke, đánh số tiêu đề, phục hồi PDF, gộp PDF và bố cục bản in đạt; `npm run lint` và ngân sách kiến trúc đạt. Một bài PDF được sửa theo việc bỏ thuộc tính `pageCount` của đợt dọn dẹp trước.
 - **Còn lại / giới hạn:** chưa chạy trên macOS. Bảy lỗi từ đợt rà soát chưa sửa, gồm: chèn từ menu khi đang ở màn Mã làm mất phần mã tự sửa; bấm trạng thái PDF khi đối chiếu làm đóng khung PDF.
+
+### Xóa tài liệu ở màn hình chính — Hoàn thành
+
+Xóa tài liệu cuối giữ thư mục và trang trắng cho trình soạn thảo. Màn hình chính không tính trang này là tài liệu cho đến khi người dùng viết tiếp. Đã kiểm tra 57 ca workspace, ESLint và sheet-ui trên Chromium (xóa đơn, xóa nhiều, tải lại). Chưa thử trên bản Electron đóng gói. Giữ nguyên các tài liệu trắng cũ vì không có dấu phân biệt với tài liệu người dùng tự tạo.

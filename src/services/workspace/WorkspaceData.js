@@ -63,6 +63,18 @@ export function createTask(title = 'Tài liệu mới', document = starter) {
   }
 }
 
+// The editor needs a task even when the folder is empty.
+function isEmptyPlaceholder(task) {
+  const blocks = task.document?.content
+  return task.emptyPlaceholder === true && task.title === 'Tài liệu mới' && !task.sourceEdited && !task.sourceDraftBackup &&
+    !task.notes?.length && !task.assets?.length && blocks?.length === 1 &&
+    blocks[0].type === 'paragraph' && !blocks[0].content?.length
+}
+
+export function documentTasks(project) {
+  return project.tasks.filter(task => !isEmptyPlaceholder(task))
+}
+
 export function editWorkspace(workspace, action, projectId, taskId, name = '') {
   const next = structuredClone(workspace)
   const project = next.projects.find(item => item.id === projectId)
@@ -94,7 +106,9 @@ export function editWorkspace(workspace, action, projectId, taskId, name = '') {
       const moved = { ...task, id: makeId('task-') }
       const wasOpen = next.activeProjectId === project.id && project.activeTaskId === task.id
       project.tasks = project.tasks.filter(item => item !== task)
+      target.tasks = documentTasks(target)
       target.tasks.push(moved)
+      if (target.tasks.length === 1) target.activeTaskId = moved.id
       if (wasOpen) {
         target.activeTaskId = moved.id
         next.activeProjectId = target.id
@@ -114,7 +128,7 @@ export function editWorkspace(workspace, action, projectId, taskId, name = '') {
     project.tasks = project.tasks.filter(item => item.id !== taskId)
     // A CV folder exists only while it holds a CV.
     if (!project.tasks.length && isCvProject(project)) return editWorkspace(workspace, 'delete-project', projectId)
-    if (!project.tasks.length) project.tasks = [createTask()]
+    if (!project.tasks.length) project.tasks = [{ ...createTask(), emptyPlaceholder: true }]
     if (!project.tasks.some(item => item.id === project.activeTaskId)) project.activeTaskId = project.tasks[0].id
   }
   if (action === 'delete-project') {
@@ -136,7 +150,7 @@ export function addTask(workspace, task, projectId = workspace.activeProjectId, 
   }
   return {
     ...workspace, activeProjectId: folder.id,
-    projects: workspace.projects.map(item => item === folder ? { ...item, tasks: linkCvTasks([...item.tasks, task], isCvProject(item)), activeTaskId: task.id } : item),
+    projects: workspace.projects.map(item => item === folder ? { ...item, tasks: linkCvTasks([...documentTasks(item), task], isCvProject(item)), activeTaskId: task.id } : item),
   }
 }
 
@@ -198,7 +212,12 @@ export function updateWorkspaceTask(workspace, projectId, taskId, update) {
     ...workspace,
     projects: workspace.projects.map(project => project.id !== projectId ? project : {
       ...project,
-      tasks: project.tasks.map(task => task.id !== taskId ? task : { ...task, ...update }),
+      tasks: project.tasks.map(task => {
+        if (task.id !== taskId) return task
+        const next = { ...task, ...update }
+        if (task.emptyPlaceholder && (update.updatedAt || !isEmptyPlaceholder(next))) delete next.emptyPlaceholder
+        return next
+      }),
     }),
   }
 }

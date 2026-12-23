@@ -177,6 +177,18 @@ try {
   await bar.waitFor({ state: 'detached' })
   assert.equal(await page.locator('.sheet-home').count(), 1, 'Escape leaves the selection before the start screen')
 
+  for (const title of ['Ước lượng sai số', 'Chương hai']) {
+    await page.getByRole('button', { name: 'Thao tác với ' + title }).click()
+    await page.getByRole('menuitem', { name: 'Xóa tài liệu' }).click()
+    await page.locator('.popover-menu-confirm').getByText('Xóa tài liệu', { exact: true }).click()
+    await page.getByRole('button', { name: title, exact: true }).waitFor({ state: 'detached' })
+  }
+  await page.getByText('Thư mục này chưa có tài liệu.').waitFor()
+  await page.reload()
+  await page.locator('.tiptap').waitFor()
+  await page.getByRole('button', { name: 'Về màn hình chính' }).click()
+  await page.getByText('Thư mục này chưa có tài liệu.').waitFor()
+
   await page.getByLabel('Tên tài liệu mới').fill('Báo cáo tháng')
   await page.getByRole('button', { name: 'Bắt đầu viết' }).click()
   await page.waitForFunction(() => globalThis.document.querySelector('[data-testid="doc-title"]')?.value === 'Báo cáo tháng')

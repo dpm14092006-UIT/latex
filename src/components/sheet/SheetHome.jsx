@@ -4,6 +4,7 @@ import HomeSelection from './HomeSelection.jsx'
 import HomeStreams from '../shared/HomeStreams.jsx'
 import PopoverMenu from '../shared/PopoverMenu.jsx'
 import { matchesSearchQuery } from '../../services/editing/TextSearch.js'
+import { documentTasks } from '../../services/workspace/WorkspaceData.js'
 
 const COVER_LENGTH = 2600
 
@@ -47,7 +48,7 @@ function Cover({ row, current, onOpen, menu, picking, picked, onPick }) {
 }
 
 // Start screen: name a new document, or pick one from the shelf.
-export default function SheetHome({ notices, onStream, projects, activeProjectId, activeTaskId, templates, newMenu, onOpen, onCreate, onNewFolder, onAction, onBulk, onOpenSettings, onClose }) {
+export default function SheetHome({ notices, onStream, projects: folders, activeProjectId, activeTaskId, templates, newMenu, onOpen, onCreate, onNewFolder, onAction, onBulk, onOpenSettings, onClose }) {
   const [name, setName] = useState('')
   const [template, setTemplate] = useState('')
   const [folder, setFolder] = useState('')
@@ -66,6 +67,9 @@ export default function SheetHome({ notices, onStream, projects, activeProjectId
     document.addEventListener('keydown', keyboard)
     return () => document.removeEventListener('keydown', keyboard)
   }, [onClose, picked])
+  const projects = useMemo(() => folders.map(project => ({
+    ...project, tasks: documentTasks(project),
+  })), [folders])
   const active = projects.find(project => project.id === folder)
   const rows = useMemo(() => projects.filter(project => !active || project === active)
     .flatMap(project => project.tasks.map(task => ({ project, task })))

@@ -142,6 +142,7 @@ function sanitizeTask(value, seenIds) {
   seenIds.add(value.id)
   return {
     id: value.id,
+    ...(value.emptyPlaceholder === true ? { emptyPlaceholder: true } : {}),
     ...(notes ? { notes } : {}),
     title: typeof value.title === 'string' ? value.title.slice(0, 160) : 'Chưa đặt tên',
     document,
