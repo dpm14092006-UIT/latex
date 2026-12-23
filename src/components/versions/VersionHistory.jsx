@@ -228,11 +228,11 @@ export default function VersionHistory({ currentTask = null, editor = null, run,
           <button type="button" onClick={restoreWorkspace}>Khôi phục toàn bộ không gian làm việc</button>
         </div>}
       </section>
-    </div> : <p className="version-web-note">Lịch sử phiên bản theo từng tài liệu chỉ có trong ứng dụng VietLaTeX Studio trên máy tính (macOS và Windows), nơi app tự lưu tối đa 15 phiên bản. Trên bản trình duyệt, hãy tải gói .vls để giữ một điểm khôi phục và nhập lại khi cần.</p>}
+    </div> : <p className="version-web-note">Lịch sử phiên bản chỉ có trong app trên máy, không có ở chế độ thử giao diện này. Gói .vls bên dưới vẫn dùng được.</p>}
 
     <section className="version-backup" aria-labelledby="version-backup-title">
       <h3 id="version-backup-title">Sao lưu toàn bộ</h3>
-      {desktop && <p>Tên và ghim áp dụng cho toàn bộ không gian làm việc trên máy này. Bản ghim được giữ riêng ngoài 15 phiên bản gần nhất và tiếp tục chiếm dung lượng đến khi bỏ ghim.</p>}
+      {desktop && <p>Tên và ghim áp dụng cho toàn bộ không gian làm việc trên máy này. App giữ 15 bản mới nhất, thêm bản cuối của 12 giờ và 14 ngày làm việc gần nhất. Bản ghim nằm ngoài giới hạn đó và chiếm dung lượng đến khi bỏ ghim.</p>}
       <p>Gói .vls chứa toàn bộ thư mục, tài liệu, ghi chú, công thức, mẫu và tài nguyên. Nhập hoặc khôi phục sẽ thêm bản sao thành thư mục mới.{desktop ? ' Bản tự động được tạo trước khi lưu đè, cách nhau ít nhất hai phút.' : ''}</p>
       <div className="studio-manager-actions">
         <button type="button" onClick={() => run(onExport)}>Tải gói sao lưu .vls</button>

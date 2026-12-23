@@ -154,7 +154,7 @@ export default function ProjectTools({ tool, read, apply, locked, open, close })
       {report.stats.map(row => <p key={row.id}><strong>{row.title}</strong> · {row.skipped || [row.words+' từ', row.math+' công thức', row.tables+' bảng', row.images+' hình'].join(' · ')}</p>)}
       {report.abbreviations.length > 0 && <section aria-labelledby="abbreviation-catalog-title">
         <h4 id="abbreviation-catalog-title">Danh mục từ viết tắt · {report.abbreviations.length}</h4>
-        <p>Tự nhận diện dạng “Tên đầy đủ (ABC)” và “ABC (Tên đầy đủ)” trong chương thuộc bản tổng hợp. Bỏ qua mã, công thức, liên kết, source LaTeX riêng và chương đã loại khỏi bản tổng hợp. Kiểm tra cảnh báo trước khi dùng.</p>
+        <p>Tự nhận diện dạng “Tên đầy đủ (ABC)” và “ABC (Tên đầy đủ)” trong chương thuộc bản tổng hợp. Bỏ qua mã, công thức, liên kết, mã LaTeX riêng và chương đã loại khỏi bản tổng hợp. Kiểm tra cảnh báo trước khi dùng.</p>
         <button type="button" className="sheet-outline" onClick={() => downloadAbbreviations(report.abbreviations)}>Tải danh mục LaTeX</button>
         {report.abbreviations.length > 200 && <p>Đang hiển thị 200 mục đầu tiên. Tệp tải xuống chứa các mục đã nhận diện.</p>}
         <ul>{report.abbreviations.slice(0, 200).map(row => <li key={row.acronym}>

@@ -42,7 +42,11 @@ export default function VersionTimeline({ task, onClose, onCompare, onRestoreCop
         const result = findTaskInBackup(await window.desktopAPI.readBackup(version.id), taskRef.current.id, taskRef.current.title)
         entry = { task: result?.task || null, sameNameOnly: result?.match === 'title' }
       }
-      catch (cause) { entry = { error: cause.message || 'Không đọc được phiên bản này.' } }
+      catch (cause) {
+        // Coming back to this version reads it again.
+        reading.current.delete(version.id)
+        entry = { error: cause.message || 'Không đọc được phiên bản này.' }
+      }
       setFound(previous => ({ ...previous, [version.id]: entry }))
     }, SETTLE)
     return () => window.clearTimeout(timer)

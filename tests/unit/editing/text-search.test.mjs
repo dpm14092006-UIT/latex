@@ -34,6 +34,20 @@ test('matches never cross inline objects or paragraphs', () => {
   assert.equal(findTextMatches(doc, '').length, 0)
 })
 
+test('emoji and mathematical letters before a match do not shift its range', () => {
+  const doc = schema.node('doc', null, [paragraph(text('😀 𝑥𝑦 nghiệm số'))])
+  const [match] = findTextMatches(doc, 'nghiệm')
+  assert.equal(doc.textBetween(match.from, match.to), 'nghiệm')
+})
+
+test('a query may be limited to its exact case and to whole words', () => {
+  const doc = schema.node('doc', null, [paragraph(text('An toàn, an-ten, ẩn, Lan và an'))])
+  const found = options => findTextMatches(doc, 'an', options).map(match => match.from)
+  assert.deepEqual(found(), [1, 10, 23, 29])
+  assert.deepEqual(found({ matchCase: true }), [10, 23, 29])
+  assert.deepEqual(found({ wholeWord: true }), [1, 10, 29])
+})
+
 test('name search ignores case and Vietnamese diacritics', () => {
   assert.equal(foldSearchText('  Tài liệu ĐỒ ÁN  '), 'tai lieu do an')
   assert.equal(matchesSearchQuery('Tài liệu tham khảo', 'tai lieu'), true)

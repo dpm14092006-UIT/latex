@@ -18,7 +18,7 @@ export default function LatexSourcePane({ sourceOnly = false, readOnly = false, 
         <div className="studio-panel-title">
           <strong>LaTeX</strong>
           <span className="studio-panel-meta">{lineCount} dòng</span>
-          <span className="studio-panel-status" data-tone={sourceEdited ? 'busy' : 'ready'} role="status">{sourceEdited ? 'Source riêng' : 'Đồng bộ bản thảo'}</span>
+          <span className="studio-panel-status" data-tone={sourceEdited ? 'busy' : 'ready'} role="status">{sourceEdited ? 'Mã riêng' : 'Đồng bộ bản thảo'}</span>
         </div>
         <div className="studio-panel-actions">
           <button type="button" className="btn btn--sm btn--icon" onClick={copy} title={copyState === 'Sao chép' ? 'Sao chép mã LaTeX' : copyState} aria-label="Sao chép mã LaTeX"><Copy size={13} /></button>

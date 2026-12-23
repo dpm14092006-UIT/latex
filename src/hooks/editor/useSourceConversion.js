@@ -79,7 +79,7 @@ export function useSourceConversion({
     }
     const result = reconcileSource(sourceDraft, images, imageAnchors)
     setImageSourceWarning(result.unplacedImages.length
-      ? `Không thể xác định vị trí của ${result.unplacedImages.join(', ')} trong Source riêng vì không tìm thấy đoạn văn bản quanh ảnh. Ảnh vẫn ở bản thảo nhưng chưa được đưa vào PDF. Hãy khôi phục source tự sinh hoặc thêm \\includegraphics tại vị trí mong muốn.`
+      ? `Không thể xác định vị trí của ${result.unplacedImages.join(', ')} trong mã LaTeX riêng vì không tìm thấy đoạn văn bản quanh ảnh. Ảnh vẫn ở bản thảo nhưng chưa được đưa vào PDF. Hãy dùng lại bản thảo hoặc thêm \\includegraphics tại vị trí mong muốn.`
       : '')
     if (result.source !== sourceDraft) setSourceDraft(result.source)
   }, [sourceEdited, sourceDraft, images, imageAnchors, setSourceDraft])

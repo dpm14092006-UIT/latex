@@ -68,7 +68,7 @@ try {
     })
   })
   const runningVersion = await app.evaluate(({ app }) => app.getVersion())
-  assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle()), `Viết & Công thức — ${runningVersion}`)
+  assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle()), `VietLaTeX Studio ${runningVersion}`)
   page.on('pageerror', error => errors.push(error.message))
   if (process.env.VIETLATEX_TEST_PACKAGED_RENDERER === 'true') assert.equal(new URL(page.url()).protocol, 'vietlatex:')
   await page.getByTestId('doc-title').waitFor({ timeout: 30_000 })

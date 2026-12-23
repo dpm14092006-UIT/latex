@@ -121,7 +121,7 @@ test('selected chapter compilation uses its own document setup and excludes othe
   assert.deepEqual(all.document.content.map(node => node.type), ['paragraph', 'pageBreak', 'paragraph'])
   assert.equal(all.sourceTrusted, false)
   assert.deepEqual(all.errors, [
-    '“Mở đầu” đang dùng source riêng. Chuyển sang “Dùng lại bản thảo” trong tab đó trước khi tổng hợp.',
+    '“Mở đầu” đang dùng mã LaTeX riêng. Chuyển sang “Dùng lại bản thảo” trong tab đó trước khi tổng hợp.',
     'Tài nguyên “notes.txt” có nội dung khác nhau giữa các tab.',
     'Trích dẫn “repeated” có nội dung khác nhau giữa các tab.',
   ])

@@ -10,7 +10,6 @@ export function useTheme(store, workspaceTheme) {
   const toggleTheme = useCallback(() => setTheme(value => value === 'dark' ? 'light' : 'dark'), [])
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#000000' : '#f3f4f9')
     store.writeText('latex-theme', theme)
     store.writeText('latex-theme-default-migrated', '1')
   }, [theme, store])
