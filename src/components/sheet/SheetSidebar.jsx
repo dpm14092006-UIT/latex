@@ -3,7 +3,6 @@ import { ArrowLeft, ChevronDown, FileText, Layers, PanelLeft, Settings2 } from '
 import PopoverMenu from '../shared/PopoverMenu.jsx'
 import PdfPageCanvas from '../pdf/PdfPageCanvas.jsx'
 import { DocumentMenu } from './SheetHeader.jsx'
-import { headingNumbers } from '../../editor/HeadingNumbers.js'
 import { useSpellingCount } from '../../hooks/sheet/useSpellingCount.js'
 import { cvGroups, isCvProject } from '../../services/workspace/CvWorkspace.js'
 
@@ -20,18 +19,16 @@ function folderItems({ project, activeTaskId, title, summary, onSelect, onSummar
   ]
 }
 
-export function mapItems({ outline, ieee, onJump, ...folder }) {
-  const numbers = headingNumbers(outline.map(({ level, label }) => ({ level, text: label })), ieee)
-  const headings = outline.map((heading, index) => ({ label: `${'\u2003'.repeat(heading.level - 1)}${numbers[index]} ${heading.label}`, run: () => onJump(index) }))
+export function mapItems({ outline, onJump, ...folder }) {
+  const headings = outline.map((heading, index) => ({ label: `${'\u2003'.repeat(heading.level - 1)}${heading.label}`, run: () => onJump(index) }))
   return [...headings, ...(headings.length ? ['separator'] : []), ...folderItems(folder)]
 }
 
 // The side column reads like a title page: name of the document, its contents,
 // then what the printed copy looks like and what is left to check.
-export default function SheetSidebar({ readOnly, title, onTitleChange, saved, savedAt, menus, onHome, onHide, project, activeTaskId, summary, onSelect, onSummary, pdf, stale, page, onOpenPage, outline, ieee, document, selected, onJump, status }) {
+export default function SheetSidebar({ readOnly, title, onTitleChange, saved, savedAt, menus, onHome, onHide, project, activeTaskId, summary, onSelect, onSummary, pdf, stale, page, onOpenPage, outline, document, selected, onJump, status }) {
   const spelling = useSpellingCount(status.margin)
   const current = useMemo(() => (document?.content || []).slice(0, selected + 1).filter(node => node.type === 'heading').length - 1, [document, selected])
-  const numbers = useMemo(() => headingNumbers(outline.map(({ level, label }) => ({ level, text: label })), ieee), [outline, ieee])
   const siblings = folderItems({ project, activeTaskId, title, summary, onSelect, onSummary })
   const isCv = isCvProject(project)
   const shown = pdf ? Math.max(1, Math.min(pdf.numPages, page)) : 0
@@ -49,7 +46,7 @@ export default function SheetSidebar({ readOnly, title, onTitleChange, saved, sa
     {isCv ? <nav className="side-outline" aria-label="Các bản CV">
       {versionsOf(project).map(task => <button type="button" key={task.id} aria-current={task.id === activeTaskId ? 'true' : undefined} data-level={task.cvBase ? 2 : 1} title={task.cvBase ? 'Bản theo vị trí' : 'CV gốc'} onClick={() => onSelect(project.id, task.id)}>{task.cvBase && <i />}<span>{(task.id === activeTaskId ? title : task.title) || 'Chưa đặt tên'}</span></button>)}
     </nav> : <nav className="side-outline" aria-label="Mục lục bản thảo">
-      {outline.map((heading, index) => <button type="button" key={index} aria-current={index === current ? 'true' : undefined} data-level={heading.level} title={heading.label} onClick={() => onJump(index)}><i>{numbers[index]}</i><span>{heading.label}</span></button>)}
+      {outline.map((heading, index) => <button type="button" key={index} aria-current={index === current ? 'true' : undefined} data-level={heading.level} title={heading.label} onClick={() => onJump(index)}><span>{heading.label}</span></button>)}
       {!outline.length && <p>Mục lục hiện ở đây khi bạn thêm tiêu đề.</p>}
     </nav>}
     <div className="side-print">

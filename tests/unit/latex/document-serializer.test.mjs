@@ -103,9 +103,9 @@ test('built-in research templates preserve report chapters and journal heading a
 
   const reportLatex = toLatex(document, 'Báo cáo nghiên cứu', report.source, settings).latex
   assert.match(reportLatex, /\\documentclass\[12pt,a4paper\]\{report\}/)
-  assert.equal((reportLatex.match(/\\chapter\{Giới thiệu\}/g) || []).length, 1)
-  assert.match(reportLatex, /\\section\{Phương pháp\}/)
-  assert.match(reportLatex, /\\subsection\{Thiết kế nghiên cứu\}/)
+  assert.equal((reportLatex.match(/\\chapter\*\{Giới thiệu\}/g) || []).length, 1)
+  assert.match(reportLatex, /\\section\*\{Phương pháp\}/)
+  assert.match(reportLatex, /\\subsection\*\{Thiết kế nghiên cứu\}/)
   assert.match(reportLatex, /\\printbibliography/)
 
   const articleDocument = { ...document, content: [
@@ -114,10 +114,14 @@ test('built-in research templates preserve report chapters and journal heading a
   ] }
   const articleLatex = toLatex(articleDocument, 'Bài báo', article.source, settings).latex
   assert.match(articleLatex, /\\documentclass\[12pt,a4paper\]\{article\}/)
-  assert.equal((articleLatex.match(/\\section\{Introduction\}/g) || []).length, 1)
-  assert.match(articleLatex, /\\subsection\{Phương pháp\}/)
+  assert.equal((articleLatex.match(/\\section\*\{Introduction\}/g) || []).length, 1)
+  assert.match(articleLatex, /\\subsection\*\{Phương pháp\}/)
 
   for (const template of [ieeeJournal, ieeeConference]) {
+    const manual = { type: 'heading', attrs: { level: 2, label: 'sec:data' }, content: [text('3.1 Satellite Observational Data')] }
+    const numbered = toLatex({ type: 'doc', content: [manual] }, 'Survey', template.source).latex
+    assert.match(numbered, /\\subsection\*\{3\.1 Satellite Observational Data\}/)
+    assert.match(numbered, /\\vietlatextablelabel\{3\.1\}\{sec:data\}/)
     const latex = toLatex(document, 'Bài IEEE', template.source, settings).latex
     assert.match(latex, /\\documentclass\[[^\]]+\]\{IEEEtran\}/)
     assert.match(latex, /\\bibliographystyle\{IEEEtran\}/)
@@ -294,7 +298,7 @@ test('hard breaks and list items cannot be misparsed by TeX', () => {
   assert.ok(latex.includes('\\leavevmode\\newline \n[1] x'))
   assert.doesNotMatch(latex, /\\\\\n\[/)
   assert.ok(latex.includes('\\item\\relax [a] b'))
-  assert.ok(body([{ type: 'heading', attrs: { level: 1 }, content: [text('A'), { type: 'hardBreak' }, text('B')] }]).includes('\\section{A B}'))
+  assert.ok(body([{ type: 'heading', attrs: { level: 1 }, content: [text('A'), { type: 'hardBreak' }, text('B')] }]).includes('\\section*{A B}'))
 })
 
 test('justified and left paragraphs are emitted as normal paragraphs', () => {
@@ -357,8 +361,8 @@ test('an isolated 3.1.1 heading preserves its explicit number and a semantic ref
   const original = structuredClone(document)
   const latex = toLatex(document, '3. Data').latex
   assert.match(latex, /\\setcounter\{section\}\{3\}\n\\setcounter\{subsection\}\{1\}\n\\setcounter\{subsubsection\}\{0\}\n\\subsubsection\{Night time light\}\\label\{sec:night\}/)
-  assert.match(latex, /\\subsubsection\{Next measurement\}/)
-  assert.doesNotMatch(latex, /\\subsubsection\*|\\subsubsection\{3\.1\.1/)
+  assert.match(latex, /\\subsubsection\*\{Next measurement\}/)
+  assert.doesNotMatch(latex, /\\subsubsection\{3\.1\.1/)
   assert.deepEqual(document, original, 'export must not rewrite the saved draft')
 })
 

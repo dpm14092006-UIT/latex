@@ -57,7 +57,7 @@ test('moving chapters preserves cross-reference labels and compiling one selecte
   assert.deepEqual(all.errors, [])
   const latex = toLatex(all.document, all.title, undefined, all.settings).latex
   assert.ok(latex.indexOf('Chương 2') < latex.indexOf('Chương 1'))
-  assert.match(latex, /\\label\{chapter:second\}/)
+  assert.match(latex, /\\vietlatextablelabel\{Chương 2\}\{chapter:second\}/)
   assert.match(latex, /\\ref\{chapter:first\}/)
 
   const firstChapter = moved.tasks.find(task => task.title === 'Mở đầu')

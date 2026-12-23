@@ -270,3 +270,7 @@ Người dùng duyệt sáu mục lược bớt sau đợt rà soát giao diện
 ### Xóa tài liệu ở màn hình chính — Hoàn thành
 
 Xóa tài liệu cuối giữ thư mục và trang trắng cho trình soạn thảo. Màn hình chính không tính trang này là tài liệu cho đến khi người dùng viết tiếp. Đã kiểm tra 57 ca workspace, ESLint và sheet-ui trên Chromium (xóa đơn, xóa nhiều, tải lại). Chưa thử trên bản Electron đóng gói. Giữ nguyên các tài liệu trắng cũ vì không có dấu phân biệt với tài liệu người dùng tự tạo.
+
+### Số mục thủ công — Hoàn thành
+
+Chọn một đoạn hoặc tiêu đề rồi dùng Số mục, hoặc bấm # hay số ở lề để đặt, sửa và bỏ số. Hỗ trợ ba cấp số thập phân, mỗi cấp tối đa ba chữ số. Tiêu đề chưa đặt số không còn tự tăng trong bản thảo, dàn ý và LaTeX sinh từ bản thảo. Không sửa mã LaTeX riêng. Đã kiểm tra lint, kiến trúc, build, sheet-ui trên Chromium và test:unit (568 đạt, 3 bỏ qua trên Windows, 0 lỗi). Kiểm tra đầu ra LaTeX bằng mã nguồn, chưa đối chiếu PDF đã biên dịch.

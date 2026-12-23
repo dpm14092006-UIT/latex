@@ -181,7 +181,7 @@ export function toLatex(doc, title, templateSource = defaultDocumentTemplate, do
   const draftIndexes = draftBlockIndexes(spaced?.content || [], blocks)
   const hasCitations = citationOccurrences(normalized).some(keys => keys.length > 0)
   const manualCitationReuse = prepareManualCitationReuse(normalized, settings.bibliography, citationStyle)
-  const context = { images: [], settings, citationStyle, twoColumn: /IEEEtran|twocolumn/.test(source), chaptered, tableIndex: 0, tableLabels: new Set(), ...manualCitationReuse }
+  const context = { images: [], settings, citationStyle, ieee: source.includes('IEEEtran'), twoColumn: /IEEEtran|twocolumn/.test(source), chaptered, tableIndex: 0, tableLabels: new Set(), ...manualCitationReuse }
   const needsAutomaticBibliography = Boolean(settings.bibliography.trim() && hasCitations && !context.reusesManualBibliography)
   let inManualBibliography = false
   const pieces = blocks.map((node, index) => {

@@ -1,3 +1,4 @@
+import HeadingNumberTool from './HeadingNumberTool.jsx'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { EditorContent, useEditorState } from '@tiptap/react'
@@ -214,6 +215,7 @@ export default function EditorPane({
               <option value="heading-2">Tiêu đề 2</option>
               <option value="heading-3">Tiêu đề 3</option>
             </select>
+            <HeadingNumberTool editor={editor} readOnly={readOnly} />
           </RibbonGroup>
           <ToolDivider />
           <RibbonGroup label="Định dạng chữ">

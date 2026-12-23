@@ -183,9 +183,10 @@ ${graphic}${captionLine}
       const inferred = inferredHeading(node)
       const isBibliographyHeading = isBibliographyHeadingNode(node)
       const keepLiteralNumber = inferred?.kind === 'numbered'
-        && (!inferred.automaticNumbering || inferred.depth > 3 || isBibliographyHeading)
+        && (context.ieee || !inferred.automaticNumbering || inferred.depth > 3 || isBibliographyHeading)
       const baseCommand = commands[node.attrs?.level] || 'paragraph'
-      const command = isBibliographyHeading || keepLiteralNumber
+      const unnumbered = inferred?.kind !== 'numbered' || keepLiteralNumber
+      const command = isBibliographyHeading || unnumbered
         ? `${isBibliographyHeading ? (context.chaptered ? 'chapter' : 'section') : baseCommand}*`
         : baseCommand
       const headingContent = inferred?.kind === 'numbered' && !keepLiteralNumber
@@ -199,9 +200,13 @@ ${graphic}${captionLine}
         : ''
       const hasFootnote = headingContent.some(child => child.type === 'footnote')
       const shortText = hasFootnote ? headingContent.filter(child => child.type !== 'footnote').map(child => nodeLatex(child, { ...context, inHeading: true })).join('') : headingText
-      const tocEntry = keepLiteralNumber ? `\\addcontentsline{toc}{${baseCommand}}{${shortText}}` : ''
+      const tocEntry = unnumbered && !isBibliographyHeading ? `\\addcontentsline{toc}{${baseCommand}}{${shortText}}` : ''
       const shortArgument = hasFootnote && !command.endsWith('*') ? `[${shortText}]` : ''
-      return counters + '\\' + command + `${shortArgument}{${headingText}}${tocEntry}${safeLabel(node.attrs?.label) ? `\\label{${safeLabel(node.attrs.label)}}` : ''}\n\n`
+      const label = safeLabel(node.attrs?.label)
+      const anchor = !label ? '' : unnumbered
+        ? `\\vietlatextablelabel{${inferred?.numbers?.join('.') || latexEscape(textIn(node))}}{${label}}`
+        : `\\label{${label}}`
+      return counters + '\\' + command + `${shortArgument}{${headingText}}${tocEntry}${anchor}\n\n`
     }
     case 'bulletList':
       return String.raw`\begin{itemize}

@@ -6,7 +6,6 @@ import PopoverMenu from '../shared/PopoverMenu.jsx'
 import { FONT_SIZES, HIGHLIGHT_COLORS, TEXT_COLORS } from '../../services/document/RichTextFormats.js'
 import { locateQuote } from '../../services/document/DraftNotes.js'
 import { TABLE_MENU } from '../../editor/TableCommands.js'
-import { createHeadingNumbersPlugin, numbersKey } from '../../editor/HeadingNumbers.js'
 import { renameLabel } from '../../editor/ReferenceNumbers.js'
 import { blockElement, blockPosition, createCurrentBlockPlugin, currentBlock, currentBlockKey, selectBlock } from '../../editor/CurrentBlock.js'
 
@@ -63,7 +62,7 @@ const pillText = ({ issue, spelling, notes }) => issue ? `Lỗi dòng ${issue.li
     : notes.length === 1 ? 'Ghi chú' : `${notes.length} ghi chú`
 
 /** Properties, suggestions and errors beside the selected block; short pills beside the others. */
-export default function BlockCard({ editor, stageRef, paperRef, format, zoom, hidden, ieee, margin, notes, document, issue, onResolveNote, onOpenNotes, onShowIssue, onAi, onFormat, onOpenTableLibrary, onOpenLink, onClearFormat }) {
+export default function BlockCard({ editor, stageRef, paperRef, format, zoom, hidden, margin, notes, document, issue, onResolveNote, onOpenNotes, onShowIssue, onAi, onFormat, onOpenTableLibrary, onOpenLink, onClearFormat }) {
   const block = useEditorState({ editor, selector: currentBlock })
   const { blocks, openSpelling } = useFindings({ editor, margin, notes, document, issue })
   const [docked, setDocked] = useState(false)
@@ -78,11 +77,6 @@ export default function BlockCard({ editor, stageRef, paperRef, format, zoom, hi
     editor.registerPlugin(createCurrentBlockPlugin())
     return () => { if (!editor.isDestroyed) editor.unregisterPlugin(currentBlockKey) }
   }, [editor])
-
-  useEffect(() => {
-    editor.registerPlugin(createHeadingNumbersPlugin(ieee))
-    return () => { if (!editor.isDestroyed) editor.unregisterPlugin(numbersKey) }
-  }, [editor, ieee])
 
   const measure = useCallback(() => {
     const stage = stageRef.current, paper = paperRef.current

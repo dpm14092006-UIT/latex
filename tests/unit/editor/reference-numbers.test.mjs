@@ -30,17 +30,16 @@ const doc = (...blocks) => schema.node('doc', null, blocks)
 const numbers = (document, options) => numberReferences(document, options).targets.map(target => target.number)
 
 test('targets get the number LaTeX prints for \\ref', () => {
-  const document = doc(h('Mở đầu'), h('Phạm vi', 2), eq('a=b', 'eq:a'), eq('c=d'), schema.node('blockquote', null, [eq('e=f', 'eq:e')]), h('Kết quả'), h('Tài liệu tham khảo'),
+  const document = doc(h('1 Mở đầu'), h('1.1 Phạm vi', 2), eq('a=b', 'eq:a'), eq('c=d'), schema.node('blockquote', null, [eq('e=f', 'eq:e')]), h('2 Kết quả'), h('Tài liệu tham khảo'),
     schema.node('imageBlock', { caption: 'Figure 4. Sơ đồ' }), schema.node('table', { tableNumber: 'II', caption: 'Số liệu' }, p()))
   // An unlabelled formula shows the number it would get once it is referred to.
   assert.deepEqual(numbers(document), ['1', '1.1', '1', '2', '2', '2', '4', 'II'])
   assert.deepEqual(numbers(document, { numberedEquations: true }), ['1', '1.1', '1', '2', '3', '2', '4', 'II'])
-  assert.deepEqual(numbers(document, { ieee: true }).slice(0, 2), ['I', 'I-A'])
-  assert.deepEqual(numberReferences(document).targets.map(target => target.name), ['Mở đầu', 'Phạm vi', 'a=b', 'c=d', 'e=f', 'Kết quả', 'Sơ đồ', 'Số liệu'])
+  assert.deepEqual(numberReferences(document).targets.map(target => target.name), ['1 Mở đầu', '1.1 Phạm vi', 'a=b', 'c=d', 'e=f', '2 Kết quả', 'Sơ đồ', 'Số liệu'])
 })
 
 test('formulas and footnotes start again in each chapter of a report', () => {
-  const document = doc(h('Một'), eq('a', 'eq:a'), p('x', note('n1'), note('n2')), h('Hai'), h('Mục', 2), eq('b', 'eq:b'), eq('c\\tag{*}', 'eq:c'), p('y', note('n3')))
+  const document = doc(h('1 Một'), eq('a', 'eq:a'), p('x', note('n1'), note('n2')), h('2 Hai'), h('2.1 Mục', 2), eq('b', 'eq:b'), eq('c\\tag{*}', 'eq:c'), p('y', note('n3')))
   assert.deepEqual(numbers(document, { chaptered: true }), ['1', '1.1', '2', '2.1', '2.1', '*'])
   assert.deepEqual(numberReferences(document, { chaptered: true }).footnotes.map(item => item.number), [1, 2, 1])
   assert.deepEqual(numberReferences(document).footnotes.map(item => item.number), [1, 2, 3])
@@ -49,7 +48,7 @@ test('formulas and footnotes start again in each chapter of a report', () => {
 })
 
 test('a number typed in the heading is the number a reference shows', () => {
-  assert.deepEqual(numbers(doc(h('3.2 Phương pháp', 2), h('Dữ liệu', 3), h('Tiếp', 2))), ['3.2', '3.2.1', '3.3'])
+  assert.deepEqual(numbers(doc(h('3.2 Phương pháp', 2), h('Dữ liệu', 3), h('Tiếp', 2))), ['3.2', '', ''])
 })
 
 test('referring to an unlabelled target labels it in the same step', () => {
