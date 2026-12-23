@@ -263,6 +263,6 @@ Người dùng duyệt sáu mục lược bớt sau đợt rà soát giao diện
 - **Bỏ ngăn "Thư mục và mục lục".** Khi không có cột bên, nút cạnh tên tài liệu mở menu mục lục và tài liệu cùng thư mục. Quản lý thư mục nằm ở màn hình chính.
 - **Gọn:** thẻ khối bỏ kiểu đoạn, căn lề, danh sách (còn ở thanh trên và menu Định dạng); thanh dưới bỏ số khối, dòng LaTeX, số công thức; "Trang và tác giả" bỏ khỏi menu Định dạng; bỏ nút đổi nền ở cột bên, màn hình chính và menu trạng thái (còn ở menu Xem và Cài đặt; chế độ tập trung và CV giữ nút).
 - **Trạng thái PDF:** chưa tạo, chưa cập nhật, đã cập nhật, đang tạo, có lỗi.
-- **Theo phản hồi khi dùng thử:** thanh trên thêm danh sách đánh số và nút căn lề; thẻ khối bỏ "Chèn trích dẫn". Cột bên thu gọn được (nút ô vuông chia đôi hoặc menu Xem → Cột bên), app nhớ lựa chọn.
+- **Theo phản hồi khi dùng thử:** thanh trên thêm danh sách đánh số và nút căn lề; thẻ khối bỏ "Chèn trích dẫn" và ẩn hẳn ở đoạn văn không có ghi chú, lỗi hay chữ đang chọn. Cột bên thu gọn được (nút ô vuông chia đôi hoặc menu Xem → Cột bên), app nhớ lựa chọn.
 - **Kiểm tra trên Windows:** unit đạt; 32/32 test giao diện trình duyệt đạt; desktop smoke, đánh số tiêu đề, phục hồi PDF, gộp PDF và bố cục bản in đạt; `npm run lint` và ngân sách kiến trúc đạt. Một bài PDF được sửa theo việc bỏ thuộc tính `pageCount` của đợt dọn dẹp trước.
 - **Còn lại / giới hạn:** chưa chạy trên macOS. Bảy lỗi từ đợt rà soát chưa sửa, gồm: chèn từ menu khi đang ở màn Mã làm mất phần mã tự sửa; bấm trạng thái PDF khi đối chiếu làm đóng khung PDF.
