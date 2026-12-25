@@ -99,8 +99,6 @@ try {
     await delay(100)
   }
   await closeApp()
-  const persisted = JSON.parse(await readFile(join(userData, 'workspace-v1.json'), 'utf8'))
-  assert.equal(persisted.projects[0].tasks[0].settings.spellcheck.locale, 'en-GB')
   app = await launch()
   page = await app.firstWindow()
   page.on('pageerror', error => pageErrors.push(error.message))
