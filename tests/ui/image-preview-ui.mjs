@@ -65,6 +65,14 @@ try {
     }), errors)
     throw error
   }
+  // The page settles just after opening; a slow machine can still be laying it out when the first image arrives.
+  await stage.evaluate(async node => {
+    let height = 0, since = performance.now()
+    while (performance.now() - since < 750) {
+      if (node.scrollHeight !== height) { height = node.scrollHeight; since = performance.now() }
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
+  })
   const scanStarted = await page.evaluate(() => performance.now())
   const initialState = await stage.evaluate(node => ({
     height: node.scrollHeight,
