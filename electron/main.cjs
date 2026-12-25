@@ -24,7 +24,7 @@ ignoreClosedLogOutput()
 
 protocol.registerSchemesAsPrivileged([{
   scheme: APP_SCHEME.slice(0, -1),
-  privileges: { standard: true, secure: true, supportFetchAPI: true },
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
 }])
 
 const RENDERER_URL = process.env.ELECTRON_RENDERER_URL || 'http://127.0.0.1:5176'
@@ -139,6 +139,8 @@ function registerRendererProtocol() {
     distDir: DESKTOP_DIST,
     fetchFile: filePath => net.fetch(pathToFileURL(filePath).href),
     readPicture: async hash => workspaceDatabase?.readFile(hash),
+    // The development page has another origin.
+    pageOrigin: usesBuiltRenderer() ? '' : new URL(RENDERER_URL).origin,
   }))
 }
 

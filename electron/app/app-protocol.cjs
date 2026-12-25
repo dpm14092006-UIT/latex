@@ -28,7 +28,7 @@ function resolveRendererAssetPath(distDir, rawUrl) {
 const PICTURE_PATH = /^\/picture\/([0-9a-f]{64})$/
 const PICTURE_TYPES = new Set(['image/png', 'image/jpeg'])
 
-function createRendererProtocolHandler({ distDir, fetchFile, readPicture = async () => null, ResponseClass = Response }) {
+function createRendererProtocolHandler({ distDir, fetchFile, readPicture = async () => null, pageOrigin = '', ResponseClass = Response }) {
   return async function handleRendererRequest(request) {
     if (request.method !== 'GET') return new ResponseClass('Method not allowed', { status: 405 })
 
@@ -37,7 +37,7 @@ function createRendererProtocolHandler({ distDir, fetchFile, readPicture = async
     if (hash) {
       const picture = await readPicture(hash)
       if (!picture || !PICTURE_TYPES.has(picture.mediaType)) return new ResponseClass('Not found', { status: 404 })
-      return new ResponseClass(picture.bytes, { headers: { 'Content-Type': picture.mediaType, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=31536000, immutable' } })
+      return new ResponseClass(picture.bytes, { headers: { 'Content-Type': picture.mediaType, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=31536000, immutable', ...(pageOrigin ? { 'Access-Control-Allow-Origin': pageOrigin } : {}) } })
     }
 
     const assetPath = resolveRendererAssetPath(distDir, request.url)
