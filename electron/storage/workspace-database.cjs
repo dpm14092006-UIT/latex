@@ -46,7 +46,7 @@ function createWorkspaceDatabase({ client, files, journal }) {
       const { found, value, body } = await first.catch(error => {
         // A program that just died says nothing about the database.
         if (error.kind === 'stopped') return read()
-        if (error.kind === 'damaged') return read(true)
+        if (error.kind === 'damaged' || error.kind === 'failed') return read(true)
         throw error
       })
       if (!active) importing = importBackups()

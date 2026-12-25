@@ -105,8 +105,12 @@ pub fn list<T: AsRef<str>>(items: impl IntoIterator<Item = T>) -> String {
     text
 }
 
+/// With a checksum of the text, which `decompress` compares: SQLite only
+/// notices damage to the shape of its pages, not to what is in them.
 pub fn compress(text: &str) -> Result<Vec<u8>> {
-    Ok(zstd::bulk::compress(text.as_bytes(), 3)?)
+    let mut compressor = zstd::bulk::Compressor::new(3)?;
+    compressor.include_checksum(true)?;
+    Ok(compressor.compress(text.as_bytes())?)
 }
 
 pub fn decompress(bytes: &[u8]) -> Result<String> {

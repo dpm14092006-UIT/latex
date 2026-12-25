@@ -10,7 +10,7 @@ use crate::store::sql;
 
 /// More than this and reading a document would get slower than writing it.
 const MAX_EDITS: i64 = 200;
-const MAX_BYTES: i64 = 256 * 1024;
+const MAX_BYTES: i64 = 128 * 1024;
 
 /// `size` is the number of blocks afterwards, so a wrong edit is refused when it
 /// arrives and not when the document is read.
@@ -49,12 +49,13 @@ pub fn add(db: &Connection, document: &str, revision: i64, raw: &str) -> Result<
     let refused = || StoreError::Incomplete(format!("bản trước của tài liệu {document}"));
     let base: Option<i64> = json::object(raw).and_then(|fields| fields.get("base")?.parse().ok());
     let edit = Edit::parse(raw).ok_or_else(refused)?;
-    let last: Option<String> = db
+    let last = db
         .prepare_cached(
             "SELECT patch FROM edit WHERE document_id = ?1 ORDER BY revision DESC LIMIT 1",
         )?
-        .query_row([document], |row| row.get(0))
-        .optional()?;
+        .query_row([document], |row| Ok(decompress(row.get_ref(0)?.as_blob()?)))
+        .optional()?
+        .transpose()?;
     let blocks = match &last {
         Some(last) => Edit::parse(last).map(|edit| edit.size),
         None => body(db, document)?.and_then(|body| {
@@ -66,7 +67,7 @@ pub fn add(db: &Connection, document: &str, revision: i64, raw: &str) -> Result<
         return Err(refused());
     }
     db.prepare_cached("INSERT INTO edit (document_id, revision, patch) VALUES (?1, ?2, ?3)")?
-        .execute((document, revision, raw))?;
+        .execute((document, revision, compress(raw)?))?;
     let (count, bytes): (i64, i64) = db
         .prepare_cached("SELECT count(*), sum(length(patch)) FROM edit WHERE document_id = ?1")?
         .query_row([document], |row| Ok((row.get(0)?, row.get(1)?)))?;
@@ -96,8 +97,8 @@ pub fn body(db: &Connection, document: &str) -> Result<Option<String>> {
     };
     let edits = db
         .prepare_cached(sql::EDITS)?
-        .query_map([document], |row| row.get(0))?
-        .collect::<std::result::Result<Vec<String>, _>>()?;
+        .query_map([document], |row| Ok(decompress(row.get_ref(0)?.as_blob()?)))?
+        .collect::<std::result::Result<Result<Vec<String>>, _>>()??;
     if edits.is_empty() {
         return Ok(Some(whole));
     }

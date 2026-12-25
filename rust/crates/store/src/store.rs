@@ -85,13 +85,14 @@ impl Store {
         Ok(Self { db })
     }
 
-    /// Reads every page, but does not compare indexes with their tables.
-    pub fn quick_check(&self) -> Result<()> {
-        quick_check(&self.db)
-    }
-
-    /// Reads the whole file: every page, index, and link between tables.
+    /// Reads the whole file: every page, index, and link between tables. A name
+    /// in the definition of a table can be damaged while its page is whole, and
+    /// then every query fails, so the definitions are compared with new ones.
     pub fn check(&self) -> Result<()> {
+        let new = Self::prepare(Connection::open_in_memory()?)?;
+        if definitions(&self.db)? != definitions(&new.db)? {
+            return Err(StoreError::Damaged("định nghĩa bảng bị đổi".into()));
+        }
         let answer: String = self
             .db
             .query_row("PRAGMA integrity_check(1)", [], |row| row.get(0))?;
@@ -104,6 +105,19 @@ impl Store {
             ));
         }
         Ok(())
+    }
+
+    /// Like `check`, and makes the indexes again if that is all that is wrong:
+    /// they hold nothing that the tables do not.
+    pub(crate) fn repair(&self) -> Result<()> {
+        match self.check() {
+            Err(StoreError::Damaged(what)) => {
+                let again = self.db.execute_batch("REINDEX;");
+                again.map_err(|_| StoreError::Damaged(what))?;
+                self.check()
+            }
+            result => result,
+        }
     }
 
     /// Gives cached pages back to the system, for when the app is idle.
@@ -196,6 +210,14 @@ fn quick_check(db: &Connection) -> Result<()> {
     } else {
         Err(StoreError::Damaged(answer))
     }
+}
+
+fn definitions(db: &Connection) -> Result<Vec<String>> {
+    let mut query = db.prepare(
+        "SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY sql",
+    )?;
+    let rows = query.query_map([], |row| row.get(0))?;
+    Ok(rows.collect::<std::result::Result<_, _>>()?)
 }
 
 pub(crate) mod sql {

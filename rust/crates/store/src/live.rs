@@ -61,11 +61,13 @@ pub fn open_folder(folder: &Path, check: bool, now: i64) -> Result<(Store, Event
     let log = folder.join(format!("{DATABASE_NAME}-wal"));
     let interrupted = fs::metadata(log).is_ok_and(|file| file.len() > 0);
     let opened = Store::open(&path).and_then(|store| {
-        let checked = store.setting(CHECKED)?.and_then(|time| time.parse().ok());
-        let recent = checked.is_some_and(|time: i64| (0..CHECK_EVERY_MS).contains(&(now - time)));
-        let due = check || interrupted || !recent;
+        let recent = || -> Result<bool> {
+            let checked = store.setting(CHECKED)?.and_then(|time| time.parse().ok());
+            Ok(checked.is_some_and(|time: i64| (0..CHECK_EVERY_MS).contains(&(now - time))))
+        };
+        let due = check || interrupted || !recent()?;
         if due {
-            store.quick_check()?;
+            store.repair()?;
         }
         if check {
             // Text can be damaged inside a page that is whole.

@@ -43,7 +43,7 @@ CREATE TABLE part (                    -- one piece of a document, written only 
 CREATE TABLE edit (                    -- changes to 'body' since the last merge
   document_id TEXT NOT NULL REFERENCES document(id) ON DELETE CASCADE,
   revision    INTEGER NOT NULL,
-  patch       TEXT NOT NULL,           -- {"from":3,"remove":1,"insert":[…]}
+  patch       BLOB NOT NULL,           -- {"from":3,"remove":1,"insert":[…]}, zstd
   PRIMARY KEY (document_id, revision)
 ) STRICT, WITHOUT ROWID;
 

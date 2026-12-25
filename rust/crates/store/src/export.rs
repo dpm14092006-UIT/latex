@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::Write;
 
 use rusqlite::{Connection, OptionalExtension};
+use serde_json::value::RawValue;
 
 use crate::blob::{self, FileInfo};
 use crate::error::{Result, StoreError};
@@ -47,9 +48,10 @@ pub(crate) fn workspace(db: &Connection) -> Result<String> {
     )?;
     let mut rows = settings.query([])?;
     while let Some(row) = rows.next()? {
-        root.field(&row.get::<_, String>(0)?, &row.get::<_, String>(1)?);
+        root.field(&row.get::<_, String>(0)?, &valid(row.get(1)?)?);
     }
     let mut projects = Vec::new();
+    let mut seen = HashSet::new();
     let mut folders = db.prepare_cached(
         "SELECT id, name, kind, active_document_id, spelling_words, symbol_meanings, extra FROM folder ORDER BY position",
     )?;
@@ -66,18 +68,42 @@ pub(crate) fn workspace(db: &Connection) -> Result<String> {
             db.prepare_cached("SELECT id FROM document WHERE folder_id = ?1 ORDER BY position")?;
         let ids = documents.query_map([&id], |row| row.get::<_, String>(0))?;
         let tasks = ids
-            .map(|id| document(db, &id?))
+            .map(|id| {
+                let id = id?;
+                let task = document(db, &id)?;
+                seen.insert(id);
+                Ok(task)
+            })
             .collect::<Result<Vec<_>>>()?;
         project.field("tasks", &json::list(tasks));
         if let Some(active) = row.get::<_, Option<String>>(3)? {
             project.field("activeTaskId", &quote(&active));
         }
-        project.field("spellcheckWords", &row.get::<_, String>(4)?);
-        project.field("mathSymbolMeanings", &row.get::<_, String>(5)?);
+        project.field("spellcheckWords", &valid(row.get(4)?)?);
+        project.field("mathSymbolMeanings", &valid(row.get(5)?)?);
         projects.push(project.finish());
     }
     root.field("projects", &json::list(projects));
+    // With a damaged index a document could be missing, look empty, or have the
+    // text of another one.
+    let found: bool = db
+        .prepare_cached(
+            "SELECT (SELECT count(*) FROM document) = ?1 AND (SELECT count(*) FROM part) = (SELECT count(DISTINCT part.rowid) FROM document CROSS JOIN part ON document_id = document.id
+               AND part.kind IN ('body', 'source', 'settings', 'notes'))",
+        )?
+        .query_row([seen.len() as i64], |row| row.get(0))?;
+    if !found {
+        return Err(StoreError::Damaged(
+            "không tìm thấy một phần tài liệu".into(),
+        ));
+    }
     Ok(root.finish())
+}
+
+/// JSON that goes out as it is stored: one damaged value would spoil the rest.
+fn valid(raw: String) -> Result<String> {
+    serde_json::from_str::<&RawValue>(&raw)?;
+    Ok(raw)
 }
 
 fn document(db: &Connection, id: &str) -> Result<String> {

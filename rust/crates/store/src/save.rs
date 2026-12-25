@@ -114,6 +114,7 @@ fn used_blobs(db: &Connection) -> Result<HashSet<Hash>> {
         "SELECT content FROM part",
         "SELECT content FROM version",
         "SELECT outline FROM snapshot",
+        "SELECT patch FROM edit",
     ] {
         let mut query = db.prepare(query)?;
         let mut rows = query.query([])?;
@@ -123,7 +124,6 @@ fn used_blobs(db: &Connection) -> Result<HashSet<Hash>> {
         }
     }
     for query in [
-        "SELECT patch FROM edit",
         "SELECT value FROM setting",
         "SELECT extra FROM folder WHERE extra IS NOT NULL",
         "SELECT extra FROM document WHERE extra IS NOT NULL",

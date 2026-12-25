@@ -64,6 +64,14 @@ impl From<rusqlite::Error> for StoreError {
             Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => {
                 Self::Damaged(error.to_string())
             }
+            // Only text that is valid was ever written.
+            None if matches!(
+                error,
+                rusqlite::Error::Utf8Error(..) | rusqlite::Error::FromSqlConversionFailure(..)
+            ) =>
+            {
+                Self::Damaged(error.to_string())
+            }
             _ => Self::Database(error),
         }
     }

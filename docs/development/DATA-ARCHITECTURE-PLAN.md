@@ -192,7 +192,7 @@ Giao thức lưu:
 2. Kho kiểm `baseRevision` bằng số hiện có, ghi `edit` cùng `document` trong một giao dịch, rồi trả số mới.
 3. Số không khớp thì kho từ chối và trang gửi cả tài liệu. Mọi sai lệch tự sửa bằng cách này.
 4. Gửi lại một lần đã ghi thì khóa chính `(document_id, revision)` chặn ghi trùng.
-5. Đủ 200 bản vá hoặc 256 KB, hoặc khi chuyển tài liệu và đóng app, kho gộp chúng vào `part` rồi xóa. Gộp tài liệu 300 khối mất khoảng 3 ms.
+5. Đủ 200 bản vá hoặc 128 KB sau khi nén, hoặc khi chuyển tài liệu và đóng app, kho gộp chúng vào `part` rồi xóa. Gộp tài liệu 300 khối mất khoảng 3 ms.
 
 Vì mỗi lần lưu đã bền vững, `recovery-journal/` không còn việc để làm.
 
@@ -266,7 +266,7 @@ Lớp vỏ: Electron hôm nay (gọi tiến trình kho Rust), Tauri sau này (g�
 **Một tệp duy nhất là điểm yếu mới.** Trước đây hỏng một tệp còn 41 tệp khác. Vì vậy:
 
 - mỗi ngày một bản sao đầy đủ bằng `VACUUM INTO` vào `backups/studio-<ngày>.db`, giữ 7 bản; bản của hôm nay được làm mới sau mỗi 10 phút có lưu (84 ms cho 11 MB), thưa hơn khi kho lớn;
-- `quick_check` lúc mở app, mỗi ngày một lần, sau phiên không đóng sạch, hoặc khi nạp thấy dữ liệu hỏng; và kiểm bản sao ngay sau khi tạo;
+- kiểm toàn bộ (`integrity_check`, liên kết, định nghĩa bảng) lúc mở app, mỗi ngày một lần, sau phiên không đóng sạch, hoặc khi nạp thấy dữ liệu hỏng; và kiểm bản sao ngay sau khi tạo;
 - CSDL hỏng thì lấy bản sao mới nhất còn tốt, cùng cả lịch sử trong đó, rồi lấy tiếp phần mới hơn từ `workspace-v1.json` nếu có. Trường hợp xấu nhất mất phần gõ từ bản sao gần nhất: tối đa 10 phút với kho cỡ 11 MB;
 - bản sao chỉ được coi là có khi đã đồng bộ xuống đĩa và đổi tên xong, như cách làm hiện nay.
 
@@ -401,7 +401,7 @@ Trong app thật, mỗi lần lưu ghi ra 93 → 35 KB với tài liệu 120 kh�
 
 - Ảnh chụp JSON của trình soạn thảo dùng lại đối tượng của khối không đổi, nên phần tìm khối đổi chỉ là so địa chỉ. Biên dịch và các chỗ khác đọc ảnh chụp này cũng được lợi.
 - Kho kiểm số phiên bản gốc, vị trí và số khối sau khi sửa **trước khi ghi**. Sai bất kỳ mục nào thì từ chối, trang gửi lại cả tài liệu.
-- Gộp vào thân bài khi đủ 200 bản vá hoặc 256 KB, và khi đóng app. Không gộp lúc chuyển tài liệu vì đọc lại vẫn nhanh.
+- Gộp vào thân bài khi đủ 200 bản vá hoặc 128 KB sau khi nén, và khi đóng app. Không gộp lúc chuyển tài liệu vì đọc lại vẫn nhanh.
 - 100.000 lần sửa ngẫu nhiên: phía kho so từng ký tự với mẫu ở mỗi lần gộp, phía trang so từng khối. Thêm 250 lần sửa qua CSDL thật, có đóng và mở lại.
 - `recovery-journal/` không còn được ghi khi kho chạy. Mã vẫn giữ cho đường lui dùng tệp JSON và để nhận chỉnh sửa của bản app cũ.
 
@@ -464,6 +464,20 @@ Hồ sơ CPU của trang (120 đoạn, nạp lại 7 lượt) cho thấy hơn n�
 | RAM riêng của `vietlatex-store` | 2,4 MB | 2,2 MB (cao nhất 4,0) |
 
 Đọc lại đúng từng ký tự. Ở lượt đó có vài lần lưu mất tới 153 ms; hai lượt sau, tổng 16.000 lần, chậm nhất 23 ms và không trùng với lúc gộp bản vá hay tạo bản lưu. Chưa rõ nguyên nhân, nhiều khả năng do việc khác trên máy dùng ổ đĩa.
+
+### Kho bị hỏng một phần
+
+Bài [damage.rs](../../rust/crates/store/tests/damage.rs) lật một bit ngẫu nhiên trong tệp kho, mở như app mở, rồi so nội dung mọi tài liệu. Nửa số lượt rơi vào lần mở có kiểm hằng ngày, nửa kia là lần mở bình thường. Trước khi sửa, 13 trên 600 lượt nạp chữ sai mà không báo. Các chỗ đã sửa:
+
+| Hỏng ở đâu | Trước | Giờ |
+|---|---|---|
+| Văn bản đã nén, bản vá | Chữ sai lọt vào tài liệu; `quick_check` của SQLite cũng không thấy | Có mã kiểm zstd 4 byte; bản vá cũng được nén |
+| Chỉ mục | Tài liệu hiện trống, biến mất, hoặc mang nội dung của tài liệu khác | Đếm lại lúc đọc; dựng lại chỉ mục từ bảng, không mất gì |
+| Định nghĩa bảng, chuỗi không phải UTF-8, thiết lập không phải JSON | Lỗi chung chung, không quay về bản sao | Nhận ra là hỏng và quay về bản sao |
+
+Sau khi sửa: 19.500 lượt, không lượt nào nội dung tài liệu sai mà không báo. CI chạy 150 lượt; `VIETLATEX_DAMAGE_ROUNDS` đổi con số này. Lần kiểm hằng ngày giờ so cả chỉ mục và định nghĩa bảng: 209–276 ms với kho 162 MB; lần mở khác 42–48 ms; một lần lưu vẫn khoảng 1 ms.
+
+Còn lại: tên tài liệu và các trường ngắn không có mã kiểm, vì quay về bản sao để sửa một chữ trong tên sẽ mất nhiều hơn được. Bài này chỉ lật từng bit, chưa thử mất cả một vùng đĩa.
 
 ### Ổ đĩa đầy
 
