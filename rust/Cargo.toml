@@ -1,5 +1,6 @@
 [workspace]
-members = ["backend", "crates/compile", "crates/platform"]
+members = ["backend", "crates/compile", "crates/platform", "crates/store"]
+exclude = ["bench/engines"]
 resolver = "3"
 
 [workspace.package]

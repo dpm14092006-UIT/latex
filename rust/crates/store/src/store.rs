@@ -1,0 +1,235 @@
+//! Opens the database and answers what the app asks most often.
+
+use std::io::Write;
+use std::path::Path;
+use std::time::Duration;
+
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
+
+use crate::blob::{self, Hash};
+use crate::error::{Result, StoreError};
+use crate::json::decompress;
+
+/// "VLS1" in the file header, so another program's database is never touched.
+const APPLICATION_ID: i64 = 0x564C_5331;
+const MIGRATIONS: [&str; 1] = [include_str!("../migrations/0001_initial.sql")];
+
+pub struct Store {
+    pub(crate) db: Connection,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct DocumentRow {
+    pub id: String,
+    pub folder_id: String,
+    pub title: String,
+    pub revision: i64,
+    pub updated_at: i64,
+}
+
+impl Store {
+    /// Opens the file, creating or upgrading it when needed.
+    pub fn open(path: &Path) -> Result<Self> {
+        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_CREATE
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        Self::prepare(Connection::open_with_flags(path, flags)?)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn in_memory() -> Self {
+        Self::prepare(Connection::open_in_memory().unwrap()).unwrap()
+    }
+
+    fn prepare(mut db: Connection) -> Result<Self> {
+        db.busy_timeout(Duration::from_secs(5))?;
+        let number = |name: &str| db.pragma_query_value(None, name, |row| row.get::<_, i64>(0));
+        let version = number("user_version")?;
+        let empty = version == 0 && number("schema_version")? == 0;
+        if !empty && number("application_id")? != APPLICATION_ID {
+            return Err(StoreError::Damaged("tệp không phải dữ liệu của app".into()));
+        }
+        if version as usize > MIGRATIONS.len() {
+            return Err(StoreError::TooNew { found: version });
+        }
+        if empty {
+            // SQLite ignores these two, silently, once the first page exists.
+            db.execute_batch("PRAGMA page_size = 8192; PRAGMA auto_vacuum = INCREMENTAL;")?;
+        }
+        // The cache holds 1 MiB instead of 2: every query here is short, and
+        // the system already caches the file. The log is folded in every 2 MiB.
+        db.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = FULL;
+             PRAGMA fullfsync = ON;
+             PRAGMA checkpoint_fullfsync = ON;
+             PRAGMA cache_size = -1024;
+             PRAGMA wal_autocheckpoint = 256;
+             PRAGMA journal_size_limit = 4194304;",
+        )?;
+        for (index, sql) in MIGRATIONS.iter().enumerate().skip(version as usize) {
+            db.pragma_update(None, "foreign_keys", false)?;
+            let step = db.transaction()?;
+            step.execute_batch(sql)?;
+            step.pragma_update(None, "application_id", APPLICATION_ID)?;
+            step.pragma_update(None, "user_version", index as i64 + 1)?;
+            step.commit()?;
+        }
+        db.pragma_update(None, "foreign_keys", true)?;
+        Ok(Self { db })
+    }
+
+    /// Reads the whole file: every page, index, and link between tables.
+    pub fn check(&self) -> Result<()> {
+        let answer: String = self
+            .db
+            .query_row("PRAGMA integrity_check(1)", [], |row| row.get(0))?;
+        if answer != "ok" {
+            return Err(StoreError::Damaged(answer));
+        }
+        if self.db.prepare("PRAGMA foreign_key_check")?.exists([])? {
+            return Err(StoreError::Damaged(
+                "liên kết giữa các bảng bị thiếu".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Gives cached pages back to the system, for when the app is idle.
+    pub fn release_memory(&self) -> Result<()> {
+        self.db.flush_prepared_statement_cache();
+        Ok(self.db.execute_batch("PRAGMA shrink_memory;")?)
+    }
+
+    /// Folds the log into the file, so that one file holds everything.
+    pub fn close(self) -> Result<()> {
+        self.db
+            .execute_batch("PRAGMA optimize; PRAGMA wal_checkpoint(TRUNCATE);")?;
+        self.db.close().map_err(|(_, error)| error.into())
+    }
+
+    pub fn documents(&self) -> Result<Vec<DocumentRow>> {
+        let mut query = self.db.prepare_cached(sql::DOCUMENTS)?;
+        let rows = query.query_map([], |row| {
+            Ok(DocumentRow {
+                id: row.get(0)?,
+                folder_id: row.get(1)?,
+                title: row.get(2)?,
+                revision: row.get(3)?,
+                updated_at: row.get(4)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// The JSON of one part of a document: `body`, `source`, `settings` or `notes`.
+    pub fn part(&self, document: &str, kind: &str) -> Result<Option<String>> {
+        let content = self
+            .db
+            .prepare_cached(sql::PART)?
+            .query_row([document, kind], |row| {
+                Ok(decompress(row.get_ref(0)?.as_blob()?))
+            })
+            .optional()?;
+        content.transpose()
+    }
+
+    /// Writes the bytes of one picture or file, a small piece at a time.
+    pub fn copy_blob(&self, hash: Hash, output: &mut impl Write) -> Result<()> {
+        blob::copy(&self.db, hash, output)
+    }
+}
+
+pub(crate) mod sql {
+    pub const DOCUMENTS: &str = "SELECT d.id, d.folder_id, d.title, d.revision, d.updated_at \
+        FROM folder f CROSS JOIN document d ON d.folder_id = f.id ORDER BY f.position, f.id, d.position";
+    pub const PART: &str = "SELECT content FROM part WHERE document_id = ?1 AND kind = ?2";
+    pub const HISTORY: &str = "SELECT v.id, v.title, v.updated_at, max(s.created_at) \
+        FROM version v JOIN snapshot_version sv ON sv.version_id = v.id JOIN snapshot s ON s.id = sv.snapshot_id \
+        WHERE v.document_id = ?1 GROUP BY v.id ORDER BY 4 DESC";
+    pub const SNAPSHOTS: &str =
+        "SELECT id, created_at, pinned, label FROM snapshot ORDER BY created_at DESC";
+    pub const VERSION: &str = "SELECT content FROM version WHERE id = ?1";
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_file_gets_every_setting() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("dữ liệu.db");
+        Store::open(&path).unwrap().close().unwrap();
+        let store = Store::open(&path).unwrap();
+        let read = |name: &str| {
+            store
+                .db
+                .pragma_query_value(None, name, |row| row.get::<_, rusqlite::types::Value>(0))
+                .unwrap()
+        };
+        assert_eq!(read("journal_mode"), "wal".to_string().into());
+        for (name, value) in [
+            ("page_size", 8192),
+            ("auto_vacuum", 2),
+            ("synchronous", 2),
+            ("foreign_keys", 1),
+            ("fullfsync", 1),
+            ("user_version", MIGRATIONS.len() as i64),
+        ] {
+            assert_eq!(read(name), value.into(), "{name}");
+        }
+        // Older versions can damage a file in WAL mode.
+        assert!(rusqlite::version_number() >= 3_051_003);
+        store.check().unwrap();
+    }
+
+    #[test]
+    fn files_of_others_are_refused_untouched() {
+        let folder = tempfile::tempdir().unwrap();
+        let foreign = folder.path().join("khác.db");
+        let db = Connection::open(&foreign).unwrap();
+        db.execute_batch("CREATE TABLE note(text)").unwrap();
+        drop(db);
+        let before = std::fs::read(&foreign).unwrap();
+        assert!(matches!(Store::open(&foreign), Err(StoreError::Damaged(_))));
+        assert_eq!(std::fs::read(&foreign).unwrap(), before);
+
+        let text = folder.path().join("văn bản.db");
+        std::fs::write(&text, "đây không phải cơ sở dữ liệu".repeat(100)).unwrap();
+        assert!(matches!(Store::open(&text), Err(StoreError::Damaged(_))));
+
+        let newer = folder.path().join("mới.db");
+        let store = Store::open(&newer).unwrap();
+        store.db.pragma_update(None, "user_version", 99).unwrap();
+        drop(store);
+        assert!(matches!(
+            Store::open(&newer),
+            Err(StoreError::TooNew { found: 99 })
+        ));
+    }
+
+    /// No query of the app may read a table from end to end.
+    #[test]
+    fn every_query_uses_an_index() {
+        let store = Store::in_memory();
+        for query in [sql::PART, sql::HISTORY, sql::VERSION, sql::SNAPSHOTS] {
+            let mut plan = store
+                .db
+                .prepare(&format!("EXPLAIN QUERY PLAN {query}"))
+                .unwrap();
+            let unbound = vec![rusqlite::types::Null; plan.parameter_count()];
+            let steps: Vec<String> = plan
+                .query_map(rusqlite::params_from_iter(unbound), |row| row.get(3))
+                .unwrap()
+                .map(std::result::Result::unwrap)
+                .collect();
+            for step in steps {
+                assert!(
+                    !step.starts_with("SCAN") || step.contains("USING COVERING INDEX"),
+                    "{query}\n{step}"
+                );
+            }
+        }
+    }
+}
