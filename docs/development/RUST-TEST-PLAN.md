@@ -92,6 +92,29 @@ Bộ đọc ZIP tự viết theo cách Go đọc: thư viện `zip` chỉ giữ 
 
 **Chỗ cố ý khác bản Go:** DOI của arXiv, Zenodo và Figshare tra được. doi.org nay chuyển chúng sang `data.crosscite.org`, máy này không có trong danh sách cho phép của Go, nên **app đã phát hành luôn báo "Không kết nối được doi.org"** với các DOI đó. cấu trúc lồng quá 1.000 lớp bị từ chối (Go: 10.000). Khi nhập Word lỗi, câu báo "không tạo được thư mục tạm" dùng chung một câu. Hai mục trùng lỗi thì Go báo ngẫu nhiên một, Rust luôn báo mục đầu.
 
+### P11: tài liệu và PDF (một phần)
+
+Nằm trong `rust/crates/pdf`: bộ nhớ đệm PDF, ghi tệp PDF, bản sao tạm cho cửa sổ PDF, tựa và vị trí cửa sổ. Phần công thức từ ảnh nằm trong `crates/net`.
+
+| Kiểm tra trên Windows | Kết quả |
+|---|---|
+| Test riêng của phần này | 17 test: tệp bị chương trình khác giữ rồi nhả, giữ mãi, tắt giữa lúc ghi, mục hỏng, tên thoát khỏi thư mục, đúng và quá từng giới hạn, nhiều luồng cùng lúc, đồng hồ lùi |
+| So với mã JavaScript của app | 5 bộ số ngẫu nhiên, mỗi bộ 3.000 bước trên hai thư mục song song và 3.000 lượt cho cửa sổ: 0 khác biệt. Mỗi bản đọc được bộ nhớ đệm do bản kia ghi |
+| Lint cho macOS (Apple Silicon) | Đạt; test chưa chạy trên macOS |
+
+| Việc (trung vị 12 lần, đo hai lượt) | JavaScript | Rust |
+|---|---:|---:|
+| Lưu PDF 0,2 MB | 12–13 ms | 13–14 ms |
+| Lưu PDF 50 MB | 85–87 ms | 75–84 ms |
+| Đọc PDF 0,2 MB | 2,9–3,3 ms | 0,4–0,6 ms |
+| Đọc PDF 50 MB | 43–45 ms | 22–23 ms |
+
+Lần đo đầu, Rust lưu 50 MB mất 247 ms: Windows ghi một khối lớn chậm gấp 5 lần ghi từng khúc 1 MB. Đã sửa thành ghi từng khúc.
+
+**Chỗ cố ý khác bản JavaScript:** chỉ xóa bản sao tạm nằm ngay trong thư mục của lần chạy đó; lỗi ghi tệp nào cũng có câu tiếng Việt kèm tên tệp.
+
+**Chưa làm:** điều khiển cửa sổ PDF (P13) và bộ đọc PDF MinerU (`pdf-engine.cjs`).
+
 ### P12: Zotero, Gemini, bản cập nhật (một phần)
 
 Nằm trong `rust/crates/net`. Đã có: tìm trong Zotero, gọi Gemini, đọc công thức từ ảnh, chọn bản phát hành, tải và kiểm tra bộ cài.
@@ -172,6 +195,7 @@ node compare/compare.mjs --cases=40000 --seed=1
 node compare/compile.mjs
 node compare/word.mjs
 node compare/net.mjs
+node compare/pdf.mjs
 ```
 
 ## Mức test hiện có của bản gốc

@@ -103,7 +103,8 @@ React + Tiptap (WebView2 trên Windows, WKWebView trên macOS)
         ▼
 app/            Tauri: cửa sổ, lệnh, quyền, một phiên bản duy nhất, đóng và lưu
 crates/compile  XeLaTeX, hàng đợi, cache, SyncTeX, Pandoc, DOI
-crates/store    workspace, backup, nhật ký khôi phục, từ điển, cache PDF
+crates/store    workspace, backup, nhật ký khôi phục, từ điển
+crates/pdf      cache PDF, tệp tạm và vị trí của cửa sổ PDF
 crates/net      Gemini, Zotero, cập nhật
 crates/platform Job Object / process group, đường dẫn TeX, kho khóa
 crates/document giai đoạn 5: sinh LaTeX, BibTeX, Pandoc AST, rà soát

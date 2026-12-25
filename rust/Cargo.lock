@@ -1150,6 +1150,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "vietlatex-pdf"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "tempfile",
+ "vietlatex-platform",
+]
+
+[[package]]
 name = "vietlatex-platform"
 version = "0.0.0"
 dependencies = [
