@@ -1136,6 +1136,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "vietlatex-net"
+version = "0.0.0"
+dependencies = [
+ "base64",
+ "regex",
+ "reqwest",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "vietlatex-platform"
 version = "0.0.0"
 dependencies = [

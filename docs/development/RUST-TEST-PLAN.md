@@ -92,6 +92,29 @@ Bộ đọc ZIP tự viết theo cách Go đọc: thư viện `zip` chỉ giữ 
 
 **Chỗ cố ý khác bản Go:** DOI của arXiv, Zenodo và Figshare tra được. doi.org nay chuyển chúng sang `data.crosscite.org`, máy này không có trong danh sách cho phép của Go, nên **app đã phát hành luôn báo "Không kết nối được doi.org"** với các DOI đó. cấu trúc lồng quá 1.000 lớp bị từ chối (Go: 10.000). Khi nhập Word lỗi, câu báo "không tạo được thư mục tạm" dùng chung một câu. Hai mục trùng lỗi thì Go báo ngẫu nhiên một, Rust luôn báo mục đầu.
 
+### P12: Zotero, Gemini, bản cập nhật (một phần)
+
+Nằm trong `rust/crates/net`. Đã có: tìm trong Zotero, gọi Gemini, đọc công thức từ ảnh, chọn bản phát hành, tải và kiểm tra bộ cài.
+
+| Kiểm tra trên Windows | Kết quả |
+|---|---|
+| Test riêng của phần này | 30 test, phủ 98,7% dòng: máy chủ im lặng, đứt giữa chừng, chuyển hướng, trả lời quá lớn, hủy, sai mã SHA-256, bộ cài bị sửa trên đĩa, thư viện 10.000 và 10.001 mục |
+| So với mã JavaScript của app | 9 nhóm câu hỏi, 2.500 câu mỗi nhóm, 6 bộ số ngẫu nhiên, cùng một máy chủ giả: 0 khác biệt, cả ở nội dung yêu cầu gửi đi |
+| Lint cho macOS (Apple Silicon) | Đạt; test chưa chạy trên macOS |
+
+Tải và kiểm tra bộ cài 300 MB từ máy chủ trên cùng máy (trung vị 5 lần): JavaScript 1.953 ms, Rust 1.937 ms. Hai bản ngang nhau.
+
+**Chỗ cố ý khác bản JavaScript:**
+
+- Nhãn Zotero trả về theo thứ tự của Zotero; trang phải tự sắp theo tiếng Việt. Làm trong Rust thì phải kèm thêm bảng thứ tự chữ.
+- Bộ cài không được tải qua địa chỉ `http` khi địa chỉ đầu là `https`, và được ghi hẳn xuống đĩa trước khi báo xong.
+- Câu trả lời của Gemini bị đứt giữa chừng được báo là lỗi mạng, không phải "không trả về kết quả". Câu trả lời dài quá 16 MB bị từ chối.
+- Dữ liệu JSON có nửa ký tự (nửa biểu tượng cảm xúc) hoặc lồng quá 128 lớp bị coi là không hợp lệ.
+
+**Chưa làm:** kho khóa của hệ điều hành (cần chọn cách chuyển khóa cũ), lịch tự kiểm tra và tệp cài đặt của bộ cập nhật, bước cài và thay app. Các phần này gắn với khung cửa sổ (P13). App hiện dùng proxy của Windows và macOS khi gọi Gemini và GitHub; `reqwest` ở đây mới đọc proxy từ biến môi trường, nên phải bật `system-proxy` khi ghép. Chưa thử với Zotero, Gemini và GitHub thật.
+
+P10 (lưu dữ liệu) đang được làm ở nhánh `xây-dựng-database-rust`, trong `crates/store`; nhánh này không làm lại.
+
 ### Rust so với Go: tốc độ và bộ nhớ
 
 Đo ngày 26/12/2026 trên máy Windows đang chạy nhiều chương trình khác, hai lượt, trung vị.
@@ -148,6 +171,7 @@ cargo build --release --bins --examples
 node compare/compare.mjs --cases=40000 --seed=1
 node compare/compile.mjs
 node compare/word.mjs
+node compare/net.mjs
 ```
 
 ## Mức test hiện có của bản gốc
