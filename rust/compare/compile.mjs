@@ -54,10 +54,9 @@ const documents = [
 ]
 
 async function start(program, name) {
-  // One date for the PDFs, and no process started ahead of time by Go.
+  // One date for the PDFs.
   const environment = { ...process.env, VIETLATEX_API_TOKEN: token, SOURCE_DATE_EPOCH: '1700000000', FORCE_SOURCE_DATE: '1' }
   const child = spawn(program, ['--listen=127.0.0.1:0'], { stdio: ['ignore', 'pipe', 'inherit'], env: environment })
-  child.stderr = null
   const line = await new Promise((ready, reject) => {
     child.stdout.once('data', (data) => ready(String(data)))
     child.once('exit', (code) => reject(new Error(`${name} ended with ${code}`)))
@@ -79,21 +78,33 @@ async function compile(backend, [name, latex, files = {}], fresh) {
   if (!backend.times.has(name)) backend.times.set(name, [])
   backend.times.get(name).push(elapsed)
   const answer = { status: reply.status, type: reply.headers.get('content-type'), layout: reply.headers.get('x-vietlatex-layout') }
-  if (reply.status !== 200) return { ...answer, body: neutral(data.toString()) }
+  if (reply.status !== 200) return { ...answer, body: neutral(JSON.parse(data)) }
   const digest = Buffer.from(await crypto.subtle.digest('SHA-256', data)).toString('hex')
   const positions = await fetch(`${backend.base}/api/positions/${digest}`, { headers })
   return { ...answer, positions: await positions.text(), size: data.length, pdf: data.toString('latin1') }
 }
 
-/** Each compile has a work directory of its own, and MiKTeX logs the time. */
-const neutral = (text) => text.replace(/viet-latex-\w+/g, 'viet-latex-*').replace(/\d+ [A-Z]{3} \d{4} \d\d:\d\d/g, 'DATE')
+/**
+ * Go names the work directory to TeX, Rust only starts it there. So the paths
+ * in the log differ, and with them how much memory TeX counts for its strings.
+ */
+const neutral = ({ log = '', ...body }) => ({ ...body, log: log
+  // TeX breaks its lines after 79 characters, wherever that is.
+  .replace(/[\r\n]+/g, '')
+  .replace(/(?:[A-Z]:)?[^\s()'"]*viet-latex-\w+[\\/]?/g, '')
+  .replace(/\d+ [A-Z]{3} \d{4} \d\d:\d\d/g, 'DATE')
+  .replace(/ \d+ (strings|string characters) out of/g, ' $1 out of') })
 
 let failures = 0
 function compare(name, want, got) {
   if (isDeepStrictEqual(want, got)) return
   failures++
   const parts = Object.keys({ ...want, ...got }).filter((key) => !isDeepStrictEqual(want[key], got[key]))
-  const show = (answer) => parts.map((key) => `${key}: ${JSON.stringify(answer[key])?.slice(0, 700)}`).join('\n    ')
+  const show = (answer) => parts.map((key) => {
+    const [mine, other] = [answer, answer === want ? got : want].map((each) => JSON.stringify(each[key]) ?? '')
+    const at = [...mine].findIndex((character, index) => character !== other[index])
+    return `${key}: …${mine.slice(Math.max(0, at - 80), at + 160)}`
+  }).join('\n    ')
   console.log(`DIFFERENT ${name}\n  Go:   ${show(want)}\n  Rust: ${show(got)}`)
 }
 
@@ -110,8 +121,8 @@ try {
   const [go, rust] = backends
   const environments = await Promise.all(backends.map(async ({ base }) => (await fetch(`${base}/api/environment`, { headers })).json()))
   compare('environment', ...environments)
-  if (!environments[0].available) throw new Error('these comparisons need a TeX installation')
-  console.log(environments[0].version)
+  if (!environments[0].compiler.available) throw new Error('these comparisons need a TeX installation')
+  console.log(environments[0].compiler.version)
 
   for (const document of documents) {
     const [name, latex, files, edit] = document
@@ -143,7 +154,10 @@ try {
     await backend.stopped
   }
 } finally {
-  for (const { child } of backends) child.kill()
+  for (const { child, stopped } of backends) {
+    child.kill()
+    await stopped
+  }
   rmSync(work, { recursive: true, force: true, maxRetries: 5 })
 }
 console.log(failures ? `${failures} differences` : 'no differences')

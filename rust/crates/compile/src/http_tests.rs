@@ -72,8 +72,8 @@ fn request(method: Method, path: &str, body: Source) -> Request<Source> {
 fn service() -> Service {
     let workers = Workers::new(|_| None, 16, Some(8 << 30));
     // No TeX is found here; `tests/compile.rs` has one.
-    let tex = Tex::new(|name| (name == "SystemDrive").then(|| "none".into()));
-    Service::new(TOKEN.to_string(), workers, tex)
+    let variables = Arc::new(|name: &str| (name == "SystemDrive").then(|| "none".into()));
+    Service::new(TOKEN.to_string(), workers, variables)
 }
 
 async fn answer(service: &Service, request: Request<Source>) -> (StatusCode, String) {

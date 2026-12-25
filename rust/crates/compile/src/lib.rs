@@ -9,6 +9,7 @@ pub mod http;
 pub mod json;
 pub mod latex;
 pub mod layout;
+pub mod pandoc;
 pub mod pdf_cache;
 pub mod positions;
 pub mod queue;
@@ -18,6 +19,7 @@ pub mod seeds;
 mod server;
 pub mod tex;
 pub mod typeset;
+pub mod warm;
 pub mod workers;
 
 pub use http::Service;

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::oneshot;
 use tokio::time::{sleep, timeout};
-use vietlatex_platform::process::{Failure, OUTPUT_LIMIT, run};
+use vietlatex_platform::process::{Failure, OUTPUT_LIMIT, Running, run};
 use vietlatex_platform::{directory, parent};
 
 const HELPER: &str = env!("CARGO_BIN_EXE_process-helper");
@@ -358,4 +358,49 @@ async fn variables_reach_only_the_command() {
     assert_eq!(command.await.unwrap(), "ế p".as_bytes());
     assert_eq!(std::env::var_os("VIETLATEX_TEST"), None);
     assert_eq!(simple(&["variable", "VIETLATEX_TEST"]).await.unwrap(), b"");
+}
+
+fn started(arguments: &[&str]) -> Running {
+    let arguments: Vec<OsString> = arguments.iter().map(Into::into).collect();
+    Running::start(HELPER.as_ref(), &arguments, None, &[], Stdio::piped()).unwrap()
+}
+
+#[tokio::test]
+async fn a_started_command_waits_for_its_input() {
+    let mut command = started(&["stdin"]);
+    sleep(Duration::from_millis(100)).await;
+    assert!(!command.has_exited());
+    command.write(b"document.tex\n").await.unwrap();
+    // The input ends after the first time.
+    assert!(command.write(b"more").await.is_err());
+    let output = command.finish(std::future::pending(), MINUTE, OUTPUT_LIMIT);
+    assert_eq!(output.await.unwrap(), b"13");
+}
+
+#[tokio::test]
+async fn a_started_command_can_be_stopped_or_dropped() {
+    let folder = tempfile::tempdir().unwrap();
+    for by_drop in [false, true] {
+        let tree = ["tree", "1", "wait", "quiet"].map(OsString::from);
+        let path = Some(folder.path());
+        let command = Running::start(HELPER.as_ref(), &tree, path, &[], Stdio::piped()).unwrap();
+        let helpers = vec![watch(folder.path(), 1).await, watch(folder.path(), 0).await];
+        if by_drop {
+            drop(command);
+        } else {
+            command.stop().await;
+        }
+        all_gone(helpers).await;
+        std::fs::remove_file(folder.path().join("0.pid")).unwrap();
+        std::fs::remove_file(folder.path().join("1.pid")).unwrap();
+    }
+    let command = started(&["exit", "0"]);
+    timeout(Duration::from_secs(10), async {
+        while !command.has_exited() {
+            sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    command.stop().await;
 }

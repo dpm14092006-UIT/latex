@@ -4,15 +4,17 @@
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime};
 
 use tempfile::TempDir;
 use tokio::time::{sleep, timeout};
 use vietlatex_compile::error::ServiceError;
 use vietlatex_compile::latex::{Latex, sweep};
+use vietlatex_compile::pandoc::Pandoc;
 use vietlatex_compile::pdf_cache::Compiled;
 use vietlatex_compile::request::{CompileRequest, EncodedFile};
-use vietlatex_compile::tex::Tex;
+use vietlatex_compile::tex::{Tex, Variables};
 
 type Answer = Result<Compiled, ServiceError>;
 
@@ -42,6 +44,10 @@ impl Setup {
     }
 
     fn tex(&self, settings: &[(&'static str, &str)]) -> Tex {
+        Tex::new(self.variables(settings))
+    }
+
+    fn variables(&self, settings: &[(&'static str, &str)]) -> Variables {
         let mut settings: Vec<(&str, OsString)> = settings
             .iter()
             .map(|(name, value)| (*name, value.into()))
@@ -49,11 +55,12 @@ impl Setup {
         // What the test did not choose. "SystemDrive" keeps a TeX of this
         // computer out.
         settings.extend([
+            ("VIETLATEX_WARM_TEX", "off".into()),
             ("XELATEX_PATH", self.program("xelatex").into()),
             ("PATH", self.folder.path().into()),
             ("SystemDrive", self.path("no drive").into()),
         ]);
-        Tex::new(move |wanted| {
+        Arc::new(move |wanted: &str| {
             let found = settings.iter().find(|(name, _)| *name == wanted);
             found.map(|(_, value)| value.clone())
         })
@@ -61,6 +68,28 @@ impl Setup {
 
     fn latex(&self) -> Latex {
         Latex::new(self.tex(&[]), 2)
+    }
+
+    fn warm(&self, setting: &str, workers: usize) -> Latex {
+        let _ = fs::create_dir(self.path("warm"));
+        Latex::new(self.tex(&[("VIETLATEX_WARM_TEX", setting)]), workers)
+    }
+
+    /// Where processes have waited for a document.
+    fn waiting_folders(&self) -> Vec<PathBuf> {
+        let notes = fs::read_dir(self.path("warm")).unwrap();
+        let notes = notes.map(|note| fs::read_to_string(note.unwrap().path()).unwrap());
+        notes
+            .filter(|note| !note.is_empty())
+            .map(PathBuf::from)
+            .collect()
+    }
+
+    /// A folder is only removed once its process is gone, on Windows.
+    fn assert_nobody_waits(&self) {
+        for folder in self.waiting_folders() {
+            assert!(!folder.exists(), "{}", folder.display());
+        }
     }
 
     /// A document whose programs note that they ran.
@@ -176,7 +205,7 @@ async fn runs_as_many_passes_as_the_document_needs() {
         let expected = format!("{}xdvipdfmx", "xelatex ".repeat(passes));
         assert_eq!(setup.programs(), expected, "{lines}");
     }
-    assert_eq!(latex.report()["texPasses"], 18);
+    assert_eq!(latex.report()["texPasses"], 19);
     assert_eq!(latex.report()["compileMs"]["count"], 9);
 }
 
@@ -336,7 +365,9 @@ async fn a_run_nobody_waits_for_is_stopped() {
     let setup = Setup::new();
     let latex = setup.latex();
     for program in ["xelatex", "bibtex", "xdvipdfmx"] {
-        let lines = format!("%fake cite x\n{}", setup.wait_line(program, "go"));
+        // Another citation, so that an earlier bibliography does not serve.
+        let wait = setup.wait_line(program, "go");
+        let lines = format!("%fake cite {program}\n{wait}");
         let abandoned = ask(&latex, setup.document(&lines));
         setup.started("go").await;
         abandoned.abort();
@@ -374,19 +405,27 @@ async fn stopping_ends_every_run() {
     assert_eq!(status(&latex.compile(document("new")).await), 503);
 }
 
-/// Requests come, go and repeat at random; at the end nothing is left over.
 #[tokio::test(flavor = "multi_thread")]
 async fn survives_random_cancellation() {
+    random_cancellation("off", 7).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn survives_random_cancellation_with_waiting_processes() {
+    random_cancellation("auto", 8).await;
+}
+
+/// Requests come, go and repeat at random; at the end nothing is left over.
+async fn random_cancellation(warm: &str, mut seed: u64) {
     let setup = Setup::new();
-    let latex = Latex::new(setup.tex(&[]), 3);
-    let mut seed = 7_u64;
+    let latex = setup.warm(warm, 3);
     let mut random = |below: u64| {
         seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
         (seed >> 33) % below
     };
     let mut requests = Vec::new();
     for _ in 0..80 {
-        let mut request = setup.document(&format!("document {}", random(6)));
+        let mut request = setup.document(&format!("document {}\n\\ref{{a}}", random(6)));
         request.fresh = random(4) == 0;
         let patience = [60_000, 1 + random(120)][random(2) as usize];
         let latex = latex.clone();
@@ -408,6 +447,136 @@ async fn survives_random_cancellation() {
         assert_eq!(report[name], 0, "{name}");
     }
     setup.assert_no_directories_left();
+    setup.assert_nobody_waits();
+}
+
+async fn waiting(latex: &Latex, count: u64) {
+    until(|| latex.report()["warmIdle"] == count && latex.report()["warm"]["spawning"] == 0).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn waiting_processes_give_the_same_result() {
+    let setup = Setup::new();
+    let latex = setup.warm("auto", 4);
+    assert_eq!(latex.report()["warm"]["active"], false);
+    let lines = "%fake settle 2\n\\ref{a}";
+    for expected in ["xelatex xelatex* xelatex*", "xelatex* xelatex* xelatex*"] {
+        let answer = latex.compile(fresh(setup.document(lines))).await;
+        assert_eq!(shown(answer), "2");
+        assert_eq!(setup.programs(), format!("{expected} xdvipdfmx"));
+        waiting(&latex, 2).await;
+    }
+    let error = latex
+        .compile(setup.document("%fake fail-xelatex ! Bad"))
+        .await;
+    assert!(error.unwrap_err().message.contains("! Bad"));
+    // The files of the earlier compile were tried first.
+    assert_eq!(setup.programs(), "xelatex* xelatex");
+    let report = latex.report();
+    assert_eq!(
+        (&report["warmHits"], &report["warmMisses"]),
+        (&2.into(), &1.into())
+    );
+
+    // Abandoned while it runs.
+    let abandoned = ask(&latex, setup.document(&setup.wait_line("xelatex", "go")));
+    setup.started("go").await;
+    abandoned.abort();
+    until(|| latex.report()["active"] == 0).await;
+    latex.stop();
+    latex.stopped().await;
+    setup.assert_no_directories_left();
+    setup.assert_nobody_waits();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn waiting_processes_follow_workers_memory_and_use() {
+    let setup = Setup::new();
+    let now = Instant::now();
+    let minutes = |count: u64| now + Duration::from_secs(60 * count);
+    let latex = setup.warm("auto", 4);
+    latex.warm().maintain(now, None);
+    waiting(&latex, 0).await;
+    latex.compile(document("a")).await.unwrap();
+    waiting(&latex, 2).await;
+    latex.set_workers(1);
+    waiting(&latex, 1).await;
+    latex.set_workers(8);
+    waiting(&latex, 2).await;
+    latex.warm().maintain(minutes(1), Some((1 << 30) - 1));
+    waiting(&latex, 0).await;
+    latex.warm().maintain(minutes(1), Some(1 << 30));
+    waiting(&latex, 2).await;
+    latex.warm().maintain(minutes(11), None);
+    waiting(&latex, 0).await;
+    assert_eq!(latex.report()["warm"]["released"], 1);
+    assert_eq!(latex.report()["warm"]["active"], false);
+    latex.compile(document("b")).await.unwrap();
+    waiting(&latex, 2).await;
+    latex.stop();
+    latex.stopped().await;
+    setup.assert_nobody_waits();
+
+    // From the start and for as long as the backend runs, but not too old.
+    let latex = setup.warm("eager", 4);
+    latex.warm().refill();
+    waiting(&latex, 2).await;
+    let before = setup.waiting_folders();
+    latex.warm().maintain(minutes(11), None);
+    waiting(&latex, 2).await;
+    until(|| before.iter().all(|folder| !folder.exists())).await;
+    latex.stop();
+    latex.stopped().await;
+    for (setting, count) in [("1", 1), ("off", 0)] {
+        let latex = setup.warm(setting, 4);
+        latex.compile(document("c")).await.unwrap();
+        waiting(&latex, count).await;
+        latex.stop();
+        latex.stopped().await;
+    }
+    setup.assert_nobody_waits();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lost_waiting_process_is_replaced() {
+    let setup = Setup::new();
+    let latex = setup.warm("auto", 2);
+    let died = setup.path("warm/die");
+    fs::write(&died, "").unwrap();
+    for text in ["a", "b", "\\ref{c}"] {
+        latex.compile(document(text)).await.unwrap();
+        until(|| latex.report()["warm"]["spawning"] == 0).await;
+        sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(latex.report()["warmHits"], 0);
+    fs::remove_file(died).unwrap();
+    latex.warm().maintain(Instant::now(), None);
+    waiting(&latex, 2).await;
+    latex.compile(document("d")).await.unwrap();
+    assert_eq!(latex.report()["warmHits"], 1);
+
+    // Those of a TeX that is gone are not used either.
+    waiting(&latex, 2).await;
+    fs::rename(setup.program("xelatex"), setup.path("away")).unwrap();
+    assert_eq!(status(&latex.compile(document("e")).await), 503);
+    assert_eq!(latex.report()["warmHits"], 1);
+    latex.stop();
+    latex.stopped().await;
+    setup.assert_nobody_waits();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_while_processes_start_leaves_nothing() {
+    let setup = Setup::new();
+    for round in 0..12 {
+        let latex = setup.warm("eager", 2);
+        latex.warm().refill();
+        sleep(Duration::from_millis(3 * round)).await;
+        latex.stop();
+        latex.stopped().await;
+        assert_eq!(latex.report()["warmIdle"], 0);
+        setup.assert_nobody_waits();
+    }
 }
 
 #[tokio::test]
@@ -478,6 +647,41 @@ async fn docker_gets_only_the_work_directory() {
     let report = setup.tex(&settings).report().await;
     let error = report["error"].as_str().unwrap();
     assert!(error.contains("missing:1 chưa sẵn sàng"), "{error}");
+}
+
+#[tokio::test]
+async fn finds_pandoc() {
+    let setup = Setup::new();
+    let pandoc = |settings: &[_]| Pandoc::new(setup.variables(settings));
+    let report = pandoc(&[]).report().await;
+    assert_eq!(report["available"], false);
+    assert!(
+        report["error"]
+            .as_str()
+            .unwrap()
+            .contains("npm run setup:pandoc")
+    );
+    // In PATH, then in the app, then where the user says.
+    let folder = setup.folder.path().to_string_lossy();
+    let fake = setup.program("xelatex");
+    let in_path = setup.program("pandoc");
+    fs::copy(&fake, &in_path).unwrap();
+    assert_eq!(pandoc(&[]).find().unwrap(), in_path);
+    let settings = [("VIETLATEX_APP_PATH", &*folder)];
+    let bundled = setup
+        .path("tools/pandoc")
+        .join(in_path.file_name().unwrap());
+    assert_eq!(pandoc(&settings).find().unwrap(), in_path);
+    fs::create_dir_all(bundled.parent().unwrap()).unwrap();
+    fs::copy(&fake, &bundled).unwrap();
+    assert_eq!(pandoc(&settings).find().unwrap(), bundled);
+    let chosen = [("PANDOC_PATH", &*fake.to_string_lossy()), settings[0]];
+    assert_eq!(pandoc(&chosen).find().unwrap(), fake);
+    let report = pandoc(&chosen).report().await;
+    assert_eq!(report["version"], "FakeTeX 1.0");
+    fs::write(&fake, "not a program").unwrap();
+    let error = pandoc(&chosen).report().await["error"].to_string();
+    assert!(error.starts_with("\"Pandoc: "), "{error}");
 }
 
 #[test]

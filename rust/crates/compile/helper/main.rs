@@ -13,11 +13,30 @@ fn main() {
     let program = Path::new(&arguments[0]).file_stem().unwrap();
     let program = program.to_str().unwrap().to_owned();
     if arguments[1..] == ["--version"] {
-        print!("\n  FakeTeX 1.0 \r\nsecond line\n");
+        print!("\n  FakeTeX 1.0\r\nsecond line\n");
         return;
     }
     if program == "docker" {
         return docker(&arguments[1..]);
+    }
+    // Without a file name XeLaTeX asks for one.
+    let warm = program == "xelatex" && arguments.last().unwrap().starts_with('-');
+    if warm {
+        // Notes who waits where, for tests that made this folder.
+        let notes = std::env::current_exe().unwrap().with_file_name("warm");
+        if notes.is_dir() {
+            let folder = std::env::current_dir().unwrap();
+            let note = notes.join(std::process::id().to_string());
+            fs::write(note, folder.to_str().unwrap()).unwrap();
+        }
+        if notes.join("die").exists() {
+            return;
+        }
+        let mut name = String::new();
+        std::io::stdin().read_line(&mut name).unwrap();
+        if name != "document.tex\n" {
+            exit(1);
+        }
     }
     let source = fs::read_to_string("document.tex").unwrap();
     let say = |name: &str| {
@@ -33,7 +52,8 @@ fn main() {
         let folder = std::env::current_dir().unwrap();
         let output = std::env::var("openout_any").unwrap_or_default();
         let line = format!(
-            "{program}|{}|{output}|{}\n",
+            "{program}{}|{}|{output}|{}\n",
+            if warm { "*" } else { "" },
             folder.display(),
             arguments[1..].join(" ")
         );

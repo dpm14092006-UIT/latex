@@ -3,15 +3,15 @@
 use std::io::Write;
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use serde_json::json;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
-use vietlatex_compile::tex::Tex;
 use vietlatex_compile::workers::Workers;
 use vietlatex_compile::{Service, latex, serve};
-use vietlatex_platform::{memory, parent};
+use vietlatex_platform::{find, memory, parent};
 
 const TOKEN: &str = "VIETLATEX_API_TOKEN";
 
@@ -47,7 +47,7 @@ fn run(token: String) -> Result<(), String> {
         let cpus = std::thread::available_parallelism().map_or(1, usize::from);
         let setting = |name: &str| std::env::var(name).ok();
         let workers = Workers::new(setting, cpus, memory::available().await);
-        let service = Service::new(token, workers, Tex::new(|name| std::env::var_os(name)));
+        let service = Service::new(token, workers, Arc::new(find::environment));
         tokio::task::spawn_blocking(|| latex::sweep(&std::env::temp_dir(), SystemTime::now()));
         let stop = CancellationToken::new();
         let server = tokio::spawn(serve(listener, service.clone(), stop.clone()));

@@ -1,5 +1,6 @@
 //! Runs TeX over a work directory until the document is settled.
 
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -10,6 +11,7 @@ use sha2::{Digest, Sha256};
 use tokio::runtime::Handle;
 use tokio_util::sync::CancellationToken;
 use vietlatex_platform::directory;
+use vietlatex_platform::process::Running;
 
 use crate::diagnosis::{read_pdf, unresolved_citations};
 use crate::error::ServiceError;
@@ -18,6 +20,7 @@ use crate::seeds::{
     self, AuxiliaryFiles, FileAsset, Seed, Seeds, extension, hash_field, read_auxiliary, walk,
 };
 use crate::tex::Tex;
+use crate::warm::Warm;
 use crate::{layout, positions};
 
 /// Some packages never settle.
@@ -44,15 +47,23 @@ pub struct Outcome {
 }
 
 /// A folder of its own for one document, removed again whatever happens.
-struct WorkDirectory(PathBuf);
+pub struct WorkDirectory(PathBuf);
 
 impl WorkDirectory {
-    fn new() -> std::io::Result<Self> {
+    pub fn new() -> std::io::Result<Self> {
         let mut builder = tempfile::Builder::new();
         builder.prefix(PREFIX);
         #[cfg(unix)]
         builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
         Ok(Self(builder.tempdir()?.keep()))
+    }
+}
+
+impl Deref for WorkDirectory {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
     }
 }
 
@@ -66,6 +77,10 @@ struct Run<'a> {
     tex: &'a Tex,
     cancel: &'a CancellationToken,
     runtime: Handle,
+    warm: bool,
+    /// An XeLaTeX that waits in the directory. It has to go first: Windows
+    /// keeps the folder of a running process.
+    ready: Option<Running>,
     directory: WorkDirectory,
     /// Of this attempt.
     passes: u32,
@@ -79,22 +94,26 @@ struct Run<'a> {
 /// number of passes too, also of a failure.
 pub fn compile(
     tex: &Tex,
+    warm: &Warm,
     cancel: &CancellationToken,
     seeds: &Seeds,
     latex: &str,
     files: &[FileAsset],
     fresh: bool,
 ) -> (u32, Result<Outcome, ServiceError>) {
-    let directory = match WorkDirectory::new() {
-        Ok(directory) => directory,
-        Err(_) => {
-            return (0, Err(internal("Không tạo được thư mục biên dịch tạm.")));
-        }
+    let (ready, directory) = match warm.take() {
+        Some(idle) => (Some(idle.process), Ok(idle.directory)),
+        None => (None, WorkDirectory::new()),
+    };
+    let Ok(directory) = directory else {
+        return (0, Err(internal("Không tạo được thư mục biên dịch tạm.")));
     };
     let mut run = Run {
         tex,
         cancel,
         runtime: Handle::current(),
+        warm: !warm.is_off(),
+        ready,
         directory,
         passes: 0,
         total: 0,
@@ -105,10 +124,6 @@ pub fn compile(
 }
 
 impl Run<'_> {
-    fn path(&self) -> &Path {
-        &self.directory.0
-    }
-
     fn compile(
         &mut self,
         seeds: &Seeds,
@@ -116,7 +131,7 @@ impl Run<'_> {
         files: &[FileAsset],
         fresh: bool,
     ) -> Result<Outcome, ServiceError> {
-        write_inputs(self.path(), latex, files)?;
+        write_inputs(&self.directory, latex, files)?;
         let key = seeds::key(latex, files);
         let seed = if fresh { None } else { seeds.get(&key) };
         let mut result = self.document(latex, seed.as_deref());
@@ -129,14 +144,14 @@ impl Run<'_> {
             seeds.forget(&key);
             self.reset()
                 .map_err(|_| internal("Không dọn được thư mục biên dịch tạm."))?;
-            write_inputs(self.path(), latex, files)?;
+            write_inputs(&self.directory, latex, files)?;
             result = self.document(latex, None);
         }
         let log = result?;
-        let pdf = read_pdf(&self.path().join("document.pdf"))?;
+        let pdf = read_pdf(&self.directory.join("document.pdf"))?;
         // A document that settles in one pass gains nothing from a seed.
         if (seed.is_some() || self.passes > 1)
-            && let Ok(files) = read_auxiliary(self.path())
+            && let Ok(files) = read_auxiliary(&self.directory)
         {
             let bibliography = std::mem::take(&mut self.bibliography);
             seeds.put(
@@ -148,7 +163,7 @@ impl Run<'_> {
             );
         }
         Ok(Outcome {
-            positions: positions::recorded(self.path()),
+            positions: positions::recorded(&self.directory),
             compiled: Compiled {
                 pdf,
                 layout: layout::warnings(&log, latex),
@@ -158,9 +173,10 @@ impl Run<'_> {
 
     /// Empties the work directory.
     fn reset(&mut self) -> std::io::Result<()> {
+        self.stop_ready();
         self.passes = 0;
         self.bibliography.clear();
-        for entry in std::fs::read_dir(self.path())? {
+        for entry in std::fs::read_dir(&*self.directory)? {
             directory::remove(&entry?.path())?;
         }
         Ok(())
@@ -169,41 +185,53 @@ impl Run<'_> {
     /// Makes the PDF and returns the log of the last pass.
     fn document(&mut self, latex: &str, seed: Option<&Seed>) -> Result<Vec<u8>, ServiceError> {
         self.typeset(latex, seed)?;
-        let log = std::fs::read(self.path().join("document.log")).unwrap_or_default();
+        let log = std::fs::read(self.directory.join("document.log")).unwrap_or_default();
         unresolved_citations(&log).map_or(Ok(log), Err)
     }
 
     fn typeset(&mut self, latex: &str, seed: Option<&Seed>) -> Result<(), ServiceError> {
         let mut before = AuxiliaryFiles::new();
         if let Some(seed) = seed {
-            seed.write(self.path())
+            seed.write(&self.directory)
                 .map_err(|_| internal("Không ghi được tệp phụ trợ LaTeX tạm."))?;
             before.clone_from(&seed.files);
             self.bibliography.clone_from(&seed.bibliography);
         }
-        self.pass()?;
+        // A seeded document is usually settled at once.
+        let expects_more = seed.is_none() && NEEDS_MORE.is_match(latex);
+        self.pass(expects_more)?;
         while self.passes < MAX_PASSES {
             self.make_bibliography()?;
-            let after = read_auxiliary(self.path())
+            let after = read_auxiliary(&self.directory)
                 .map_err(|_| internal("Không đọc được tệp phụ trợ LaTeX."))?;
             let first = seed.is_none() && self.passes == 1;
-            if after == before
-                || (first && !NEEDS_MORE.is_match(latex) && !self.needs_another_pass(&after))
-            {
+            if after == before || (first && !expects_more && !self.needs_another_pass(&after)) {
                 break;
             }
             before = after;
-            self.pass()?;
+            self.pass(self.passes + 1 < MAX_PASSES)?;
         }
+        self.stop_ready();
         self.runtime
-            .block_on(self.tex.convert(self.cancel, self.path()))
+            .block_on(self.tex.convert(self.cancel, &self.directory))
     }
 
-    fn pass(&mut self) -> Result<(), ServiceError> {
+    /// `another` starts the process of the next pass along with this one.
+    fn pass(&mut self, another: bool) -> Result<(), ServiceError> {
         self.passes += 1;
         self.total += 1;
-        self.runtime
-            .block_on(self.tex.typeset(self.cancel, self.path()))
+        self.runtime.block_on(self.tex.typeset(
+            self.cancel,
+            &self.directory,
+            &mut self.ready,
+            another && self.warm,
+        ))
+    }
+
+    fn stop_ready(&mut self) {
+        if let Some(process) = self.ready.take() {
+            self.runtime.block_on(process.stop());
+        }
     }
 
     /// Whether a first pass left something only the next one can show: a table
@@ -218,19 +246,20 @@ impl Run<'_> {
             }
         };
         files.iter().any(shows_more)
-            || std::fs::read(self.path().join("document.log")).is_ok_and(|log| RERUN.is_match(&log))
+            || std::fs::read(self.directory.join("document.log"))
+                .is_ok_and(|log| RERUN.is_match(&log))
     }
 
     /// Runs BibTeX or Biber if the pass asked for another bibliography than
     /// the one in the directory.
     fn make_bibliography(&mut self) -> Result<(), ServiceError> {
-        let fingerprint = bibliography_fingerprint(self.path())
+        let fingerprint = bibliography_fingerprint(&self.directory)
             .map_err(|_| internal("Không đọc được dữ liệu tài liệu tham khảo tạm."))?;
         let Some(fingerprint) = fingerprint.filter(|new| *new != self.bibliography) else {
             return Ok(());
         };
         self.runtime
-            .block_on(self.tex.bibliography(self.cancel, self.path()))?;
+            .block_on(self.tex.bibliography(self.cancel, &self.directory))?;
         self.bibliography = fingerprint;
         Ok(())
     }

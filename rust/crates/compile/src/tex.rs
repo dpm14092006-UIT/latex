@@ -4,20 +4,23 @@
 use std::ffi::{OsStr, OsString};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::process::Stdio;
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use hyper::StatusCode;
+use regex::bytes::Regex;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 use vietlatex_platform::find;
-use vietlatex_platform::process::{self, Failure, OUTPUT_LIMIT};
+use vietlatex_platform::process::{self, Failure, OUTPUT_LIMIT, Running};
 
 use crate::diagnosis::latex_error;
 use crate::error::ServiceError;
+use crate::warm::Mode;
 
-const TIME_LIMIT: Duration = Duration::from_secs(30);
+pub const TIME_LIMIT: Duration = Duration::from_secs(30);
 /// MiKTeX's Biber unpacks thousands of files when it first starts. Stopped
 /// midway, the next start would have to do it all again.
 const BIBER_TIME_LIMIT: Duration = Duration::from_secs(if cfg!(windows) { 120 } else { 30 });
@@ -30,6 +33,7 @@ const FLAGS: [&str; 6] = [
     "-synctex=1",
     "-no-pdf",
 ];
+const DOCUMENT_LINE: &[u8] = b"document.tex\n";
 const DISTRIBUTION: &str = if cfg!(windows) {
     "MiKTeX hoặc TeX Live"
 } else {
@@ -43,7 +47,14 @@ const BIBER_CONFIG_TEXT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 </config>
 "#;
 
-type Variables = Box<dyn Fn(&str) -> Option<OsString> + Send + Sync>;
+/// A bibliography from the network. biblatex passes on only its address, not
+/// that the document called it remote.
+static REMOTE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i-u)location="remote"|<[^<>]*datasource[^<>]*>[^<]*(?:://|&#)"#).unwrap()
+});
+
+/// The settings and folders of this process; tests pass their own.
+pub type Variables = Arc<dyn Fn(&str) -> Option<OsString> + Send + Sync>;
 
 pub struct Tex {
     variables: Variables,
@@ -52,10 +63,9 @@ pub struct Tex {
 }
 
 impl Tex {
-    /// `variables` are the settings and folders of this process.
-    pub fn new(variables: impl Fn(&str) -> Option<OsString> + Send + Sync + 'static) -> Self {
+    pub fn new(variables: Variables) -> Self {
         Self {
-            variables: Box::new(variables),
+            variables,
             xelatex: Mutex::default(),
         }
     }
@@ -72,7 +82,7 @@ impl Tex {
             .then(|| image().unwrap_or("vietlatex-tex:local".into()))
     }
 
-    fn xelatex(&self) -> Result<PathBuf, Failure> {
+    pub fn xelatex(&self) -> Result<PathBuf, Failure> {
         let mut known = self.xelatex.lock().unwrap();
         if !known.as_deref().is_some_and(find::is_executable) {
             *known = self.search();
@@ -91,12 +101,33 @@ impl Tex {
         named
             .into_iter()
             .flatten()
-            .chain(find::xelatex_candidates(&self.variables))
+            .chain(find::xelatex_candidates(&*self.variables))
             .find(|path| path.is_absolute() && find::is_executable(path))
-            .or_else(|| find::look_up(&self.variables, "xelatex".as_ref()))
+            .or_else(|| find::look_up(&*self.variables, "xelatex".as_ref()))
     }
 
-    /// Runs `program` of the TeX installation that XeLaTeX belongs to.
+    /// Where `program` of the same installation as XeLaTeX is, and what to set
+    /// for it.
+    fn command(&self, program: &str) -> Result<(PathBuf, [(&'static str, OsString); 6]), Failure> {
+        let xelatex = self.xelatex()?;
+        let folder = xelatex.parent().unwrap_or(Path::new(""));
+        // Nothing listens there, so Biber cannot fetch a source in some way that
+        // `refuse_remote` does not know.
+        let nowhere = || "http://127.0.0.1:9".into();
+        let variables = [
+            ("http_proxy", nowhere()),
+            ("https_proxy", nowhere()),
+            ("ftp_proxy", nowhere()),
+            ("no_proxy", "".into()),
+            // Files outside the work directory cannot be written, also not
+            // where a texmf.cnf allows it.
+            ("openout_any", "p".into()),
+            ("PATH", self.path_with(folder)),
+        ];
+        Ok((folder.join(find::executable_name(program)), variables))
+    }
+
+    /// Runs `program` to its end.
     async fn run(
         &self,
         cancel: &CancellationToken,
@@ -110,17 +141,10 @@ impl Tex {
                 .run_in_docker(cancel, &image, program, arguments, directory)
                 .await;
         }
-        let xelatex = self.xelatex()?;
-        let folder = xelatex.parent().unwrap_or(Path::new(""));
-        let variables = [
-            // Files outside the work directory cannot be written, also not
-            // where a texmf.cnf allows it.
-            ("openout_any", "p".into()),
-            ("PATH", self.path_with(folder)),
-        ];
+        let (program, variables) = self.command(program)?;
         process::run(
             cancel.cancelled(),
-            folder.join(find::executable_name(program)).as_os_str(),
+            program.as_os_str(),
             arguments,
             Some(directory),
             &variables,
@@ -191,7 +215,7 @@ impl Tex {
         arguments: &[OsString],
         time_limit: Duration,
     ) -> Result<Vec<u8>, Failure> {
-        let docker = find::look_up(&self.variables, "docker".as_ref()).ok_or(Failure::Missing)?;
+        let docker = find::look_up(&*self.variables, "docker".as_ref()).ok_or(Failure::Missing)?;
         process::run(
             cancelled,
             docker.as_os_str(),
@@ -204,23 +228,62 @@ impl Tex {
         .await
     }
 
+    pub fn warm_mode(&self) -> Mode {
+        if self.image().is_some() {
+            return Mode::Off;
+        }
+        let setting = self.setting("VIETLATEX_WARM_TEX").unwrap_or_default();
+        Mode::parse(&setting.to_string_lossy())
+    }
+
+    /// Starts an XeLaTeX that waits in `directory` for the name of its file.
+    pub fn start(&self, directory: &Path) -> Result<Running, Failure> {
+        let (program, variables) = self.command("xelatex")?;
+        Running::start(
+            program.as_os_str(),
+            &FLAGS.map(OsString::from),
+            Some(directory),
+            &variables,
+            Stdio::piped(),
+        )
+    }
+
     /// One pass over `document.tex`, up to `document.xdv`. Fonts are embedded
     /// once at the end; and XeTeX's own way of starting the PDF driver breaks
     /// on spaces in the path of an app bundle.
+    ///
+    /// Uses the process in `ready` if there is one. With `another` it leaves
+    /// one there, which starts up for the next pass while this one runs.
     pub async fn typeset(
         &self,
         cancel: &CancellationToken,
         directory: &Path,
+        ready: &mut Option<Running>,
+        another: bool,
     ) -> Result<(), ServiceError> {
-        // The name stays relative: a path may contain ~ or %.
-        let arguments: Vec<_> = FLAGS
-            .iter()
-            .chain(&["document.tex"])
-            .map(OsString::from)
-            .collect();
-        self.run(cancel, "xelatex", &arguments, directory, TIME_LIMIT)
-            .await
-            .map_err(failure)
+        let mut pass = ready.take().filter(|process| !process.has_exited());
+        if let Some(process) = &mut pass
+            && process.write(DOCUMENT_LINE).await.is_err()
+        {
+            pass = None;
+        }
+        if another {
+            *ready = self.start(directory).ok();
+        }
+        let result = match pass {
+            Some(process) => process
+                .finish(cancel.cancelled(), TIME_LIMIT, OUTPUT_LIMIT)
+                .await
+                .map(drop),
+            None => {
+                // The name stays relative: a path may contain ~ or %.
+                let name = std::iter::once(&"document.tex");
+                let arguments: Vec<_> = FLAGS.iter().chain(name).map(OsString::from).collect();
+                self.run(cancel, "xelatex", &arguments, directory, TIME_LIMIT)
+                    .await
+            }
+        };
+        result.map_err(failure)
     }
 
     /// Makes `document.pdf` from `document.xdv`.
@@ -321,7 +384,7 @@ impl Tex {
             Ok(output) => json!({
                 "available": true,
                 "executable": executable,
-                "version": String::from_utf8_lossy(&output).trim().lines().next().unwrap_or(""),
+                "version": first_line(&output),
                 "sandbox": "local",
             }),
             Err(error) => json!({
@@ -331,6 +394,11 @@ impl Tex {
             }),
         }
     }
+}
+
+pub fn first_line(output: &[u8]) -> String {
+    let text = String::from_utf8_lossy(output);
+    text.trim().lines().next().unwrap_or_default().to_owned()
 }
 
 /// Work directories have names of their own, so their containers do too.
@@ -352,7 +420,7 @@ fn same_folder(a: &Path, b: &Path) -> bool {
 
 /// Biber would download such a source, and documents must not reach out.
 fn refuse_remote(control: &[u8]) -> Result<(), ServiceError> {
-    if memchr::memmem::find(control, br#"location="remote""#).is_none() {
+    if !REMOTE.is_match(control) {
         return Ok(());
     }
     Err(ServiceError::new(
@@ -375,5 +443,56 @@ fn failure(failure: Failure) -> ServiceError {
         ),
         Failure::Failed { output, cause } if output.is_empty() => latex_error(cause.as_bytes()),
         Failure::Failed { output, .. } => latex_error(&output),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognises_sources_in_the_network() {
+        let source = |attributes: &str, name: &str| {
+            format!("<bcf:x/>\n<bcf:datasource {attributes}>{name}</bcf:datasource>")
+        };
+        let file = r#"type="file" datatype="bibtex" glob="false""#;
+        for name in [
+            "http://a/b.bib",
+            "HTTPS://a/b.bib",
+            "\n ftp://a",
+            "http&#58;//a",
+        ] {
+            let refused = refuse_remote(source(file, name).as_bytes()).unwrap_err();
+            assert_eq!(refused.status.as_u16(), 422, "{name}");
+        }
+        let remote = r#"type="file" location="remote""#;
+        assert!(refuse_remote(source(remote, "a.bib").as_bytes()).is_err());
+        for name in ["refs.bib", "nguồn/a &amp; b.bib", "*.bib", ""] {
+            assert_eq!(refuse_remote(source(file, name).as_bytes()), Ok(()));
+        }
+        // An address elsewhere in the control file is no source.
+        assert_eq!(refuse_remote(b"<bcf:value>http://a</bcf:value>"), Ok(()));
+        assert_eq!(refuse_remote(b""), Ok(()));
+    }
+
+    #[test]
+    fn path_gets_the_tex_folder_once() {
+        let folder = std::env::temp_dir().join("TeX ế");
+        let other = std::env::temp_dir().join("other");
+        let with = |folders: &[&Path]| {
+            let path = std::env::join_paths(folders).unwrap();
+            let tex = Tex::new(Arc::new(move |name: &str| {
+                (name == "PATH").then(|| path.clone())
+            }));
+            let path = tex.path_with(&folder);
+            std::env::split_paths(&path).collect::<Vec<_>>()
+        };
+        assert_eq!(with(&[&other]), [folder.as_path(), &other]);
+        assert_eq!(with(&[&other, &folder]), [other.as_path(), &folder]);
+        assert_eq!(with(&[&folder.join("")]), [folder.join("")]);
+        let none = Tex::new(Arc::new(|_: &str| None));
+        assert_eq!(none.path_with(&folder), folder.as_os_str());
+        let upper = PathBuf::from(folder.to_string_lossy().to_uppercase());
+        assert_eq!(same_folder(&folder, &upper), cfg!(windows));
     }
 }

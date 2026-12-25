@@ -10,9 +10,9 @@ use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
 use std::time::Duration;
 
-use tokio::io::{AsyncRead, AsyncReadExt};
-use tokio::process::{ChildStderr, ChildStdout};
-use tokio::task::spawn_blocking;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
+use tokio::process::{ChildStderr, ChildStdin, ChildStdout};
+use tokio::task::{JoinHandle, spawn_blocking};
 use tokio::time::{sleep, timeout};
 
 use crate::find;
@@ -67,83 +67,148 @@ pub async fn run(
     time_limit: Duration,
     output_limit: usize,
 ) -> Result<Vec<u8>, Failure> {
-    let Some(executable) = find::resolve(executable) else {
-        return Err(Failure::Missing);
-    };
-    let mut command = Command::new(executable);
-    command
-        .args(arguments)
-        .envs(variables.iter().map(|(name, value)| (name, value)))
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    if let Some(directory) = directory {
-        command.current_dir(directory);
+    let input = Stdio::null();
+    Running::start(executable, arguments, directory, variables, input)?
+        .finish(cancelled, time_limit, output_limit)
+        .await
+}
+
+/// A command that was started. Dropping it stops the command and everything
+/// it started.
+pub struct Running {
+    exited: JoinHandle<io::Result<ExitStatus>>,
+    tree: system::Tree,
+    stdin: Option<ChildStdin>,
+    stdout: Option<ChildStdout>,
+    stderr: Option<ChildStderr>,
+}
+
+impl Running {
+    /// Needs a tokio runtime, like the rest.
+    pub fn start(
+        executable: &OsStr,
+        arguments: &[OsString],
+        directory: Option<&Path>,
+        variables: &[(&str, OsString)],
+        input: Stdio,
+    ) -> Result<Self, Failure> {
+        let Some(executable) = find::resolve(executable) else {
+            return Err(Failure::Missing);
+        };
+        let mut command = Command::new(executable);
+        command
+            .args(arguments)
+            .envs(variables.iter().map(|(name, value)| (name, value)))
+            .stdin(input)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if let Some(directory) = directory {
+            command.current_dir(directory);
+        }
+        let (mut child, tree) = match system::spawn(&mut command) {
+            Ok(started) => started,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(Failure::Missing),
+            Err(error) => return Err(failed(error)),
+        };
+        let stdin = child.stdin.take().map(ChildStdin::from_std);
+        let stdout = child.stdout.take().map(ChildStdout::from_std);
+        let stderr = child.stderr.take().map(ChildStderr::from_std);
+        Ok(Self {
+            // Dropping `tree` stops the command, so this thread always ends.
+            exited: spawn_blocking(move || child.wait()),
+            tree,
+            stdin: stdin.transpose().map_err(failed)?,
+            stdout: stdout.transpose().map_err(failed)?,
+            stderr: stderr.transpose().map_err(failed)?,
+        })
     }
 
-    let (mut child, tree) = match system::spawn(&mut command) {
-        Ok(started) => started,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(Failure::Missing),
-        Err(error) => return Err(failed(error)),
-    };
-    let stdout_pipe = child.stdout.take().map(ChildStdout::from_std);
-    let stderr_pipe = child.stderr.take().map(ChildStderr::from_std);
-    let (stdout_pipe, stderr_pipe) = match (stdout_pipe.transpose(), stderr_pipe.transpose()) {
-        (Ok(stdout), Ok(stderr)) => (stdout, stderr),
-        (Err(error), _) | (_, Err(error)) => return Err(failed(error)),
-    };
-    // Dropping `tree` stops the command, so this thread always ends.
-    let mut exited = spawn_blocking(move || child.wait());
+    pub fn has_exited(&self) -> bool {
+        self.exited.is_finished()
+    }
 
-    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
-    let end = {
-        let copied = async {
-            tokio::join!(
-                copy(stdout_pipe, &mut stdout, output_limit),
-                copy(stderr_pipe, &mut stderr, output_limit)
-            );
-        };
-        let finished = async {
-            tokio::pin!(copied);
-            tokio::select! {
-                status = &mut exited => (status, timeout(WAIT_DELAY, copied).await.is_ok()),
-                () = &mut copied => (exited.await, true),
-            }
-        };
-        tokio::pin!(finished);
-        let end = tokio::select! {
-            (status, closed) = &mut finished => {
-                End::Finished(status.unwrap_or_else(|error| Err(error.into())), closed)
-            }
-            () = cancelled => End::Cancelled,
-            () = sleep(time_limit) => End::Timeout,
-        };
-        if !matches!(end, End::Finished(..)) {
-            tree.kill();
-            // The caller removes the work directory next, so the command must
-            // be gone first.
-            let _ = timeout(WAIT_DELAY, finished).await;
+    /// Writes to a command that was started with a pipe, then closes it.
+    pub async fn write(&mut self, input: &[u8]) -> io::Result<()> {
+        match self.stdin.take() {
+            Some(mut stdin) => stdin.write_all(input).await,
+            None => Err(io::ErrorKind::BrokenPipe.into()),
         }
-        end
-    };
-    drop(tree);
+    }
 
-    let cause = match end {
-        End::Cancelled => return Err(Failure::Cancelled),
-        End::Timeout => {
-            return Err(Failure::Timeout {
-                output: join_output(stdout, &stderr),
-            });
+    /// Stops the command and waits until it is gone.
+    pub async fn stop(self) {
+        if self.has_exited() {
+            // Its id may belong to another program by now.
+            self.tree.forget();
+            return;
         }
-        End::Finished(Ok(status), true) if status.success() => return Ok(stdout),
-        End::Finished(Ok(status), _) if !status.success() => describe(status),
-        End::Finished(Ok(_), _) => "a helper kept the output open".into(),
-        End::Finished(Err(error), _) => error.to_string(),
-    };
-    Err(Failure::Failed {
-        output: join_output(stdout, &stderr),
-        cause,
-    })
+        self.tree.kill();
+        let _ = timeout(WAIT_DELAY, self.exited).await;
+    }
+
+    pub async fn finish(
+        self,
+        cancelled: impl Future<Output = ()>,
+        time_limit: Duration,
+        output_limit: usize,
+    ) -> Result<Vec<u8>, Failure> {
+        let Self {
+            mut exited,
+            tree,
+            stdin: _stdin,
+            stdout: stdout_pipe,
+            stderr: stderr_pipe,
+        } = self;
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let end = {
+            let copied = async {
+                tokio::join!(
+                    copy(stdout_pipe, &mut stdout, output_limit),
+                    copy(stderr_pipe, &mut stderr, output_limit)
+                );
+            };
+            let finished = async {
+                tokio::pin!(copied);
+                tokio::select! {
+                    status = &mut exited => (status, timeout(WAIT_DELAY, copied).await.is_ok()),
+                    () = &mut copied => (exited.await, true),
+                }
+            };
+            tokio::pin!(finished);
+            let end = tokio::select! {
+                (status, closed) = &mut finished => {
+                    End::Finished(status.unwrap_or_else(|error| Err(error.into())), closed)
+                }
+                () = cancelled => End::Cancelled,
+                () = sleep(time_limit) => End::Timeout,
+            };
+            if !matches!(end, End::Finished(..)) {
+                tree.kill();
+                // The caller removes the work directory next, so the command must
+                // be gone first.
+                let _ = timeout(WAIT_DELAY, finished).await;
+            }
+            end
+        };
+        drop(tree);
+
+        let cause = match end {
+            End::Cancelled => return Err(Failure::Cancelled),
+            End::Timeout => {
+                return Err(Failure::Timeout {
+                    output: join_output(stdout, &stderr),
+                });
+            }
+            End::Finished(Ok(status), true) if status.success() => return Ok(stdout),
+            End::Finished(Ok(status), _) if !status.success() => describe(status),
+            End::Finished(Ok(_), _) => "a helper kept the output open".into(),
+            End::Finished(Err(error), _) => error.to_string(),
+        };
+        Err(Failure::Failed {
+            output: join_output(stdout, &stderr),
+            cause,
+        })
+    }
 }
 
 enum End {
@@ -298,6 +363,10 @@ mod system {
                 }
             }
         }
+
+        /// For a command that is gone. The handle still means this command,
+        /// so dropping it can stop no other program.
+        pub fn forget(self) {}
     }
 
     impl Drop for Tree {
@@ -331,6 +400,11 @@ mod system {
         pub fn kill(&self) {
             // SAFETY: a plain call; an empty group is reported, not touched.
             unsafe { libc::kill(-(self.id as libc::pid_t), libc::SIGKILL) };
+        }
+
+        /// For a command that is gone, whose id may be used again.
+        pub fn forget(self) {
+            std::mem::forget(self);
         }
     }
 

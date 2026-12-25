@@ -22,6 +22,7 @@ use crate::request::CompileRequest;
 use crate::seeds::{FileAsset, Seeds};
 use crate::tex::Tex;
 use crate::typeset;
+use crate::warm::Warm;
 
 pub const MAX_LATEX_BYTES: usize = 800 << 10;
 const MAX_QUEUE: usize = 8;
@@ -41,7 +42,8 @@ type Answer = Result<Compiled, ServiceError>;
 pub struct Latex(Arc<Inner>);
 
 struct Inner {
-    tex: Tex,
+    tex: Arc<Tex>,
+    warm: Warm,
     queue: Queue,
     cache: PdfCache,
     positions: Positions,
@@ -89,7 +91,9 @@ impl Drop for Waiter<'_> {
 
 impl Latex {
     pub fn new(tex: Tex, workers: usize) -> Self {
+        let tex = Arc::new(tex);
         Self(Arc::new(Inner {
+            warm: Warm::new(tex.clone(), workers),
             tex,
             queue: Queue::new(workers, MAX_QUEUE),
             cache: PdfCache::default(),
@@ -113,6 +117,15 @@ impl Latex {
         &self.0.queue
     }
 
+    pub fn warm(&self) -> &Warm {
+        &self.0.warm
+    }
+
+    pub fn set_workers(&self, workers: usize) {
+        self.0.queue.set_limit(workers);
+        self.0.warm.set_workers(workers);
+    }
+
     pub fn positions(&self) -> &Positions {
         &self.0.positions
     }
@@ -131,6 +144,7 @@ impl Latex {
         report["coalesced"] = inner.coalesced.load(Ordering::Relaxed).into();
         report["compileFailed"] = inner.failed.load(Ordering::Relaxed).into();
         report["compileMs"] = inner.times.lock().unwrap().report();
+        inner.warm.report(&mut report);
         report
     }
 
@@ -139,11 +153,13 @@ impl Latex {
         self.0.stopping.cancel();
         self.0.queue.close();
         self.0.running.close();
+        self.0.warm.stop();
     }
 
     /// Resolves once the stopped runs have removed their work directories.
     pub async fn stopped(&self) {
         self.0.running.wait().await;
+        self.0.warm.stopped().await;
     }
 
     pub async fn compile(&self, request: CompileRequest) -> Answer {
@@ -271,6 +287,7 @@ impl Latex {
             let inner = &latex.0;
             let (passes, result) = typeset::compile(
                 &inner.tex,
+                &inner.warm,
                 &token,
                 &inner.seeds,
                 &job.source,

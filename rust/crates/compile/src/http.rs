@@ -18,10 +18,11 @@ use crate::budget::{BodyBudget, Reservation};
 use crate::error::{ServiceError, encode};
 use crate::json::Error as JsonError;
 use crate::latex::{Latex, MAX_LATEX_BYTES};
+use crate::pandoc::Pandoc;
 use crate::pdf_cache::Compiled;
 use crate::queue::{Admission, Queue};
 use crate::request::{CompileRequest, parse_doi};
-use crate::tex::Tex;
+use crate::tex::{Tex, Variables};
 use crate::workers::Workers;
 
 /// 12 MiB of images and 24 MiB of assets as base64, plus source and framing.
@@ -46,6 +47,7 @@ struct Inner {
     token: String,
     started: Instant,
     latex: Latex,
+    pandoc: Pandoc,
     word_queue: Queue,
     doi_queue: Queue,
     diagnostics_queue: Queue,
@@ -65,11 +67,12 @@ struct Heavy {
 }
 
 impl Service {
-    pub fn new(token: String, workers: Workers, tex: Tex) -> Self {
+    pub fn new(token: String, workers: Workers, variables: Variables) -> Self {
         Self(Arc::new(Inner {
             token,
             started: Instant::now(),
-            latex: Latex::new(tex, workers.initial()),
+            latex: Latex::new(Tex::new(variables.clone()), workers.initial()),
+            pandoc: Pandoc::new(variables),
             word_queue: Queue::new(1, 2),
             doi_queue: Queue::new(4, 8),
             diagnostics_queue: Queue::new(1, 2),
@@ -85,12 +88,15 @@ impl Service {
         self.0.shutdown_requested.cancelled().await;
     }
 
-    /// Fits the number of compilers to the free memory until the backend stops.
+    /// Fits the number of compilers, and of those started ahead of time, to the
+    /// free memory until the backend stops.
     pub async fn maintain<F>(self, available: impl Fn() -> F)
     where
         F: Future<Output = Option<u64>>,
     {
-        let queue = self.0.latex.queue();
+        let latex = &self.0.latex;
+        let queue = latex.queue();
+        latex.warm().refill();
         let mut ticks = tokio::time::interval(MAINTENANCE);
         // A computer that slept needs one look, not all those it missed.
         ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -101,15 +107,17 @@ impl Service {
                 _ = ticks.tick() => {}
             }
             let stats = queue.stats();
-            if stats.active + stats.queued == 0 && !tick.is_multiple_of(IDLE_TICKS) {
+            let busy = stats.active + stats.queued > 0 || latex.warm().is_active();
+            if !busy && !tick.is_multiple_of(IDLE_TICKS) {
                 continue;
             }
             let available = available().await;
             let stats = queue.stats();
             let workers = &self.0.workers;
             if let Some(limit) = workers.observe(stats.concurrency, stats.active, available) {
-                queue.set_limit(limit);
+                latex.set_workers(limit);
             }
+            latex.warm().maintain(Instant::now(), available);
         }
     }
 
@@ -267,7 +275,8 @@ impl Service {
     async fn environment(&self) -> Result<Value, ServiceError> {
         let _admission = admit(&self.0.diagnostics_queue)?;
         let _permit = self.0.diagnostics_queue.acquire().await?;
-        Ok(self.0.latex.tex().report().await)
+        let (compiler, word) = tokio::join!(self.0.latex.tex().report(), self.0.pandoc.report());
+        Ok(json!({"compiler": compiler, "word": word}))
     }
 
     async fn compile<B>(&self, request: Request<B>) -> Result<Compiled, ServiceError>
