@@ -8,7 +8,7 @@ try {
 
   const source = String.raw`\documentclass[12pt,a4paper]{article}
 \usepackage{fontspec}
-\setmainfont{Arial}
+\setmainfont{Latin Modern Roman}
 \usepackage{amsmath,amssymb}
 \usepackage[margin=2.5cm]{geometry}
 \begin{document}
