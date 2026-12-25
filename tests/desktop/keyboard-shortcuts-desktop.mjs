@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 import { createProject, createTask } from '../../src/services/workspace/WorkspaceData.js'
 import { openMenu } from '../support/sheet-ui.mjs'
+import { savedWorkspace } from '../support/saved-workspace.mjs'
 
 const require = createRequire(import.meta.url)
 const root = resolve('.')
@@ -73,7 +74,7 @@ try {
   const version = await page.evaluate(async () => (await window.desktopAPI.environment()).version)
   assert.equal(version, JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version)
   assert.deepEqual(errors, [])
-  const stored = await page.evaluate(() => window.desktopAPI.loadWorkspace())
+  const stored = await savedWorkspace(page)
   assert.ok(JSON.stringify(stored).includes('Phím tắt chạy trên ứng dụng desktop'))
   const report = { passed: true, version, executable, temporaryProfile: true, formatting: true, save: true, helpButtonAndF1: true, formulaShortcut: true, pageErrors: errors }
   await writeFile(join(output, 'report.json'), JSON.stringify(report, null, 2)+'\n')

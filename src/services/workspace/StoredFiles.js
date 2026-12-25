@@ -65,9 +65,9 @@ function rememberLostFiles(workspace) {
 /** A workspace, version list or backup from the store, and what it told about the files in it. */
 export function openStored(value) {
   if (!value?.storedFiles) return value
-  const { storedFiles, ...content } = value
+  const { storedFiles, json, ...rest } = value
   rememberFiles(storedFiles)
-  return rememberLostFiles(content)
+  return rememberLostFiles(json ? { ...JSON.parse(new TextDecoder().decode(json)), ...rest } : rest)
 }
 
 async function replaceAll(value, wanted, load) {

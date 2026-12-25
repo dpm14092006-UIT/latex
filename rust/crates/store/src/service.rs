@@ -165,7 +165,8 @@ fn answer(
             output.write_all(text.as_bytes())?;
             store.release_memory()?;
             let files: Vec<_> = files.iter().map(describe_file).collect();
-            Ok(json!({"empty": false, "files": files}))
+            let (theme, documents) = store.overview()?;
+            Ok(json!({"empty": false, "files": files, "theme": theme, "documents": documents}))
         }
         Request::Read { hash } => {
             let hash = Hash::parse(hash.as_bytes())
@@ -214,7 +215,7 @@ fn answer(
             let ids: BTreeSet<_> = snapshots.iter().map(|(_, version)| *version).collect();
             let mut names = HashMap::new();
             let mut files = HashMap::new();
-            output.write_all(b"{")?;
+            output.write_all(b"{\"versions\":{")?;
             for (index, id) in ids.into_iter().enumerate() {
                 let text = store.version(id)?;
                 let name = Hash::of(text.as_bytes()).to_string();
@@ -225,7 +226,7 @@ fn answer(
                     files.insert(file.hash, describe_file(&file));
                 }
             }
-            output.write_all(b"}")?;
+            output.write_all(b"}}")?;
             let snapshots: Vec<_> = (snapshots.iter())
                 .map(|(snapshot, version)| json!([snapshot, names[version]]))
                 .collect();

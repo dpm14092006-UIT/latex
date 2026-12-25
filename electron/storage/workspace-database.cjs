@@ -42,7 +42,8 @@ function createWorkspaceDatabase({ client, files, journal }) {
       if (!active) importing = importBackups()
       active = true
       if (value.empty) return null
-      const workspace = { ...JSON.parse(body.toString('utf8')), storedFiles: value.files }
+      // The page reads the text itself: as objects it would be copied three times.
+      const workspace = { json: body, storedFiles: value.files, theme: value.theme, documents: value.documents }
       // Said once, not again when the window is reloaded.
       const recoveryMessage = found === told ? '' : messageFor(found)
       told = found
@@ -172,7 +173,7 @@ function createWorkspaceDatabase({ client, files, journal }) {
     if (!active) return null
     await importing
     const { value, body } = await client.request({ action: 'history', document: String(id), title: String(title).slice(0, 1000) })
-    return { byId: value.byId, snapshots: value.snapshots, versions: JSON.parse(body.toString('utf8')), storedFiles: value.files }
+    return { byId: value.byId, snapshots: value.snapshots, json: body, storedFiles: value.files }
   }
 
   async function close() {

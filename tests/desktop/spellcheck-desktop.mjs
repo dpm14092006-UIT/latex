@@ -9,6 +9,7 @@ import { createServer as createPortAllocator } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createTask, createProject } from '../../src/services/workspace/WorkspaceData.js'
 import { sanitizeSettings } from '../../src/services/document/DocumentSettings.js'
+import { savedWorkspace } from '../support/saved-workspace.mjs'
 
 const userData = await mkdtemp(join(tmpdir(), 'vietlatex-spelling-desktop-'))
 const output = resolve('artifacts/spellcheck-desktop')
@@ -94,7 +95,7 @@ try {
   await writeFile(join(output, 'runtime.json'), JSON.stringify({ protocol: new URL(page.url()).protocol, dictionaries: metadata.dictionaries, packagedExecutable: Boolean(process.env.DESKTOP_EXE) }, null, 2))
   const saveDeadline = Date.now() + 10_000
   while (Date.now() < saveDeadline) {
-    const snapshot = await page.evaluate(() => window.desktopAPI.loadWorkspace())
+    const snapshot = await savedWorkspace(page)
     if (snapshot.projects[0].tasks[0].settings.spellcheck.locale === 'en-GB') break
     await delay(100)
   }

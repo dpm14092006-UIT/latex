@@ -9,7 +9,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use crate::blob::{self, Hash};
 use crate::edits;
 use crate::error::{Result, StoreError};
-use crate::json::decompress;
+use crate::json::{self, decompress};
 
 /// "VLS1" in the file header, so another program's database is never touched.
 const APPLICATION_ID: i64 = 0x564C_5331;
@@ -134,6 +134,24 @@ impl Store {
         self.db
             .execute_batch("PRAGMA optimize; PRAGMA wal_checkpoint(TRUNCATE);")?;
         self.db.close().map_err(|(_, error)| error.into())
+    }
+
+    /// The colour theme as saved, and the id of every document.
+    pub fn overview(&self) -> Result<(Option<String>, Vec<String>)> {
+        let theme: Option<String> = self
+            .db
+            .query_row(
+                "SELECT value FROM setting WHERE key = 'workspace.theme'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let documents = self
+            .db
+            .prepare_cached("SELECT id FROM document")?
+            .query_map([], |row| row.get(0))?
+            .collect::<std::result::Result<_, _>>()?;
+        Ok((theme.and_then(|raw| json::text(&raw)), documents))
     }
 
     pub fn documents(&self) -> Result<Vec<DocumentRow>> {

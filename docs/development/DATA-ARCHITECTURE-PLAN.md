@@ -270,7 +270,7 @@ Lớp vỏ: Electron hôm nay (gọi tiến trình kho Rust), Tauri sau này (g�
 - CSDL hỏng thì lấy bản sao mới nhất còn tốt, cùng cả lịch sử trong đó, rồi lấy tiếp phần mới hơn từ `workspace-v1.json` nếu có. Trường hợp xấu nhất mất tối đa 10 phút gõ;
 - bản sao chỉ được coi là có khi đã đồng bộ xuống đĩa và đổi tên xong, như cách làm hiện nay.
 
-**Thư mục mạng và thư mục đồng bộ đám mây.** `user-data-location.json` cho phép đặt dữ liệu ở bất kỳ đâu. WAL không chạy đúng trên ổ mạng vì cần tệp `-shm` dùng chung bộ nhớ. Kho đặt `locking_mode=EXCLUSIVE` trước lần đọc đầu tiên, nên SQLite không tạo tệp đó nữa; không cần dò loại ổ. Máy thứ hai mở cùng thư mục được báo tệp đang bị khóa và dừng, thay vì cùng ghi. Đã thử qua SMB (`\\\\localhost`) trên Windows: trọn bộ kiểm thử kho đạt, gồm 60 lần tắt đột ngột; một lần lưu mất 1,7 ms so với 1,3 ms trên ổ trong máy. Chưa thử với một máy chủ khác thật sự, và chưa thử OneDrive hay iCloud.
+**Thư mục mạng và thư mục đồng bộ đám mây.** `user-data-location.json` cho phép đặt dữ liệu ở bất kỳ đâu. WAL không chạy đúng trên ổ mạng vì cần tệp `-shm` dùng chung bộ nhớ. Kho đặt `locking_mode=EXCLUSIVE` trước lần đọc đầu tiên, nên SQLite không tạo tệp đó nữa; không cần dò loại ổ. Máy thứ hai mở cùng thư mục được báo tệp đang bị khóa và dừng, thay vì cùng ghi. Đã thử qua SMB (`\\localhost`) trên Windows: trọn bộ kiểm thử kho đạt, gồm 60 lần tắt đột ngột; một lần lưu mất 1,7 ms so với 1,3 ms trên ổ trong máy. Chưa thử với một máy chủ khác thật sự, và chưa thử OneDrive hay iCloud.
 
 ## Chuyển dữ liệu cũ và quay lui
 
@@ -421,6 +421,19 @@ Yêu cầu biên dịch mang `"data": "file:<sha256>"`. Backend tra bộ nhớ �
 - Byte được băm lại lúc nhận; sai mã thì từ chối. Các giới hạn số tệp, dung lượng và định dạng ảnh vẫn như cũ.
 - Mỗi lần biên dịch chép tệp sang thư mục làm việc, không dùng liên kết cứng, vì TeX có thể ghi vào tệp trong thư mục đó.
 - Tài liệu còn giữ `data:` (kho không chạy) vẫn gửi base64 như trước.
+
+### Nạp dữ liệu khi có nhiều tài liệu
+
+Dữ liệu đi từ kho tới trang ở dạng byte JSON và chỉ được phân tích một lần, ở trang. Trước đó tiến trình chính phân tích, rồi Electron và lớp preload mỗi bên chép lại từng đối tượng. Trang cũng chỉ kiểm tra dữ liệu một lần và giữ một bản trong RAM. Đo trong app thật ngày 26/12/2026, 300 tài liệu × 120 đoạn (15 MB chữ); sau khi sửa đo 2 lượt:
+
+| | Trước | Sau |
+|---|---:|---:|
+| Đọc cả không gian làm việc | 640 ms | 296–307 ms |
+| Từ lúc chạy app tới lúc gõ được | 1.991 ms | 1.631–1.674 ms |
+| RAM riêng: tiến trình chính | 182 MB | 76–114 MB |
+| RAM riêng: trang | 179 MB | 164–166 MB |
+
+Với 10 tài liệu thì không đổi đáng kể (17 ms). Trang vẫn nạp nội dung của mọi tài liệu. Nạp khi cần sẽ bớt thêm khoảng 100 MB ở mức 300 tài liệu, nhưng 30 tệp trong `src/` đang đọc `task.document` của tài liệu không mở (tham chiếu chéo, rà soát dự án, ghép PDF); chưa làm vì dữ liệu thật mới có khoảng 1.000 khối.
 
 ### Cần sửa trong kế hoạch Rust
 

@@ -1,6 +1,6 @@
 // Opening and saving in the real app, on a temporary profile with the shape of
 // a real one: 10 documents, 32 pictures, 15 MB.
-//   node scripts/build-desktop.mjs; node tests/benchmarks/workspace-desktop-bench.mjs [--app=<other checkout>] [--edits=20] [--blocks=<in the open document>]
+//   node scripts/build-desktop.mjs; node tests/benchmarks/workspace-desktop-bench.mjs [--app=<other checkout>] [--edits=20] [--blocks=<in the open document>] [--documents=10]
 import { _electron as electron } from 'playwright'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -17,7 +17,7 @@ const words = 'Phương trình vi phân mô tả sự thay đổi của hệ the
 const paragraph = index => ({ type: 'paragraph', content: [{ type: 'text', text: Array.from({ length: 60 }, (_, word) => words[(index * 7 + word) % words.length]).join(' ') }] })
 // Real PNG headers, so the store takes them out as pictures.
 const picture = () => ({ type: 'imageBlock', attrs: { src: `data:image/png;base64,${Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452000002000000010008020000', 'hex'), randomBytes(345_000)]).toString('base64')}`, caption: 'Hình đo' } })
-const tasks = Array.from({ length: 10 }, (_, number) => {
+const tasks = Array.from({ length: Number(option('documents', 10)) }, (_, number) => {
   const task = createTask(`Tài liệu ${number + 1}`)
   const pictures = number === 0 ? 4 : number < 5 ? 4 : number < 9 ? 3 : 0
   task.document = { type: 'doc', content: [...Array.from({ length: number === 0 ? Number(option('blocks', 120)) : 120 }, (_, index) => paragraph(index)), ...Array.from({ length: pictures }, picture)] }
@@ -118,7 +118,7 @@ try {
   // Last, because its garbage would count as memory above.
   const loadMs = await page.evaluate(async () => {
     const times = []
-    for (let index = 0; index < 5; index++) { const start = performance.now(); await window.desktopAPI.loadWorkspace(); times.push(performance.now() - start) }
+    for (let index = 0; index < 5; index++) { const start = performance.now(); const { json } = await window.desktopAPI.loadWorkspace(); if (json) JSON.parse(new TextDecoder().decode(json)); times.push(performance.now() - start) }
     return times
   })
   const quitMs = await close(app)

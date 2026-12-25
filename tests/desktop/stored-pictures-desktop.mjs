@@ -12,6 +12,7 @@ import { _electron as electron } from 'playwright'
 import { createProject, createTask } from '../../src/services/workspace/WorkspaceData.js'
 import { primaryKey } from '../support/platform-keys.mjs'
 import { openMenu } from '../support/sheet-ui.mjs'
+import { savedWorkspace } from '../support/saved-workspace.mjs'
 
 function png(width, height, shade) {
   const chunk = (type, data) => {
@@ -68,11 +69,11 @@ async function download(page, item, suffix) {
   throw new Error(`Không tải được ${suffix}: ${await page.locator('body').innerText().then(text => text.slice(-400))}`)
 }
 const shown = page => page.waitForFunction(() => [...document.querySelectorAll('.latex-image-figure img')].every(image => { image.scrollIntoView(); return image.complete && image.naturalWidth > 0 }))
-const names = page => page.evaluate(async () => {
-  const { storedFiles, ...workspace } = await window.desktopAPI.loadWorkspace()
+const names = async page => {
+  const { storedFiles, ...workspace } = await savedWorkspace(page)
   const { document, assets } = workspace.projects[0].tasks[0]
   return { files: storedFiles, sources: document.content.filter(node => node.type === 'imageBlock').map(node => node.attrs.src), assets, whole: JSON.stringify(workspace) }
-})
+}
 
 try {
   let page = await open()

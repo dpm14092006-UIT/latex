@@ -257,8 +257,9 @@ function registerNativeActions() {
     assertTrustedSender(event)
     const current = await workspaceDatabase.load()
     followTheme(current)
-    if (Array.isArray(current?.projects)) {
-      void pdfCache?.retain(current.projects.flatMap(project => (project?.tasks ?? []).map(task => task?.id)))
+    const documents = current?.documents ?? current?.projects?.flatMap?.(project => (project?.tasks ?? []).map(task => task?.id))
+    if (documents) {
+      void pdfCache?.retain(documents)
         .catch(error => console.error('Không dọn được PDF của tài liệu đã xóa:', error))
     }
     return current

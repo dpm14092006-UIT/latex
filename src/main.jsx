@@ -99,7 +99,7 @@ function App({ initialWorkspace }) {
   if (!storeRef.current) storeRef.current = new LocalDocumentStore(window.localStorage)
   const store = storeRef.current
   const restoredWorkspace = initialWorkspace?.version === 1 ? initialWorkspace : null
-  const [workspace, setWorkspace] = useState(() => loadWorkspace(store, restoredWorkspace))
+  const [workspace, setWorkspace] = useState(() => loadWorkspace(store, restoredWorkspace, Boolean(restoredWorkspace?.projects)))
   const workspaceRef = useRef(workspace)
   const activeProject = workspace.projects.find(project => project.id === workspace.activeProjectId) || workspace.projects[0]
   // CVs are hand-written LaTeX: the draft never replaces or renames them.
@@ -1026,6 +1026,8 @@ async function startApp() {
     if (initialWorkspace?.projects) {
       const valid = sanitizeWorkspace(initialWorkspace)
       if (!valid || valid.projects.length !== initialWorkspace.projects.length || valid.projects.some((project, index) => project.tasks.length !== initialWorkspace.projects[index].tasks.length)) throw new Error('Không gian làm việc có tài liệu không hợp lệ. Hãy giữ tệp hiện tại và khôi phục từ thư mục backups.')
+      // One copy of every document in memory, not the text as read and as checked.
+      initialWorkspace = { ...initialWorkspace, ...valid }
     }
   }
   catch (error) { reactRoot.render(<div className="p-8"><h1>Không thể khôi phục dữ liệu</h1><p>{error.message}</p><p>Ứng dụng đã dừng ghi dữ liệu để giữ nguyên tệp hiện có. Kiểm tra thư mục dữ liệu và các tệp trong backups trước khi mở lại.</p><button type="button" onClick={() => window.location.reload()}>Thử mở lại</button></div>); return }

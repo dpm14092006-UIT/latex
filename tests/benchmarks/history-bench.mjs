@@ -7,6 +7,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { documentVersion } from '../../src/services/workspace/DocumentHistory.js'
+import { openStored } from '../../src/services/workspace/StoredFiles.js'
 
 const require = createRequire(import.meta.url)
 const { createDatabaseClient } = require('../../electron/storage/database-client.cjs')
@@ -38,11 +39,12 @@ try {
     taken.push(spent)
   }
   const [listMs, list] = await time(() => database.listBackups())
+  let versions
   const [askMs, history] = await time(() => database.documentHistory('d0', ''))
-  const [parseMs] = await time(() => Object.values(history.versions).map(documentVersion))
+  const [parseMs] = await time(() => { versions = Object.values(openStored(history).versions); versions.forEach(documentVersion) })
   const [copyMs] = await time(() => client.request({ action: 'copy' }))
   console.log(JSON.stringify({
-    snapshots: list.length, versions: Object.keys(history.versions).length, listMs, askMs, parseMs, historyMs: Math.round(listMs + askMs + parseMs),
+    snapshots: list.length, versions: versions.length, listMs, askMs, parseMs, historyMs: Math.round(listMs + askMs + parseMs),
     snapshotMs: taken.sort((a, b) => a - b)[20], copyMs, databaseMB: Math.round((await stat(join(folder, 'studio.db'))).size / 104857.6) / 10,
   }))
 } finally {
