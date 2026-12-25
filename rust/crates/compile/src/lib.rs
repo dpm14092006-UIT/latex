@@ -1,13 +1,19 @@
-//! The local compile service. Part 1 covers the HTTP protocol and the queue;
-//! routes whose work is not ported yet answer 501.
+//! The local compile service: the HTTP protocol, the queues, and what they
+//! remember between compiles. Routes not ported yet answer 501.
 
 pub mod budget;
 pub mod error;
 pub mod http;
 pub mod json;
+pub mod layout;
+pub mod pdf_cache;
+pub mod positions;
 pub mod queue;
+pub mod recent;
 pub mod request;
+pub mod seeds;
 mod server;
+pub mod workers;
 
 pub use http::Service;
 pub use server::serve;

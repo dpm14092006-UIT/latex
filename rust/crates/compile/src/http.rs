@@ -17,8 +17,10 @@ use tokio_util::sync::CancellationToken;
 use crate::budget::{BodyBudget, Reservation};
 use crate::error::{ServiceError, encode};
 use crate::json::Error as JsonError;
+use crate::positions::Positions;
 use crate::queue::{Admission, Queue};
 use crate::request::{CompileRequest, parse_doi};
+use crate::workers::Workers;
 
 /// 12 MiB of images and 24 MiB of assets as base64, plus source and framing.
 pub const MAX_JSON_BYTES: u64 = 56 << 20;
@@ -29,6 +31,10 @@ const MAX_WORD_DOCUMENT_BYTES: u64 = 25 << 20;
 const MAX_WORD_AST_BYTES: u64 = 32 << 20;
 const MAX_DOI_BODY_BYTES: u64 = 4096;
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
+const MAINTENANCE: Duration = Duration::from_secs(5);
+/// While nothing compiles, memory is only looked at once a minute: on macOS
+/// each look starts a program.
+const IDLE_TICKS: u32 = 12;
 
 type Reply = Response<Full<Bytes>>;
 
@@ -42,6 +48,8 @@ struct Inner {
     word_queue: Queue,
     doi_queue: Queue,
     diagnostics_queue: Queue,
+    workers: Workers,
+    positions: Positions,
     bodies: BodyBudget,
     stopping: CancellationToken,
     shutdown_requested: CancellationToken,
@@ -57,15 +65,16 @@ struct Heavy {
 }
 
 impl Service {
-    pub fn new(token: String) -> Self {
-        let cpus = std::thread::available_parallelism().map_or(1, usize::from);
+    pub fn new(token: String, workers: Workers) -> Self {
         Self(Arc::new(Inner {
             token,
             started: Instant::now(),
-            compile_queue: Queue::new((cpus / 2).clamp(1, 8), 8),
+            compile_queue: Queue::new(workers.initial(), 8),
             word_queue: Queue::new(1, 2),
             doi_queue: Queue::new(4, 8),
             diagnostics_queue: Queue::new(1, 2),
+            workers,
+            positions: Positions::default(),
             bodies: BodyBudget::new(MAX_BYTES_IN_FLIGHT),
             stopping: CancellationToken::new(),
             shutdown_requested: CancellationToken::new(),
@@ -75,6 +84,34 @@ impl Service {
     /// Resolves once a client has asked the backend to stop.
     pub async fn shutdown_requested(&self) {
         self.0.shutdown_requested.cancelled().await;
+    }
+
+    /// Fits the number of compilers to the free memory until the backend stops.
+    pub async fn maintain<F>(self, available: impl Fn() -> F)
+    where
+        F: Future<Output = Option<u64>>,
+    {
+        let queue = &self.0.compile_queue;
+        let mut ticks = tokio::time::interval(MAINTENANCE);
+        // A computer that slept needs one look, not all those it missed.
+        ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        ticks.tick().await;
+        for tick in 1_u32.. {
+            tokio::select! {
+                () = self.0.stopping.cancelled() => return,
+                _ = ticks.tick() => {}
+            }
+            let stats = queue.stats();
+            if stats.active + stats.queued == 0 && !tick.is_multiple_of(IDLE_TICKS) {
+                continue;
+            }
+            let available = available().await;
+            let stats = queue.stats();
+            let workers = &self.0.workers;
+            if let Some(limit) = workers.observe(stats.concurrency, stats.active, available) {
+                queue.set_limit(limit);
+            }
+        }
     }
 
     /// Refuses new work and answers waiting requests with 503.
@@ -167,16 +204,28 @@ impl Service {
             "/api/markdown/import" | "/api/markdown/export" => {
                 self.other(request, word, MAX_WORD_AST_BYTES).await
             }
-            // No PDF has positions before the compiler is ported.
-            _ => Err(ServiceError::new(
-                StatusCode::NOT_FOUND,
-                "Không có vị trí dòng cho PDF này.",
-            )),
+            _ => return self.positions(digest.unwrap_or_default()).await,
         };
         match result {
             Ok(body) => reply(StatusCode::OK, &body),
             Err(error) => failure(&error),
         }
+    }
+
+    async fn positions(&self, digest: &str) -> Reply {
+        let (positions, digest) = (self.0.positions.clone(), digest.to_owned());
+        let found = tokio::task::spawn_blocking(move || positions.get(&digest)).await;
+        let Some(positions) = found.ok().flatten() else {
+            return failure(&ServiceError::new(
+                StatusCode::NOT_FOUND,
+                "Không có vị trí dòng cho PDF này.",
+            ));
+        };
+        let mut reply = Response::new(Full::from(positions));
+        let headers = reply.headers_mut();
+        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        reply
     }
 
     fn health(&self) -> Value {
@@ -186,10 +235,14 @@ impl Service {
             report["waitMs"] = queue.waits();
             report
         };
+        let mut compiler = with_waits(&inner.compile_queue);
+        compiler["workers"] = inner
+            .workers
+            .report(inner.compile_queue.stats().concurrency);
         json!({
             "status": "ok",
             "backend": "rust",
-            "compiler": with_waits(&inner.compile_queue),
+            "compiler": compiler,
             "word": with_waits(&inner.word_queue),
             "doi": inner.doi_queue.report(),
             "diagnostics": inner.diagnostics_queue.report(),
