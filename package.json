@@ -64,6 +64,7 @@
     "setup:tex": "node packaging/mac/setup-tex.mjs",
     "test:packaged:mac": "node packaging/mac/mac-packaged-smoke.mjs",
     "test:dark-text": "node scripts/build-desktop.mjs && node tests/desktop/dark-text-pdf-desktop.mjs",
+    "test:pictures:desktop": "node scripts/build-desktop.mjs && node tests/desktop/stored-pictures-desktop.mjs",
     "test:pdf-restore": "node scripts/build-desktop.mjs && node tests/desktop/pdf-restore-desktop.mjs",
     "test:preview-layout": "node tests/desktop/preview-layout-desktop.mjs",
     "desktop:build:win": "node packaging/win/build-win.mjs",

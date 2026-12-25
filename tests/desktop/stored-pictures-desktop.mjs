@@ -141,6 +141,16 @@ try {
   page = await open()
   await shown(page)
   assert.equal(await page.locator('.latex-image-figure img').count(), 4)
+
+  // An older version comes back from the database with its pictures.
+  await page.evaluate(() => window.desktopAPI.backupWorkspace())
+  await page.locator('.tiptap').fill('Đã xóa hết ảnh')
+  await openMenu(page, 'file')
+  await page.getByRole('menuitem', { name: /^Lịch sử phiên bản/ }).click()
+  await page.locator('.history-edit').nth(1).click()
+  await page.getByRole('button', { name: 'Khôi phục thành bản sao', exact: true }).click()
+  await page.locator('.latex-image-figure').nth(3).waitFor()
+  await shown(page)
   await close()
   assert.deepEqual(errors, [])
   console.log('Pictures by name: shown, inserted, copied, pasted, exported and compiled.')

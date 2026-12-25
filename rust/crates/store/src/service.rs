@@ -5,6 +5,7 @@
 //! header after its length. The header comes last because reading can fail
 //! halfway through the body.
 
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -14,8 +15,9 @@ use serde_json::{Value, json};
 
 use crate::blob::{self, FileInfo, Hash};
 use crate::error::{Result, StoreError};
-use crate::live::{Event, open_folder};
-use crate::profile::{ProfileReport, Source};
+use crate::history::Reason;
+use crate::live::{Event, copy_database, open_folder};
+use crate::profile::{ProfileReport, Source, import_next_backup, remove_backup_files};
 use crate::store::Store;
 
 const PIECE: usize = 64 * 1024;
@@ -27,27 +29,67 @@ const MAX_BODY_BYTES: u32 = 160 * 1024 * 1024;
 #[serde(tag = "action", rename_all = "lowercase")]
 enum Request {
     /// Opens the data folder, moving older files in when needed.
-    Open { folder: PathBuf },
+    Open {
+        folder: PathBuf,
+    },
     /// Answers the workspace with pictures and files as hashes, and a list of
     /// `[hash, size, media type, width, height]`; nothing before the first save.
     Load,
     /// The body is the workspace, see [`Store::save`].
-    Save { whole: bool },
+    Save {
+        whole: bool,
+    },
     /// Answers the bytes of one picture or file.
-    Read { hash: String },
+    Read {
+        hash: String,
+    },
     /// The body is one picture or file. Answers what `Load` lists of it.
     Put,
-    /// Writes the whole workspace to a file.
-    Export { path: PathBuf },
+    /// Keeps the workspace as it is now. Answers the id, or null without one.
+    Snapshot {
+        reason: Reason,
+    },
+    /// Answers `[id, time, pinned, label]` of every snapshot, newest first.
+    Snapshots,
+    /// Answers a snapshot in the form of `Load`.
+    Contents {
+        id: String,
+    },
+    Pin {
+        id: String,
+        pinned: bool,
+    },
+    Label {
+        id: String,
+        label: String,
+    },
+    /// Answers every version of a document by its hash, and which one each
+    /// snapshot holds.
+    History {
+        document: String,
+        title: String,
+    },
+    /// Takes over one backup file of an older version. Answers whether there
+    /// may be more.
+    Import,
+    /// Copies the database into `backups/`.
+    Copy,
     /// Leaves the workspace for an older app and closes the database.
     Close,
+}
+
+struct Open {
+    store: Store,
+    folder: PathBuf,
+    /// Backup files that could not be read.
+    skipped: HashSet<String>,
 }
 
 /// Answers requests until `input` ends, which it does when the app is gone.
 pub fn serve(input: impl Read, output: impl Write) -> io::Result<()> {
     let mut input = BufReader::new(input);
     let mut output = BufWriter::with_capacity(PIECE + 4, output);
-    let mut open: Option<(Store, PathBuf)> = None;
+    let mut open: Option<Open> = None;
     loop {
         let mut lengths = [0; 8];
         match input.read_exact(&mut lengths) {
@@ -77,7 +119,7 @@ pub fn serve(input: impl Read, output: impl Write) -> io::Result<()> {
         output.write_all(answer.as_bytes())?;
         output.flush()?;
     }
-    if let Some((store, _)) = open {
+    if let Some(Open { store, .. }) = open {
         store.close().map_err(io::Error::other)?;
     }
     Ok(())
@@ -87,7 +129,7 @@ fn answer(
     header: &[u8],
     body: &mut impl Read,
     output: &mut impl Write,
-    open: &mut Option<(Store, PathBuf)>,
+    open: &mut Option<Open>,
 ) -> Result<Value> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -98,10 +140,19 @@ fn answer(
         *open = None;
         let (store, event) = open_folder(&folder, now)?;
         store.release_memory()?;
-        *open = Some((store, folder));
+        *open = Some(Open {
+            store,
+            folder,
+            skipped: HashSet::new(),
+        });
         return Ok(describe(&event));
     }
-    let Some((store, folder)) = open.as_mut() else {
+    let Some(Open {
+        store,
+        folder,
+        skipped,
+    }) = open.as_mut()
+    else {
         return Err(StoreError::Mismatch("kho chưa mở".into()));
     };
     match request {
@@ -137,18 +188,66 @@ fn answer(
                 .collect();
             Ok(json!({"stored": stored}))
         }
-        Request::Export { path } => {
-            let written = !store.is_empty()?;
-            if written {
-                store.export_file(&path)?;
+        Request::Snapshot { reason } => {
+            let snapshot = store.snapshot(reason, now)?;
+            if let Some(snapshot) = &snapshot {
+                remove_backup_files(folder, &snapshot.expired);
+            }
+            Ok(json!({"id": snapshot.map(|snapshot| snapshot.id)}))
+        }
+        Request::Snapshots => {
+            let list: Vec<_> = (store.snapshots()?.iter())
+                .map(|entry| json!([entry.id, entry.created_at, entry.pinned, entry.label]))
+                .collect();
+            Ok(json!({"snapshots": list}))
+        }
+        Request::Contents { id } => {
+            let text = store.light_snapshot(&id)?;
+            output.write_all(text.as_bytes())?;
+            let files: Vec<_> = store.files_in(&text)?.iter().map(describe_file).collect();
+            Ok(json!({"files": files}))
+        }
+        Request::Pin { id, pinned } => store.set_pinned(&id, pinned).map(|()| json!({})),
+        Request::Label { id, label } => store.set_label(&id, &label).map(|()| json!({})),
+        Request::History { document, title } => {
+            let (snapshots, by_id) = store.document_snapshots(&document, &title)?;
+            let ids: BTreeSet<_> = snapshots.iter().map(|(_, version)| *version).collect();
+            let mut names = HashMap::new();
+            let mut files = HashMap::new();
+            output.write_all(b"{")?;
+            for (index, id) in ids.into_iter().enumerate() {
+                let text = store.version(id)?;
+                let name = Hash::of(text.as_bytes()).to_string();
+                let comma = if index == 0 { "" } else { "," };
+                write!(output, "{comma}\"{name}\":{text}")?;
+                names.insert(id, name);
+                for file in store.files_in(&text)? {
+                    files.insert(file.hash, describe_file(&file));
+                }
+            }
+            output.write_all(b"}")?;
+            let snapshots: Vec<_> = (snapshots.iter())
+                .map(|(snapshot, version)| json!([snapshot, names[version]]))
+                .collect();
+            let files: Vec<_> = files.into_values().collect();
+            Ok(json!({"byId": by_id, "snapshots": snapshots, "files": files}))
+        }
+        Request::Import => {
+            let name = import_next_backup(store, folder, skipped)?;
+            store.release_memory()?;
+            Ok(json!({"more": name.is_some()}))
+        }
+        Request::Copy => {
+            if !store.is_empty()? {
+                copy_database(store, folder)?;
                 store.release_memory()?;
             }
-            Ok(json!({"written": written}))
+            Ok(json!({}))
         }
         Request::Close => {
             let result = store.export_for_older(folder);
             // The database holds everything even when the copy fails.
-            if let Some((store, _)) = open.take() {
+            if let Some(Open { store, .. }) = open.take() {
                 store.close()?;
             }
             result.map(|()| json!({}))
@@ -185,6 +284,9 @@ fn describe(event: &Event) -> Value {
         Event::Updated(from) => json!({"event": "updated", "source": source(from)}),
         Event::Rebuilt(rebuilt, aside) => {
             json!({"event": "rebuilt", "source": rebuilt.as_ref().map(report), "aside": aside})
+        }
+        Event::Restored(copy, aside) => {
+            json!({"event": "rebuilt", "source": {"from": "copy", "name": copy}, "aside": aside})
         }
     }
 }

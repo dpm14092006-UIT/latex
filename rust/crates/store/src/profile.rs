@@ -1,7 +1,7 @@
 //! Moves a whole data folder of an older version. No old file is changed or
 //! removed; a move that fails leaves nothing behind.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -177,7 +177,11 @@ pub(crate) fn saved_at(path: &Path, journal: bool) -> Result<Option<i64>> {
 }
 
 /// The files of one kind, by the time in their names, newest first.
-fn newest_first(folder: &Path, prefix: &str, suffix: &str) -> Result<Vec<(String, i64)>> {
+pub(crate) fn newest_first(
+    folder: &Path,
+    prefix: &str,
+    suffix: &str,
+) -> Result<Vec<(String, i64)>> {
     let entries = match fs::read_dir(folder) {
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -209,7 +213,7 @@ fn newest_first(folder: &Path, prefix: &str, suffix: &str) -> Result<Vec<(String
     Ok(files)
 }
 
-fn remove_database(path: &Path) -> Result<()> {
+pub(crate) fn remove_database(path: &Path) -> Result<()> {
     for suffix in ["", "-wal", "-shm"] {
         let mut name = path.as_os_str().to_owned();
         name.push(suffix);
@@ -235,12 +239,8 @@ pub fn import_backups(
         .into_iter()
         .rev()
     {
-        let pinned = folder.join(format!("{name}.pin")).try_exists()?;
         let label = labels.get(&name).map_or("", String::as_str);
-        let input = open_json(&folder.join(&name), false);
-        match input.and_then(|input| {
-            store.import_snapshot(&name, created_at, pinned, label, BufReader::new(input))
-        }) {
+        match import_backup(store, &folder, &name, created_at, label) {
             Ok(true) => report.added += 1,
             Ok(false) => report.known += 1,
             Err(StoreError::Damaged(reason)) => report.damaged.push((name, reason)),
@@ -248,6 +248,52 @@ pub fn import_backups(
         }
     }
     Ok(report)
+}
+
+fn import_backup(
+    store: &mut Store,
+    folder: &Path,
+    name: &str,
+    created_at: i64,
+    label: &str,
+) -> Result<bool> {
+    let pinned = folder.join(format!("{name}.pin")).try_exists()?;
+    let input = BufReader::new(open_json(&folder.join(name), false)?);
+    store.import_snapshot(name, created_at, pinned, label, input)
+}
+
+/// Adds the newest file in `backups/` that the store does not have yet. Answers
+/// its name, or `None` when all are there. One that cannot be read is put into
+/// `skipped`; it stays where it is.
+pub fn import_next_backup(
+    store: &mut Store,
+    folder: &Path,
+    skipped: &mut HashSet<String>,
+) -> Result<Option<String>> {
+    let folder = folder.join("backups");
+    for (name, created_at) in newest_first(&folder, "snapshot-", ".json")? {
+        if skipped.contains(&name) || store.has_snapshot(&name)? {
+            continue;
+        }
+        match import_backup(store, &folder, &name, created_at, "") {
+            Err(StoreError::Damaged(_) | StoreError::Io(_) | StoreError::Locked(_)) => {
+                skipped.insert(name.clone());
+            }
+            result => drop(result?),
+        }
+        return Ok(Some(name));
+    }
+    Ok(None)
+}
+
+/// Removes the files of snapshots that are too old. What cannot be removed now
+/// is imported and removed again some other time.
+pub fn remove_backup_files(folder: &Path, names: &[String]) {
+    for name in names {
+        for suffix in ["", ".pin"] {
+            let _ = fs::remove_file(folder.join("backups").join(format!("{name}{suffix}")));
+        }
+    }
 }
 
 fn import_personal_words(folder: &Path, store: &mut Store) -> Result<usize> {

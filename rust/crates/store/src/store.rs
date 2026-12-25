@@ -82,14 +82,7 @@ impl Store {
 
     /// Reads every page, but does not compare indexes with their tables.
     pub fn quick_check(&self) -> Result<()> {
-        let answer: String = self
-            .db
-            .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))?;
-        if answer == "ok" {
-            Ok(())
-        } else {
-            Err(StoreError::Damaged(answer))
-        }
+        quick_check(&self.db)
     }
 
     /// Reads the whole file: every page, index, and link between tables.
@@ -112,6 +105,22 @@ impl Store {
     pub fn release_memory(&self) -> Result<()> {
         self.db.flush_prepared_statement_cache();
         Ok(self.db.execute_batch("PRAGMA shrink_memory;")?)
+    }
+
+    /// Writes a complete, compact copy to `path`, where no file may be yet.
+    pub(crate) fn copy_to(&self, path: &Path) -> Result<()> {
+        let name = path
+            .to_str()
+            .ok_or_else(|| StoreError::Mismatch("đường dẫn không phải Unicode".into()))?;
+        self.db.execute("VACUUM INTO ?1", [name])?;
+        quick_check(&Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?)?;
+        Ok(std::fs::File::options()
+            .write(true)
+            .open(path)?
+            .sync_all()?)
     }
 
     /// Folds the log into the file, so that one file holds everything.
@@ -153,6 +162,15 @@ impl Store {
     }
 }
 
+fn quick_check(db: &Connection) -> Result<()> {
+    let answer: String = db.query_row("PRAGMA quick_check(1)", [], |row| row.get(0))?;
+    if answer == "ok" {
+        Ok(())
+    } else {
+        Err(StoreError::Damaged(answer))
+    }
+}
+
 pub(crate) mod sql {
     pub const DOCUMENTS: &str = "SELECT d.id, d.folder_id, d.title, d.revision, d.updated_at \
         FROM folder f CROSS JOIN document d ON d.folder_id = f.id ORDER BY f.position, f.id, d.position";
@@ -162,6 +180,8 @@ pub(crate) mod sql {
         WHERE v.document_id = ?1 GROUP BY v.id ORDER BY 4 DESC";
     pub const SNAPSHOTS: &str =
         "SELECT id, created_at, pinned, label FROM snapshot ORDER BY created_at DESC";
+    pub const SNAPSHOTS_OF_DOCUMENT: &str = "SELECT sv.snapshot_id, v.id FROM version v \
+        JOIN snapshot_version sv ON sv.version_id = v.id WHERE v.document_id = ?1";
     pub const VERSION: &str = "SELECT content FROM version WHERE id = ?1";
 }
 
@@ -226,7 +246,13 @@ mod tests {
     #[test]
     fn every_query_uses_an_index() {
         let store = Store::in_memory();
-        for query in [sql::PART, sql::HISTORY, sql::VERSION, sql::SNAPSHOTS] {
+        for query in [
+            sql::PART,
+            sql::HISTORY,
+            sql::VERSION,
+            sql::SNAPSHOTS,
+            sql::SNAPSHOTS_OF_DOCUMENT,
+        ] {
             let mut plan = store
                 .db
                 .prepare(&format!("EXPLAIN QUERY PLAN {query}"))

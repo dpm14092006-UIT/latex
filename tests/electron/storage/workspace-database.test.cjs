@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict')
 const { spawn } = require('node:child_process')
 const { existsSync } = require('node:fs')
-const { mkdtemp, readFile, readdir, rm, writeFile } = require('node:fs/promises')
+const { mkdir, mkdtemp, readFile, readdir, rm, writeFile } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { join, resolve } = require('node:path')
 const test = require('node:test')
@@ -37,7 +37,7 @@ function open(path, { executable = program, spawnProcess } = {}) {
     running.add(child)
     return child
   } })
-  const files = createWorkspaceStore(app, { exportTo: target => database.exportTo(target) })
+  const files = createWorkspaceStore(app)
   const database = createWorkspaceDatabase({ client, files, journal: createRecoveryJournal(app) })
   return { database, files, children }
 }
@@ -45,11 +45,11 @@ function open(path, { executable = program, spawnProcess } = {}) {
 test('the workspace lives in the database and closing leaves a file for older apps', built, async t => {
   const path = await folder(t), file = join(path, 'workspace-v1.json')
   await writeFile(file, JSON.stringify(workspace(1, [task('a', '1'), task('b', '1')])))
-  let { database, files } = open(path)
+  let { database } = open(path)
   assert.deepEqual(texts(await database.load()), ['1', '1'])
   assert.deepEqual(await database.save(JSON.stringify(workspace(2, ['b', task('a', '2')])), false), { saved: true, stored: [] })
-  const { id } = await files.backup()
-  assert.deepEqual(texts(await files.readBackup(id)), ['1', '2'])
+  const { id } = await database.backup()
+  assert.deepEqual(texts(await database.readBackup(id)), ['1', '2'])
   assert.deepEqual(texts(JSON.parse(await readFile(file, 'utf8'))), ['1', '1'], 'written on closing only')
   await database.close()
   assert.deepEqual(texts(JSON.parse(await readFile(file, 'utf8'))), ['1', '2'])
@@ -62,9 +62,9 @@ test('the workspace lives in the database and closing leaves a file for older ap
 })
 
 test('a first start has nothing to load, and nothing to back up', built, async t => {
-  const { database, files } = open(await folder(t))
+  const { database } = open(await folder(t))
   assert.equal(await database.load(), null)
-  assert.equal(await files.backup(), null)
+  assert.equal(await database.backup(), null)
   await database.save(JSON.stringify(workspace(1, [task('a', '1')])), true)
   assert.deepEqual(texts(await database.load()), ['1'])
   await database.close()
@@ -84,6 +84,31 @@ test('without the program the files are used, and the database takes them over l
   const later = open(path)
   assert.deepEqual(texts(await later.database.load()), ['2'])
   await later.database.close()
+})
+
+test('history comes from the database, with the backups older versions left', built, async t => {
+  const path = await folder(t), old = `snapshot-${Date.now() - 60_000}-aa.json`
+  await mkdir(join(path, 'backups'))
+  await writeFile(join(path, 'backups', old), JSON.stringify(workspace(0, [task('a', '0'), task('gone', 'đã xóa')])))
+  await writeFile(join(path, 'workspace-v1.json'), JSON.stringify(workspace(1, [task('a', '1')])))
+  const { database, files } = open(path)
+  await database.load()
+  await database.save(JSON.stringify(workspace(2, [task('a', '2')])), false)
+  const list = await database.listBackups()
+  assert.deepEqual(list.map(item => item.label), ['', ''])
+  assert.equal(list[1].id, old)
+  const history = await database.documentHistory('a', '')
+  assert.deepEqual(list.map(({ id }) => history.versions[new Map(history.snapshots).get(id)].document.content[0].text), ['1', '0'])
+  const deleted = await database.documentHistory('gone', '')
+  assert.deepEqual(deleted.snapshots.map(([id]) => id), [old])
+  assert.equal(Object.values(deleted.versions)[0].document.content[0].text, 'đã xóa')
+  await database.setPinned(old, true)
+  await database.setLabel(old, 'Bản đầu')
+  assert.deepEqual((await database.listBackups())[1], { id: old, createdAt: list[1].createdAt, pinned: true, label: 'Bản đầu' })
+  assert.equal((await files.listBackups())[0].pinned, true, 'an older version keeps its own file')
+  await assert.rejects(database.setPinned('khác', true), { kind: 'incomplete' })
+  await database.close()
+  assert.deepEqual(await readdir(join(path, 'backups')), [old, `${old}.pin`])
 })
 
 test('files are named by hash, and a save the database cannot take keeps the main file whole', built, async t => {

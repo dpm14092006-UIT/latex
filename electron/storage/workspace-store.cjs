@@ -58,9 +58,7 @@ function expiredBackups(snapshots, { maxOlderBytes = MAX_OLDER_BACKUP_BYTES } = 
   })
 }
 
-// `exportTo` writes a backup from the database, or answers false when the JSON
-// file is the one in use.
-function createWorkspaceStore(app, { exportTo = async () => false } = {}) {
+function createWorkspaceStore(app) {
   const userDataPath = app.getPath('userData')
   const workspacePath = join(userDataPath, 'workspace-v1.json')
   const backupPath = join(userDataPath, 'backups')
@@ -133,19 +131,17 @@ function createWorkspaceStore(app, { exportTo = async () => false } = {}) {
       // A backup must only appear in the recovery list after its bytes reach
       // disk. Interrupted copies stay invisible instead of looking recoverable.
       try {
-        if (!await exportTo(temporary)) {
-          const stamp = fileStamp(await lstat(workspacePath))
-          if (stamp !== knownValid) {
-            await readSnapshot(workspacePath)
-            knownValid = stamp
-          }
-          await copyFile(workspacePath, temporary, COPYFILE_EXCL)
-          handle = await open(temporary, 'r+')
-          await handle.chmod(0o600)
-          await handle.sync()
-          await handle.close()
-          handle = null
+        const stamp = fileStamp(await lstat(workspacePath))
+        if (stamp !== knownValid) {
+          await readSnapshot(workspacePath)
+          knownValid = stamp
         }
+        await copyFile(workspacePath, temporary, COPYFILE_EXCL)
+        handle = await open(temporary, 'r+')
+        await handle.chmod(0o600)
+        await handle.sync()
+        await handle.close()
+        handle = null
       } catch (error) { if (error.code === 'ENOENT') return null; throw error }
       await renameWithRetry(temporary, destination)
       await syncDirectory(backupPath)
@@ -167,7 +163,6 @@ function createWorkspaceStore(app, { exportTo = async () => false } = {}) {
       if (error.code !== 'ENOENT') console.error('Không tạo được bản sao lưu định kỳ:', error)
     })
   }
-  function backupIfDue() { writes = writes.then(periodicBackup); return writes }
   async function readBackup(id) {
     if (typeof id !== 'string' || !BACKUP_PATTERN.test(id)) throw new Error('Mã bản sao lưu không hợp lệ.')
     return writes.then(() => readSnapshot(join(backupPath, id)))
@@ -284,7 +279,7 @@ function createWorkspaceStore(app, { exportTo = async () => false } = {}) {
     do { current = writes; await current } while (current !== writes)
   }
 
-  return { load, save, backup, backupIfDue, listBackups, readBackup, setPinned, whenIdle }
+  return { load, save, backup, listBackups, readBackup, setPinned, whenIdle }
 }
 
 module.exports = { createWorkspaceStore, expiredBackups, renameWithRetry, syncDirectory }

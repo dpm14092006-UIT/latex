@@ -4,5 +4,6 @@
   "data": "10 documents, 32 pictures, 15 MB",
   "runs": "old = commit 0a95907. Times and bytes: medians of 12 edits, one value per run, old and new in turn. Memory: 6 edits, before any repeated load.",
   "old": { "openedMs": [1797, 1887, 1617], "loadMs": [316.7, 395.4, 348.8], "savedAfterTypingMs": [839, 830.3, 814.8], "pageStallMs": [25.3, 22.5, 24.2], "mainStallMs": [84.1, 76.4, 78.6], "writtenPerSaveKB": [22601, 20124, 21363], "quitMs": [734, 690, 738], "mainPrivateMB": [140.9, 240.8], "pagePrivateMB": [99.8, 102.1] },
-  "new": { "openedMs": [1599, 1627], "loadMs": [143.2, 141.4], "savedAfterTypingMs": [617.2, 600.3], "pageStallMs": [5.8, 5.9], "mainStallMs": [16.6, 17.4], "writtenPerSaveKB": [98, 85], "quitMs": [575, 377], "mainPrivateMB": [108.4, 127.1], "pagePrivateMB": [95.8, 96.2], "storePrivateMB": [1.5, 1.6] }
+  "new": { "openedMs": [1599, 1627], "loadMs": [143.2, 141.4], "savedAfterTypingMs": [617.2, 600.3], "pageStallMs": [5.8, 5.9], "mainStallMs": [16.6, 17.4], "writtenPerSaveKB": [98, 85], "quitMs": [575, 377], "mainPrivateMB": [108.4, 127.1], "pagePrivateMB": [95.8, 96.2], "storePrivateMB": [1.5, 1.6] },
+  "named": { "about": "the page holds pictures by hash; 10 edits", "openedMs": [1334, 1122], "loadMs": [17.1, 15.5], "savedAfterTypingMs": [625, 602.1], "pageStallMs": [5.7, 5.5], "mainStallMs": [16.5, 16.4], "writtenPerSaveKB": [93, 93], "quitMs": [339, 294], "mainPrivateMB": [83.3, 84.4], "pagePrivateMB": [69.6, 77.6], "storePrivateMB": [1.3, 1.4] }
 }

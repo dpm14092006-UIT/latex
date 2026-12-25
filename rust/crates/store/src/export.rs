@@ -23,18 +23,24 @@ impl Store {
     /// has to know about each of them.
     pub fn light_workspace(&self) -> Result<(String, Vec<FileInfo>)> {
         let text = workspace(&self.db)?;
+        let files = self.files_in(&text)?;
+        Ok((text, files))
+    }
+
+    /// What is known of the pictures and files a text names.
+    pub fn files_in(&self, text: &str) -> Result<Vec<FileInfo>> {
         let mut hashes = HashSet::new();
         light::references(text.as_bytes(), &mut hashes);
         let mut files = Vec::with_capacity(hashes.len());
         for hash in hashes {
             files.extend(blob::info(&self.db, hash)?);
         }
-        Ok((text, files))
+        Ok(files)
     }
 }
 
 /// The workspace JSON with hashes in place of pictures.
-fn workspace(db: &Connection) -> Result<String> {
+pub(crate) fn workspace(db: &Connection) -> Result<String> {
     let mut root = Writer::new();
     let mut settings = db.prepare_cached(
         "SELECT substr(key, 11), value FROM setting WHERE key >= 'workspace.' AND key < 'workspace/' ORDER BY key",

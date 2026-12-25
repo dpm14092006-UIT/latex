@@ -4,7 +4,7 @@ import { isValidDocument } from '../../../src/services/document/DocumentData.js'
 import { imageStats } from '../../../src/services/document/DocumentHeadings.js'
 import { toLatex } from '../../../src/services/latex/DocumentSerializer.js'
 import { validateAssets } from '../../../src/services/workspace/ProjectAssets.js'
-import { imageAddress, imageSource, rememberFiles, rememberLostFiles, storeFiles, withFiles } from '../../../src/services/workspace/StoredFiles.js'
+import { imageAddress, imageSource, openStored, rememberFiles, storeFiles, withFiles } from '../../../src/services/workspace/StoredFiles.js'
 
 const [picture, table, lost] = ['a', 'b', 'c'].map(char => char.repeat(64))
 const png = 'iVBORw0KGgo='
@@ -52,6 +52,6 @@ test('without the store files stay in the document', async () => {
 
 test('a document whose picture is lost still opens and keeps the name', () => {
   const value = doc(`picture:${'d'.repeat(64)}`)
-  assert.equal(rememberLostFiles(value), value)
+  assert.deepEqual(openStored({ ...value, storedFiles: [] }), value)
   assert.equal(isValidDocument(value), true)
 })

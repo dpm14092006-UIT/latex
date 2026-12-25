@@ -53,13 +53,21 @@ function replaceFiles(value, change, key = '') {
  * Keeps documents readable whose files the store has lost: the name stays, so
  * the picture is back as soon as the file is.
  */
-export function rememberLostFiles(workspace) {
+function rememberLostFiles(workspace) {
   replaceFiles(workspace, value => {
     const hash = REFERENCE.exec(value)?.[1]
     if (hash && !known.has(hash)) rememberFiles([[hash, 0, 'image/png', null, null]])
     return value
   })
   return workspace
+}
+
+/** A workspace, version list or backup from the store, and what it told about the files in it. */
+export function openStored(value) {
+  if (!value?.storedFiles) return value
+  const { storedFiles, ...content } = value
+  rememberFiles(storedFiles)
+  return rememberLostFiles(content)
 }
 
 async function replaceAll(value, wanted, load) {

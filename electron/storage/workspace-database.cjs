@@ -1,5 +1,7 @@
 const { hasTransientWorkspaceReadFailure } = require('./recovery-journal.cjs')
 
+const SNAPSHOT_INTERVAL_MS = 2 * 60 * 1000
+const COPY_INTERVAL_MS = 10 * 60 * 1000
 const NAMED_FILE = /"(?:picture|file):[0-9a-f]{64}"/
 
 // The workspace in the database, with the JSON files as the way out: if the
@@ -9,6 +11,10 @@ function createWorkspaceDatabase({ client, files, journal }) {
   let active = false
   let told = null
   let writes = Promise.resolve()
+  let lastSnapshot = 0
+  let lastCopy = Date.now()
+  let importing = Promise.resolve()
+  let closing = false
 
   async function loadFiles() {
     let workspace
@@ -33,6 +39,7 @@ function createWorkspaceDatabase({ client, files, journal }) {
         if (error.kind === 'stopped') return read()
         throw error
       })
+      if (!active) importing = importBackups()
       active = true
       if (value.empty) return null
       const workspace = { ...JSON.parse(body.toString('utf8')), storedFiles: value.files }
@@ -50,11 +57,29 @@ function createWorkspaceDatabase({ client, files, journal }) {
     }
   }
 
+  // The backups older versions left in files move into the database, newest
+  // first and one at a time, so that a save never waits for more than one.
+  async function importBackups() {
+    try { while (!closing && (await client.request({ action: 'import' })).value.more); } catch (error) {
+      if (error.kind !== 'stopped') console.error('Chưa chuyển hết bản lưu cũ vào kho dữ liệu:', error)
+    }
+  }
+
+  // Best effort: neither of these may keep the user from saving.
+  async function keep(header, interval, last) {
+    if (Date.now() - last <= interval) return last
+    try { await client.request(header) } catch (error) { console.error('Không tạo được bản lưu định kỳ:', error) }
+    return Date.now()
+  }
+
   async function saveNow(text, whole) {
     if (active) {
       try {
+        // The state this save replaces.
+        lastSnapshot = await keep({ action: 'snapshot', reason: 'auto' }, SNAPSHOT_INTERVAL_MS, lastSnapshot)
         const { value } = await client.request({ action: 'save', whole }, Buffer.from(text, 'utf8'))
-        void files.backupIfDue()
+        const copy = async () => { lastCopy = await keep({ action: 'copy' }, COPY_INTERVAL_MS, lastCopy) }
+        void copy()
         return { saved: true, stored: value.stored }
       } catch (error) {
         if (!whole) {
@@ -115,15 +140,55 @@ function createWorkspaceDatabase({ client, files, journal }) {
     }))
   }
 
-  /** Writes the current state to `path`. False when the files are in use instead. */
-  async function exportTo(path) {
+  /** Keeps the workspace as it was saved last, or answers null without one. */
+  async function backup(reason = 'manual') {
+    await writes
+    if (!active) return files.backup()
+    const { id } = (await client.request({ action: 'snapshot', reason })).value
+    return id && { id }
+  }
+
+  async function listBackups() {
+    if (!active) return files.listBackups()
+    await importing
+    const { snapshots } = (await client.request({ action: 'snapshots' })).value
+    return snapshots.map(([id, createdAt, pinned, label]) => ({ id, createdAt, pinned, label }))
+  }
+
+  async function readBackup(id) {
+    if (!active) return files.readBackup(id)
+    const { value, body } = await client.request({ action: 'contents', id: String(id) })
+    return { ...JSON.parse(body.toString('utf8')), storedFiles: value.files }
+  }
+
+  async function setPinned(id, pinned) {
+    if (!active) return files.setPinned(id, pinned)
+    await client.request({ action: 'pin', id: String(id), pinned: pinned === true })
+    // An older version still finds its own file, and must not delete it.
+    await files.setPinned(id, pinned).catch(error => { if (error.code !== 'ENOENT') console.error('Không ghi được dấu ghim cho bản app cũ:', error) })
+    return { id, pinned }
+  }
+
+  /** False when labels only live in the page. */
+  async function setLabel(id, label) {
     if (!active) return false
-    const { value } = await client.request({ action: 'export', path })
-    if (!value.written) throw Object.assign(new Error('Chưa có gì để sao lưu.'), { code: 'ENOENT' })
+    await client.request({ action: 'label', id: String(id), label: String(label).slice(0, 200) })
     return true
   }
 
+  /**
+   * Every version of a document: `versions` by hash, `snapshots` as [id, hash].
+   * Null when the backups are files.
+   */
+  async function documentHistory(id, title) {
+    if (!active) return null
+    await importing
+    const { value, body } = await client.request({ action: 'history', document: String(id), title: String(title).slice(0, 1000) })
+    return { byId: value.byId, snapshots: value.snapshots, versions: JSON.parse(body.toString('utf8')), storedFiles: value.files }
+  }
+
   async function close() {
+    closing = true
     let current
     do { current = writes; await current } while (current !== writes)
     await files.whenIdle()
@@ -131,7 +196,7 @@ function createWorkspaceDatabase({ client, files, journal }) {
     await client.close()
   }
 
-  return { load, save, readFile, storeFile, withBytes, exportTo, close }
+  return { load, save, readFile, storeFile, withBytes, backup, listBackups, readBackup, setPinned, setLabel, documentHistory, close }
 }
 
 function messageFor({ event, source, aside }) {

@@ -7,7 +7,7 @@ import { useDocumentVersions } from '../../hooks/workspace/useDocumentVersions.j
 import { CURRENT_VERSION, compareVersions, documentHistory, documentVersion } from '../../services/workspace/DocumentHistory.js'
 import { historyTime } from '../../services/workspace/HistoryTime.js'
 import { diffLines, documentPlainText } from '../../services/workspace/VersionDiff.js'
-import { saveVersionLabel } from '../../services/workspace/VersionLabels.js'
+import { saveVersionLabel, versionLabel } from '../../services/workspace/VersionLabels.js'
 import HistoryCompare from './HistoryCompare.jsx'
 import HistoryTimeline, { WordCount } from './HistoryTimeline.jsx'
 import PartialRestore from './PartialRestore.jsx'
@@ -58,7 +58,10 @@ export default function VersionHistory({ currentTask = null, editor = null, run,
   const comparison = entry && compareVersions(older.version, newer.version, activeView)
   const isCurrent = entry?.id === CURRENT_VERSION
 
-  const label = (id, value) => versions.setLabels(saveVersionLabel(window.localStorage, backups, id, value))
+  const label = (id, value) => {
+    versions.setLabels(saveVersionLabel(window.localStorage, backups, id, value))
+    void run(async () => { await window.desktopAPI?.labelBackup?.(id, versionLabel(value)); await versions.reload() })
+  }
   const pin = window.desktopAPI?.pinBackup && (backup => run(async () => {
     await window.desktopAPI.pinBackup(backup.id, !backup.pinned)
     await versions.reload()

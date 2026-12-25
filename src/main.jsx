@@ -35,7 +35,7 @@ import { isChaptered } from './services/document/References.js'
 import { automaticNumbers } from './editor/HeadingNumbers.js'
 import { LocalDocumentStore } from './services/workspace/LocalDocumentStore.js'
 import { createTask, loadWorkspace, makeId as createTemplateId, updateWorkspaceTask, updateWorkspaceProject, editWorkspace, sanitizeWorkspace, documentTasks } from './services/workspace/WorkspaceData.js'
-import { rememberFiles, rememberLostFiles } from './services/workspace/StoredFiles.js'
+import { openStored } from './services/workspace/StoredFiles.js'
 import { editWorkspaceTasks } from './services/workspace/WorkspaceBulkEdit.js'
 import { LatexCompiler } from './services/latex/LatexCompiler.js'
 import { useDocumentAssets } from './hooks/editor/useDocumentAssets.js'
@@ -972,7 +972,7 @@ function App({ initialWorkspace }) {
             onAssets: summaryMode ? () => {} : updateAssets,
             onSnapshot: snapshotWorkspace,
             onRestore: async id => {
-              const backup = await window.desktopAPI.readBackup(id)
+              const backup = openStored(await window.desktopAPI.readBackup(id))
               const valid = sanitizeWorkspace(backup)
               if (!valid) throw new Error('Bản khôi phục không hợp lệ.')
               await appendIncoming({ ...backup, ...valid })
@@ -1022,9 +1022,7 @@ if (import.meta.hot) import.meta.hot.data.reactRoot = reactRoot
 async function startApp() {
   let initialWorkspace = null
   try {
-    const { storedFiles, ...loaded } = await window.desktopAPI?.loadWorkspace?.() ?? {}
-    rememberFiles(storedFiles)
-    initialWorkspace = Object.keys(loaded).length ? rememberLostFiles(loaded) : null
+    initialWorkspace = openStored(await window.desktopAPI?.loadWorkspace?.()) ?? null
     if (initialWorkspace?.projects) {
       const valid = sanitizeWorkspace(initialWorkspace)
       if (!valid || valid.projects.length !== initialWorkspace.projects.length || valid.projects.some((project, index) => project.tasks.length !== initialWorkspace.projects[index].tasks.length)) throw new Error('Không gian làm việc có tài liệu không hợp lệ. Hãy giữ tệp hiện tại và khôi phục từ thư mục backups.')

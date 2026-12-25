@@ -1,6 +1,6 @@
 # Kiến trúc dữ liệu và hệ thống mới
 
-Ngày lập: 25/12/2026, trên commit `219a3b0`. Trạng thái: **đã duyệt ngày 26/12/2026; đã chọn engine bằng số đo; D1 và phần chính của D2 xong trên Windows, chưa chạy trên macOS**. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md); bản mới nhất của kế hoạch đó và `RUST-TEST-PLAN.md` nằm trên nhánh `nghiên-cứu-rust` (`8d97081`).
+Ngày lập: 25/12/2026, trên commit `219a3b0`. Trạng thái: **đã duyệt ngày 26/12/2026; đã chọn engine bằng số đo; D1, D2, D2b và D3 xong trên Windows, chưa chạy trên macOS**. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md); bản mới nhất của kế hoạch đó và `RUST-TEST-PLAN.md` nằm trên nhánh `nghiên-cứu-rust` (`8d97081`).
 
 ## Kết luận
 
@@ -265,8 +265,9 @@ Lớp vỏ: Electron hôm nay (gọi tiến trình kho Rust), Tauri sau này (g�
 
 **Một tệp duy nhất là điểm yếu mới.** Trước đây hỏng một tệp còn 41 tệp khác. Vì vậy:
 
-- mỗi ngày một bản sao đầy đủ bằng `VACUUM INTO` vào `backups/`, giữ 7 bản (86 ms cho 11 MB);
+- mỗi ngày một bản sao đầy đủ bằng `VACUUM INTO` vào `backups/studio-<ngày>.db`, giữ 7 bản; bản của hôm nay được làm mới sau mỗi 10 phút có lưu (84 ms cho 11 MB);
 - `quick_check` lúc mở app (11 ms cho 11 MB), và kiểm bản sao ngay sau khi tạo;
+- CSDL hỏng thì lấy bản sao mới nhất còn tốt, cùng cả lịch sử trong đó, rồi lấy tiếp phần mới hơn từ `workspace-v1.json` nếu có. Trường hợp xấu nhất mất tối đa 10 phút gõ;
 - bản sao chỉ được coi là có khi đã đồng bộ xuống đĩa và đổi tên xong, như cách làm hiện nay.
 
 **Thư mục mạng và thư mục đồng bộ đám mây.** `user-data-location.json` cho phép đặt dữ liệu ở bất kỳ đâu. WAL không chạy đúng trên ổ mạng, nên khi phát hiện ổ mạng phải dùng `journal_mode=TRUNCATE`. Với thư mục OneDrive hoặc iCloud thì cảnh báo. Cả hai trường hợp chưa thử.
@@ -293,9 +294,9 @@ Mỗi bước dùng được riêng, quay lại được, và phải đạt trê
 |---|---|---|---|---|
 | D1 | Schema, bộ nhập và xuất ngược, thử với dữ liệu hỏng. App chưa dùng tới | **Xong trên Windows**, còn macOS | Mọi mẫu cũ nhập rồi xuất giống hệt; 41 bản thật cũng vậy | `crates/store` |
 | D2 | App lưu từng tài liệu vào CSDL qua tiến trình kho Rust; ảnh đã lưu gửi bằng mã băm; ghi JSON kiểu cũ khi đóng | **Xong trên Windows**, còn macOS | Lưu với 15 MB ghi dưới 0,2 MB; tắt đột ngột 200 lần không mất lần lưu đã báo xong; kho không chạy được thì app vẫn dùng JSON | Trước giai đoạn 2 |
-| D2b | Trang giữ ảnh bằng mã băm và tải khi cần, thay vì giữ `data:` trong RAM | Chờ duyệt | Mở với 15 MB không chép ảnh vào trang; dán ra Word, `.vls`, xuất Word vẫn có ảnh | Trước giai đoạn 2 |
-| D3 | Lịch sử theo phiên bản, nhập bản sao lưu cũ, nhãn và ghim | Chờ duyệt | Khôi phục được tài liệu đã xóa; mở lịch sử 41 bản dưới 200 ms | Trước giai đoạn 2 |
-| D4 | Bản vá khối, bỏ `recovery-journal/` | Chờ duyệt | Gõ ngẫu nhiên 100.000 lần sửa, gộp lại giống hệt tài liệu trong trang | Trước giai đoạn 3 |
+| D2b | Trang giữ ảnh bằng mã băm và tải khi cần, thay vì giữ `data:` trong RAM | **Xong trên Windows**, còn macOS | Mở với 15 MB không chép ảnh vào trang; dán ra Word, `.vls`, xuất Word vẫn có ảnh | Trước giai đoạn 2 |
+| D3 | Lịch sử theo phiên bản, nhập bản sao lưu cũ, nhãn và ghim | **Xong trên Windows**, còn macOS | Khôi phục được tài liệu đã xóa; mở lịch sử 41 bản dưới 200 ms | Trước giai đoạn 2 |
+| D4 | Bản vá khối, bỏ `recovery-journal/` | Đang làm | Gõ ngẫu nhiên 100.000 lần sửa, gộp lại giống hệt tài liệu trong trang | Trước giai đoạn 3 |
 | D5 | Tauri gọi thẳng `crates/store`, bỏ tiến trình riêng | Chờ duyệt | Cùng bộ kiểm thử của kho đạt khi gọi từ Tauri; mở được tệp do bản Electron ghi | Giai đoạn 2 |
 | D6 | Biên dịch nhận mã băm, bỏ HTTP | Chờ duyệt | Yêu cầu trúng bộ nhớ đệm có 20 MB tệp dưới 10 ms, so với 807 ms | Giai đoạn 3 |
 | D7 | Sinh LaTeX theo khối, giữ kết quả của khối không đổi | Chờ duyệt | Giống từng ký tự với bản hiện nay trên mọi mẫu; dưới 10 ms với 3.000 khối | Giai đoạn 5 |
@@ -332,7 +333,7 @@ Số byte ghi gồm cả dữ liệu đi qua ống giữa các tiến trình và
 Cách làm:
 
 - Tài liệu không đổi được gửi bằng mã, ảnh đã lưu gửi bằng mã băm. Kho không nhận ra thứ gì thì trang gửi lại toàn bộ, nên hai bên không thể lệch lâu.
-- Lịch sử vẫn là các tệp trong `backups/`, do kho xuất ra. Giao diện, ghim và nhãn không đổi.
+- Lịch sử lúc đó vẫn là các tệp trong `backups/`; D3 đã thay.
 - Lúc mở, nếu `workspace-v1.json` hoặc nhật ký mới hơn CSDL (bản app cũ vừa chạy), kho lấy phần mới hơn và giữ trạng thái kia thành bản sao lưu. CSDL hỏng thì được đổi tên giữ lại, kho dựng lại từ bản mới nhất.
 - Tiến trình kho không chạy được thì app lưu JSON như trước.
 
@@ -341,13 +342,50 @@ Cách làm:
 Giới hạn:
 
 - App bị tắt cưỡng bức thì `workspace-v1.json` còn ở lần đóng trước; CSDL vẫn đủ, chỉ bản app cũ thấy trạng thái cũ hơn.
-- Lần lưu đầu tiên sau khi mở vẫn gửi toàn bộ, vì trang chưa biết mã băm của ảnh. D2b bỏ được lần này và bản chép ảnh trong RAM của trang.
 - Từ điển cá nhân vẫn nằm ở `spellcheck-v1.json`; bản trong CSDL chưa dùng.
 - Dựng bộ cài cần Rust. Dựng để phát triển mà thiếu Rust thì chỉ cảnh báo và app dùng JSON.
 
 **D2 mang lại phần lớn lợi ích.** D4 chỉ đáng làm khi có tài liệu dài: ở 3.000 khối trang mất 8 ms để xuất cả tài liệu, ở 10.000 khối là 31 ms.
 
 Nếu dừng sau D3, app Electron vẫn hưởng trọn phần lưu, mở và lịch sử, dù có chuyển sang Tauri hay không.
+
+### Kết quả D2b
+
+Trang chỉ còn giữ tên `picture:<sha256>` và `file:<sha256>`; ảnh hiển thị qua `vietlatex://bundle/picture/<sha256>`. Mã ở [StoredFiles.js](../../src/services/workspace/StoredFiles.js). Cùng phép đo và cùng dữ liệu như D2 (10 tài liệu, 32 ảnh, 15 MB; 2 lượt, 10 lần sửa mỗi lượt):
+
+| | Sau D2 | Sau D2b |
+|---|---:|---:|
+| Đọc cả không gian làm việc | 141–143 ms | 16–17 ms |
+| Từ lúc chạy app tới lúc gõ được | 1.599–1.627 ms | 1.122–1.334 ms |
+| RAM riêng: tiến trình chính | 108–127 MB | 83–84 MB |
+| RAM riêng: trang | 96 MB | 70–78 MB |
+| Đóng app | 377–575 ms | 294–339 ms |
+
+- Hai dạng `data:` và tên đều hợp lệ ở mọi nơi. Kho không dùng được thì ảnh mới ở lại trong tài liệu như trước.
+- Word, Markdown, `.vls`, gói LaTeX và nội dung chép ra ngoài đều mang theo byte thật. Thiếu một tệp thì dừng xuất và báo, không xuất thiếu.
+- Lúc biên dịch, tiến trình chính đổi tên thành byte rồi mới gọi backend Go. Khóa bộ nhớ đệm PDF ở trang đổi một lần, nên lần mở đầu tiên sau khi nâng cấp phải biên dịch lại.
+- Không lưu được vào kho trong lúc trang giữ tên thì chỉ ghi nhật ký khôi phục, không ghi tên vào `workspace-v1.json` vì bản app cũ không đọc được. Lần mở sau kho tự lấy lại.
+- Ảnh mất khỏi kho không chặn việc mở tài liệu: tên được giữ lại và ảnh hiện lại khi có tệp.
+
+Kiểm trong app thật bằng `npm run test:pictures:desktop`: hiện, chèn, chép, dán, xuất bốn dạng, tạo PDF, đóng, mở lại, khôi phục từ lịch sử.
+
+### Kết quả D3
+
+Bản lưu nằm trong CSDL thay cho tệp JSON 15–20 MB ghi mỗi hai phút. Đo với 41 bản lưu, tài liệu đổi ở mọi bản, 15 MB ([history-bench.mjs](../../tests/benchmarks/history-bench.mjs), 3 lượt):
+
+| Việc | Thời gian |
+|---|---:|
+| Mở lịch sử của một tài liệu: hỏi kho và dựng 41 phiên bản ở trang | 61–65 ms |
+| Tạo một bản lưu | 9–10 ms |
+| Sao cả CSDL (11 MB) vào `backups/` | 80–86 ms |
+
+- Lịch giữ bản như trước: 15 bản mới nhất, bản cuối của 12 giờ và 14 ngày gần nhất, bản ghim không tính. Bỏ mức trần 1 GB vì không còn cần.
+- Không gian làm việc không đổi thì không tạo bản tự động.
+- Tệp `backups/snapshot-*.json` cũ được nhập ở nền sau khi mở app, mới nhất trước, và nằm yên tới khi hết hạn theo lịch trên, đúng như trước đây. Tệp không đọc được thì để nguyên.
+- Nhãn và ghim nằm trong CSDL. `localStorage` và tệp `.pin` vẫn được ghi để bản app cũ còn thấy.
+- Tài liệu đã xóa còn trong mọi bản lưu trước đó; tài liệu nhập lại với mã mới được tìm theo tên.
+
+Giới hạn: danh sách bản lưu không còn ghi dung lượng từng bản, vì chúng dùng chung dữ liệu. Bản app cũ không thấy các bản lưu tạo sau khi nâng cấp.
 
 ### Cần sửa trong kế hoạch Rust
 

@@ -56,6 +56,8 @@ contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
   listBackups: () => ipcRenderer.invoke('workspace:backups'),
   backupWorkspace: () => ipcRenderer.invoke('workspace:backup'),
   pinBackup: (id, pinned) => ipcRenderer.invoke('workspace:pin-backup', id, pinned),
+  labelBackup: (id, label) => ipcRenderer.invoke('workspace:label-backup', id, label),
+  documentHistory: (id, title) => ipcRenderer.invoke('workspace:document-history', id, title),
   readBackup: id => ipcRenderer.invoke('workspace:read-backup', id),
   environment: () => ipcRenderer.invoke('system:environment'),
   openHelp: topic => ipcRenderer.invoke('system:help', topic),

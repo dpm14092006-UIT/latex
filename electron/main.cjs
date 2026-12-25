@@ -223,7 +223,7 @@ function registerNativeActions() {
     if (!page) throw new Error('Trang phát hành không hợp lệ.')
     return shell.openExternal(page)
   })
-  ipcMain.handle('workspace:backups', event => { assertTrustedSender(event); return workspaceStore.listBackups() })
+  ipcMain.handle('workspace:backups', event => { assertTrustedSender(event); return workspaceDatabase.listBackups() })
   ipcMain.handle('spellcheck:load', event => { assertTrustedSender(event); return spellcheckStore.load() })
   const aiAction = action => async (event, ...args) => { assertTrustedSender(event); if (!gemini) throw new Error('Trợ lý AI chưa sẵn sàng.'); return gemini[action](...args) }
   ipcMain.handle('references:zotero', (event, args) => { assertTrustedSender(event); return searchZotero(args) })
@@ -235,9 +235,11 @@ function registerNativeActions() {
     for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send('spellcheck:changed', result)
     return result
   })
-  ipcMain.handle('workspace:backup', event => { assertTrustedSender(event); return workspaceStore.backup() })
-  ipcMain.handle('workspace:pin-backup', (event, id, pinned) => { assertTrustedSender(event); return workspaceStore.setPinned(id, pinned) })
-  ipcMain.handle('workspace:read-backup', (event, id) => { assertTrustedSender(event); return workspaceStore.readBackup(id) })
+  ipcMain.handle('workspace:backup', event => { assertTrustedSender(event); return workspaceDatabase.backup() })
+  ipcMain.handle('workspace:pin-backup', (event, id, pinned) => { assertTrustedSender(event); return workspaceDatabase.setPinned(id, pinned) })
+  ipcMain.handle('workspace:label-backup', (event, id, label) => { assertTrustedSender(event); return workspaceDatabase.setLabel(id, label) })
+  ipcMain.handle('workspace:read-backup', (event, id) => { assertTrustedSender(event); return workspaceDatabase.readBackup(id) })
+  ipcMain.handle('workspace:document-history', (event, id, title) => { assertTrustedSender(event); return workspaceDatabase.documentHistory(id, title) })
   ipcMain.handle('system:environment', async event => {
     assertTrustedSender(event)
     return { ...await (await getBackend()).environment(), version: app.getVersion(), platform: process.platform }
@@ -518,7 +520,7 @@ else {
 Bạn vẫn có thể soạn thảo; biên dịch PDF sẽ thử khởi động lại backend.`)
       })
       traceStartup('backend-spawned')
-      workspaceStore = createWorkspaceStore(app, { exportTo: path => workspaceDatabase.exportTo(path) })
+      workspaceStore = createWorkspaceStore(app)
       workspaceDatabase = createWorkspaceDatabase({
         client: createDatabaseClient({ executable: nativeProgram('vietlatex-store'), folder: app.getPath('userData') }),
         files: workspaceStore,
@@ -536,7 +538,7 @@ Bạn vẫn có thể soạn thảo; biên dịch PDF sẽ thử khởi động 
         ...(process.env.VIETLATEX_UPDATE_FEED?.startsWith('https://') ? { feedUrl: process.env.VIETLATEX_UPDATE_FEED } : {}),
         onStatus: status => { if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('update:status', status) },
         // Keep a restore point of the final workspace before the app is replaced.
-        beforeInstall: () => workspaceStore.backup().catch(error => { if (error.code !== 'ENOENT') throw error }),
+        beforeInstall: () => workspaceDatabase.backup('before_update'),
       })
       await updater.start({ automatic: app.isPackaged && process.env.VIETLATEX_DISABLE_UPDATE_CHECK !== 'true' })
       traceStartup('updater')

@@ -15,12 +15,13 @@ use crate::error::{Result, StoreError};
 use crate::json;
 use crate::profile::{
     Copy, DATABASE_NAME, ProfileReport, Source, WORKSPACE_NAME, import_profile, is_missing,
-    newer_journal, saved_at,
+    newer_journal, remove_database, saved_at,
 };
 use crate::store::Store;
 
 /// The hash of the main file as this version last wrote or read it.
 const KNOWN_FILE: &str = "older.workspace";
+const KEEP_COPIES: usize = 7;
 
 /// What opening the folder found.
 #[derive(Debug, PartialEq, Eq)]
@@ -34,6 +35,8 @@ pub enum Event {
     Updated(Source),
     /// The database was damaged and is kept aside under this name.
     Rebuilt(Option<ProfileReport>, String),
+    /// The same, but a copy of the database under the first name was good.
+    Restored(String, String),
 }
 
 /// Opens the database in `folder`, creating it from the older files if needed.
@@ -66,12 +69,85 @@ pub fn open_folder(folder: &Path, now: i64) -> Result<(Store, Event)> {
                     _ => {}
                 }
             }
+            if let Some((mut store, copy)) = restore_copy(folder)? {
+                let time = store.saved_at()?;
+                adopt_newer(&mut store, folder, time, now)?;
+                return Ok((store, Event::Restored(copy, aside)));
+            }
             let report = import_profile(folder, now)?;
             let store = remember(Store::open(&path)?, folder)?;
             Ok((store, Event::Rebuilt(report, aside)))
         }
         Err(error) => Err(error),
     }
+}
+
+/// Copies the database into `backups/`, one file a day. The history lives in
+/// one file, and this is what is left of it when that file is damaged.
+pub fn copy_database(store: &Store, folder: &Path) -> Result<()> {
+    let folder = folder.join("backups");
+    fs::create_dir_all(&folder)?;
+    let day: String =
+        (store.db).query_row("SELECT strftime('%Y%m%d', 'now', 'localtime')", [], |row| {
+            row.get(0)
+        })?;
+    let new = folder.join("studio.new");
+    remove_database(&new)?;
+    store.copy_to(&new)?;
+    rename(&new, &folder.join(format!("studio-{day}.db")))?;
+    for name in copies(&folder)?.into_iter().skip(KEEP_COPIES) {
+        let _ = fs::remove_file(folder.join(name));
+    }
+    Ok(())
+}
+
+/// The names of the copies, newest first.
+fn copies(folder: &Path) -> Result<Vec<String>> {
+    let mut names = Vec::new();
+    match fs::read_dir(folder) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        entries => {
+            for entry in entries? {
+                let Ok(name) = entry?.file_name().into_string() else {
+                    continue;
+                };
+                let day = name
+                    .strip_prefix("studio-")
+                    .and_then(|rest| rest.strip_suffix(".db"));
+                if day.is_some_and(|day| {
+                    day.len() == 8 && day.bytes().all(|byte| byte.is_ascii_digit())
+                }) {
+                    names.push(name);
+                }
+            }
+        }
+    }
+    names.sort_unstable_by(|first, second| second.cmp(first));
+    Ok(names)
+}
+
+/// Puts the newest good copy in place of the database.
+fn restore_copy(folder: &Path) -> Result<Option<(Store, String)>> {
+    let new = folder.join(format!("{DATABASE_NAME}.new"));
+    for name in copies(&folder.join("backups"))? {
+        remove_database(&new)?;
+        fs::copy(folder.join("backups").join(&name), &new)?;
+        let good = Store::open(&new).and_then(|store| {
+            store.check()?;
+            store.close()
+        });
+        match good {
+            Ok(()) => {
+                let path = folder.join(DATABASE_NAME);
+                rename(&new, &path)?;
+                return Ok(Some((Store::open(&path)?, name)));
+            }
+            Err(StoreError::Damaged(_)) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    remove_database(&new)?;
+    Ok(None)
 }
 
 fn remember(store: Store, folder: &Path) -> Result<Store> {
@@ -163,10 +239,6 @@ impl Store {
 
     /// Writes the workspace as a file older versions read. It appears complete
     /// or not at all.
-    pub fn export_file(&self, path: &Path) -> Result<()> {
-        self.export_named(path).map(drop)
-    }
-
     fn export_named(&self, path: &Path) -> Result<Hash> {
         let mut new = path.as_os_str().to_owned();
         new.push(".new");

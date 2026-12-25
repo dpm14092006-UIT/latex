@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { documentVersion } from '../../services/workspace/DocumentHistory.js'
 import { findTaskInBackup } from '../../services/workspace/VersionDiff.js'
+import { openStored } from '../../services/workspace/StoredFiles.js'
 import { readVersionLabels } from '../../services/workspace/VersionLabels.js'
 
 // Each backup is a whole workspace. Read this much per round, then wait for the
@@ -15,7 +16,7 @@ export function useDocumentVersions(taskId, title) {
   const [error, setError] = useState('')
   const [found, setFound] = useState({})
   const [allowance, setAllowance] = useState(ROUND_BYTES)
-  const alive = useRef(true), known = useRef(new Map()), names = useRef({ taskId, title })
+  const alive = useRef(true), known = useRef(new Map()), versions = useRef(new Map()), names = useRef({ taskId, title })
   names.current = { taskId, title }
 
   const reload = useCallback(async () => {
@@ -25,7 +26,7 @@ export function useDocumentVersions(taskId, title) {
       const sorted = (Array.isArray(list) ? list : []).slice().sort((a, b) => b.createdAt - a.createdAt)
       if (!alive.current) return sorted
       setBackups(sorted); setError('')
-      try { setLabels(readVersionLabels(window.localStorage, sorted)) } catch { setLabels({}) }
+      try { setLabels(readVersionLabels(window.localStorage, sorted, window.desktopAPI.labelBackup)) } catch { setLabels({}) }
       return sorted
     } catch (cause) {
       if (alive.current) { setBackups([]); setError(cause?.message || 'Không đọc được danh sách phiên bản.') }
@@ -39,17 +40,36 @@ export function useDocumentVersions(taskId, title) {
   }, [reload])
 
   const readTask = useCallback(async id => {
-    const result = findTaskInBackup(await window.desktopAPI.readBackup(id), names.current.taskId, names.current.title)
+    const result = findTaskInBackup(openStored(await window.desktopAPI.readBackup(id)), names.current.taskId, names.current.title)
     return result && { task: result.task, match: result.match }
   }, [])
 
-  // One at a time, newest first, so the list fills from the top and only one
+  // The database answers for all backups at once, each different version once.
+  const readAll = useCallback(async list => {
+    const history = openStored(await window.desktopAPI.documentHistory?.(names.current.taskId, names.current.title))
+    if (!history) return false
+    const holding = new Map(history.snapshots)
+    for (const { id } of list) {
+      const hash = holding.get(id)
+      if (hash && !versions.current.has(hash)) versions.current.set(hash, documentVersion(history.versions[hash]))
+      known.current.set(id, hash ? { version: versions.current.get(hash), match: history.byId ? 'id' : 'title' } : { version: null, missing: true })
+    }
+    return true
+  }, [])
+
+  // From files: one at a time, newest first, so the list fills from the top and only one
   // whole workspace is in memory.
   useEffect(() => {
     if (!taskId || !backups) return undefined
     let cancelled = false
     void (async () => {
       let bytes = 0
+      try {
+        if (backups.some(({ id }) => !known.current.has(id)) && await readAll(backups)) {
+          if (!cancelled) setFound(Object.fromEntries(known.current))
+          return
+        }
+      } catch (cause) { if (!cancelled) setError(cause?.message || 'Không đọc được lịch sử.'); return }
       for (const { id, size } of backups) {
         bytes += size || 0
         if (known.current.has(id)) continue
@@ -65,7 +85,7 @@ export function useDocumentVersions(taskId, title) {
       }
     })()
     return () => { cancelled = true }
-  }, [backups, taskId, allowance, readTask])
+  }, [backups, taskId, allowance, readTask, readAll])
 
   const saved = useMemo(() => {
     const unread = (backups || []).findIndex(({ id }) => !found[id])

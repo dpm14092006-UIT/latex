@@ -9,6 +9,7 @@ mod json;
 mod light;
 mod live;
 mod profile;
+mod retention;
 mod rows;
 mod save;
 mod service;
@@ -16,11 +17,12 @@ mod store;
 
 pub use blob::{FileInfo, Hash};
 pub use error::{Result, StoreError};
-pub use history::{HistoryEntry, SnapshotEntry};
+pub use history::{HistoryEntry, Reason, Snapshot, SnapshotEntry};
 pub use import::Imported;
-pub use live::{Event, open_folder};
+pub use live::{Event, copy_database, open_folder};
 pub use profile::{
-    BackupReport, DATABASE_NAME, ProfileReport, Source, import_backups, import_profile,
+    BackupReport, DATABASE_NAME, ProfileReport, Source, import_backups, import_next_backup,
+    import_profile, remove_backup_files,
 };
 pub use service::serve;
 pub use store::{DocumentRow, Store};

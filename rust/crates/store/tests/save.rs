@@ -1,10 +1,14 @@
 //! Saves that name unchanged documents, and the database beside older files.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
 use serde_json::{Value, json};
-use vietlatex_store::{Event, Source, Store, StoreError, open_folder};
+use vietlatex_store::{
+    Event, Reason, Source, Store, StoreError, copy_database, import_next_backup, open_folder,
+    remove_backup_files,
+};
 
 const NOW: i64 = 1_798_246_923_004;
 /// The 8 bytes every PNG starts with, which is all the store looks at.
@@ -154,4 +158,144 @@ fn an_older_app_can_take_turns_with_the_database() {
     let (store, event) = open_folder(folder, NOW).unwrap();
     assert!(matches!(event, Event::Rebuilt(Some(_), _)));
     assert_eq!(exported(&store), second);
+}
+
+#[test]
+fn snapshots_keep_what_the_workspace_lost() {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut store, _) = open_folder(folder.path(), NOW).unwrap();
+    assert_eq!(store.snapshot(Reason::Manual, NOW).unwrap(), None);
+    let minute = 60_000;
+    save(
+        &mut store,
+        &workspace("01:00", json!([task("a", "1"), task("b", "1")])),
+    )
+    .unwrap();
+    let first = store.snapshot(Reason::Auto, NOW).unwrap().unwrap();
+
+    // Only the time differs: nothing to keep, unless the user asks.
+    save(&mut store, &workspace("01:01", json!(["a", "b"]))).unwrap();
+    assert_eq!(store.snapshot(Reason::Auto, NOW + 1).unwrap(), None);
+    let manual = store.snapshot(Reason::Manual, NOW + 2).unwrap().unwrap();
+
+    save(&mut store, &workspace("01:02", json!([task("a", "2")]))).unwrap();
+    let last = store.snapshot(Reason::Auto, NOW + minute).unwrap().unwrap();
+    let text = store.light_snapshot(&first.id).unwrap();
+    let before: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(before["projects"][0]["tasks"][1]["id"], "b");
+    assert_eq!(store.files_in(&text).unwrap().len(), 1);
+
+    let (deleted, by_id) = store.document_snapshots("b", "khác").unwrap();
+    assert!(by_id);
+    assert_eq!(deleted.len(), 2);
+    assert_eq!(
+        deleted[0].1, deleted[1].1,
+        "an unchanged document is kept once"
+    );
+    let (all, _) = store.document_snapshots("a", "").unwrap();
+    assert_eq!(all.len(), 3);
+    // An imported copy has another id.
+    let (named, by_id) = store.document_snapshots("mới", " B ").unwrap();
+    assert!(!by_id);
+    assert_eq!(named.len(), 2);
+
+    store.set_pinned(&first.id, true).unwrap();
+    store.set_label(&first.id, "Trước khi gửi").unwrap();
+    assert!(matches!(
+        store.set_pinned("không có", true),
+        Err(StoreError::Incomplete(_))
+    ));
+    // Too many: the oldest ones go, with their versions, except the pinned one.
+    let mut expired = Vec::new();
+    for index in 0..40 {
+        save(
+            &mut store,
+            &workspace("01:03", json!([task("a", &format!("{index}"))])),
+        )
+        .unwrap();
+        let time = NOW + 2 * minute + index;
+        expired.extend(store.snapshot(Reason::Auto, time).unwrap().unwrap().expired);
+    }
+    assert!(expired.contains(&manual.id) && expired.contains(&last.id));
+    let left = store.snapshots().unwrap();
+    assert!(left.len() < 20);
+    let kept = left.last().unwrap();
+    assert_eq!(
+        (&*kept.id, kept.pinned, &*kept.label),
+        (&*first.id, true, "Trước khi gửi")
+    );
+    assert_eq!(store.document_snapshots("b", "").unwrap().0.len(), 1);
+    assert_eq!(store.history("a").unwrap().len(), left.len());
+    store.check().unwrap();
+}
+
+#[test]
+fn a_damaged_database_comes_back_with_its_history() {
+    let folder = tempfile::tempdir().unwrap();
+    let folder = folder.path();
+    let (mut store, _) = open_folder(folder, NOW).unwrap();
+    let first = workspace("01:00", json!([task("a", "1")]));
+    save(&mut store, &first).unwrap();
+    store.snapshot(Reason::Manual, NOW).unwrap();
+    copy_database(&store, folder).unwrap();
+    copy_database(&store, folder).unwrap();
+    drop(store);
+    let copies: Vec<_> = fs::read_dir(folder.join("backups"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(copies.len(), 1, "{copies:?}");
+    // A newer copy that is damaged itself is passed over.
+    fs::write(folder.join("backups/studio-29990101.db"), "hỏng").unwrap();
+    fs::write(folder.join("studio.db"), "hỏng".repeat(5000)).unwrap();
+
+    let (mut store, event) = open_folder(folder, NOW).unwrap();
+    assert!(matches!(event, Event::Restored(copy, _) if copy == copies[0]));
+    assert_eq!(exported(&store), first);
+    assert_eq!(store.snapshots().unwrap().len(), 1);
+
+    // What was left on closing is newer than the copy.
+    let second = workspace("02:00", json!([task("a", "2")]));
+    save(&mut store, &second).unwrap();
+    store.export_for_older(folder).unwrap();
+    drop(store);
+    fs::write(folder.join("studio.db"), "hỏng".repeat(5000)).unwrap();
+    let (store, _) = open_folder(folder, NOW + 1).unwrap();
+    assert_eq!(exported(&store), second);
+    assert_eq!(store.snapshots().unwrap().len(), 1);
+    store.check().unwrap();
+}
+
+#[test]
+fn older_backup_files_move_in_one_by_one() {
+    let folder = tempfile::tempdir().unwrap();
+    let folder = folder.path();
+    let backups = folder.join("backups");
+    fs::create_dir(&backups).unwrap();
+    let name = |time: i64| format!("snapshot-{time}-aa.json");
+    for time in [1, 2, 3] {
+        let value = workspace("01:00", json!([task("a", &time.to_string())]));
+        fs::write(backups.join(name(time)), value.to_string()).unwrap();
+    }
+    fs::write(backups.join(name(2)), "{").unwrap();
+    fs::write(backups.join(name(1) + ".pin"), "").unwrap();
+    let (mut store, _) = open_folder(folder, NOW).unwrap();
+    let mut skipped = HashSet::new();
+    for time in [3, 2, 1] {
+        assert_eq!(
+            import_next_backup(&mut store, folder, &mut skipped).unwrap(),
+            Some(name(time))
+        );
+    }
+    assert_eq!(
+        import_next_backup(&mut store, folder, &mut skipped).unwrap(),
+        None
+    );
+    let list: Vec<_> = (store.snapshots().unwrap().into_iter())
+        .map(|entry| (entry.id, entry.pinned))
+        .collect();
+    assert_eq!(list, [(name(3), false), (name(1), true)]);
+    assert!(backups.join(name(2)).exists());
+    remove_backup_files(folder, &[name(3)]);
+    assert!(!backups.join(name(3)).exists());
 }
