@@ -97,7 +97,7 @@ fn assert_idle(service: &Service) {
     assert_eq!(inner.bodies.used(), 0);
     for queue in [
         inner.latex.queue(),
-        &inner.word_queue,
+        inner.word.queue(),
         &inner.doi_queue,
         &inner.diagnostics_queue,
     ] {
@@ -108,10 +108,10 @@ fn assert_idle(service: &Service) {
 
 const POSTS: [(&str, u64); 7] = [
     ("/api/compile", MAX_JSON_BYTES),
-    ("/api/word/import", MAX_WORD_DOCUMENT_BYTES),
+    ("/api/word/import", word::MAX_DOCUMENT_BYTES as u64),
     ("/api/word/export", MAX_JSON_BYTES),
-    ("/api/markdown/import", MAX_WORD_AST_BYTES),
-    ("/api/markdown/export", MAX_WORD_AST_BYTES),
+    ("/api/markdown/import", word::MAX_AST_BYTES as u64),
+    ("/api/markdown/export", word::MAX_AST_BYTES as u64),
     ("/api/latex/parse", MAX_LATEX_BYTES as u64),
     ("/api/doi", MAX_DOI_BODY_BYTES),
 ];
@@ -121,7 +121,7 @@ fn queue_of<'a>(service: &'a Service, path: &str) -> &'a Queue {
         "/api/compile" => service.0.latex.queue(),
         "/api/doi" => &service.0.doi_queue,
         "/api/environment" => &service.0.diagnostics_queue,
-        _ => &service.0.word_queue,
+        _ => service.0.word.queue(),
     }
 }
 
@@ -496,7 +496,7 @@ async fn shutdown_can_be_asked_for_twice() {
 #[tokio::test]
 async fn health_reports_queues_and_the_budget() {
     let service = service();
-    let _permit = service.0.word_queue.acquire().await.unwrap();
+    let _permit = service.0.word.queue().acquire().await.unwrap();
     let _body = service.0.bodies.reserve(5).unwrap();
     let (status, text) = answer(
         &service,

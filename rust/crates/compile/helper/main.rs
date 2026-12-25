@@ -16,6 +16,9 @@ fn main() {
         print!("\n  FakeTeX 1.0\r\nsecond line\n");
         return;
     }
+    if program == "pandoc" {
+        return pandoc(&arguments[1..]);
+    }
     if program == "docker" {
         return docker(&arguments[1..]);
     }
@@ -111,6 +114,40 @@ fn xelatex<'a>(source: &str, say: impl Fn(&str) -> Option<&'a str>) {
 }
 
 /// Runs the program as the container would, in the mounted folder.
+/// Answers with the files next to the program: `answer`, a folder `media` and
+/// `document.docx`. Leaves its arguments and files there in `asked`.
+fn pandoc(arguments: &[String]) {
+    let home = std::env::current_exe().unwrap();
+    let home = home.parent().unwrap();
+    let asked = home.join("asked");
+    let _ = fs::remove_dir_all(&asked);
+    fs::create_dir(&asked).unwrap();
+    for file in fs::read_dir(".").unwrap() {
+        let file = file.unwrap();
+        fs::copy(file.path(), asked.join(file.file_name())).unwrap();
+    }
+    fs::write(asked.join("arguments"), arguments.join("\n")).unwrap();
+    while home.join("wait").exists() {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    if let Ok(error) = fs::read_to_string(home.join("error")) {
+        eprint!("{error}");
+        exit(1);
+    }
+    if let Ok(files) = fs::read_dir(home.join("media")) {
+        fs::create_dir("media").unwrap();
+        for file in files {
+            let file = file.unwrap();
+            fs::copy(file.path(), Path::new("media").join(file.file_name())).unwrap();
+        }
+    }
+    if arguments.last().is_some_and(|last| last == "output.docx") {
+        let _ = fs::copy(home.join("document.docx"), "output.docx");
+    }
+    let answer = fs::read(home.join("answer")).unwrap_or_default();
+    std::io::stdout().write_all(&answer).unwrap();
+}
+
 fn docker(arguments: &[String]) {
     let log = std::env::current_exe()
         .unwrap()

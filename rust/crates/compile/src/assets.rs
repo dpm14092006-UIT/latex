@@ -49,6 +49,39 @@ pub fn validate(request: &CompileRequest) -> Result<Vec<FileAsset>, ServiceError
     Ok(files)
 }
 
+/// Decodes one image of a Word document, given how much the images before it
+/// take up. `png` or `jpeg` is what it claims to be.
+pub fn word_image(
+    data: &str,
+    kind: &str,
+    count: &mut usize,
+    total: &mut usize,
+) -> Result<(), ServiceError> {
+    if *count >= MAX_IMAGES || data.len() > encoded(MAX_IMAGE.min(MAX_ALL_IMAGES - *total)) {
+        return Err(bad(image_limit_message("Ảnh Word")));
+    }
+    let data = decode(data)
+        .filter(|data| (1..=MAX_IMAGE).contains(&data.len()))
+        .ok_or_else(|| bad("Ảnh Word vượt giới hạn 450 KB hoặc không hợp lệ."))?;
+    if !data.starts_with(magic(kind == "png")) {
+        return Err(bad("Định dạng ảnh Word không khớp với dữ liệu."));
+    }
+    *count += 1;
+    *total += data.len();
+    if *total > MAX_ALL_IMAGES {
+        return Err(bad(image_limit_message("Ảnh Word")));
+    }
+    Ok(())
+}
+
+fn magic(png: bool) -> &'static [u8] {
+    if png {
+        b"\x89PNG\r\n\x1a\n"
+    } else {
+        b"\xff\xd8\xff"
+    }
+}
+
 pub fn validate_images(images: &[EncodedFile]) -> Result<Vec<FileAsset>, ServiceError> {
     if images.len() > MAX_IMAGES {
         return Err(bad(format!(
@@ -75,12 +108,7 @@ pub fn validate_images(images: &[EncodedFile]) -> Result<Vec<FileAsset>, Service
                 MAX_ALL_IMAGES >> 20
             )));
         }
-        let magic: &[u8] = if filename.ends_with(".png") {
-            b"\x89PNG\r\n\x1a\n"
-        } else {
-            b"\xff\xd8\xff"
-        };
-        if !data.starts_with(magic) {
+        if !data.starts_with(magic(filename.ends_with(".png"))) {
             return Err(bad(format!(
                 "Định dạng của {filename} không khớp với dữ liệu ảnh."
             )));

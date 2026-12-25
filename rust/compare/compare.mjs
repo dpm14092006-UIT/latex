@@ -14,7 +14,7 @@ import { delimiter, join, resolve } from 'node:path'
 import process from 'node:process'
 import { createInterface } from 'node:readline'
 import { isDeepStrictEqual } from 'node:util'
-import { gzipSync } from 'node:zlib'
+import { crc32, deflateRawSync, gzipSync } from 'node:zlib'
 
 const root = resolve(import.meta.dirname, '../..')
 const option = (name, fallback) => Number(process.argv.find((item) => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback)
@@ -107,6 +107,12 @@ function questions() {
     ask('safe-path', assetPath())
     for (const name of ['validate', 'compile-key']) ask(name, JSON.stringify(assetsQuestion()))
     ask('latex-error', texOutput())
+    ask('word-archive', archive())
+    ask('word-archive', archive())
+    ask('word-restore', JSON.stringify({ AST: pandocDocument(), Docx: zip([['word/document.xml', wordXml(), {}]]).toString('base64') }))
+    ask('doi', many(4, () => pick([' ', 'doi:', 'DOI: ', 'https://doi.org/', 'http://DX.doi.org/', 'https://', '\u00a0', '\u0085'])).join('') + pick(['10.1000/', '10.123/', '10.1234567890/', '10.1234/', '']) + many(8, () => pick(['a', 'ế', '(', ')', ';', '%', '?', '#', '[', '<', '\\', '"', "'", '*', '!', '+', '&', '=', ':', ',', '|', '^', '`', '~', '\u00a0', '\v', '\n', 'x'.repeat(290)])).join(''))
+    ask('print-year', `${pick(['@article{', '@ Article (', '@book{', '@ARTICLE{\n', ''])}${pick(['Doe', 'Đỗ', '', 'a_b'])}${pick(['_', '-', ''])}${pick(['2020', '1850', '2021', '20', ''])}${pick([',', ' ,', ''])} ${many(4, () => pick(['title={The year = 2019, x},', 'leapyear={2020},', 'xế year={2020}', '\u00a0'])).join('')}${pick(['year', 'Year', 'YEAR\n'])}${pick(['=', ' = ', ' ', '\u00a0='])}${pick(['{2020}', '"2020"', '2020', '{ 2020 }', '{2020', '{}', '"', '+202', '-202', '{2021}', '{20 20}', '2020\n', '{\u00a02020}'])}${pick([',', '}', ''])}`)
+    ask('word-exported', JSON.stringify(exportedDocument()))
     ask('seed-key', JSON.stringify(seedQuestion()))
     ask('positions', synctex())
     ask('positions', synctex())
@@ -141,6 +147,109 @@ function memorySamples() {
 function seedQuestion() {
   const name = () => many(3, () => pick(['a', 'b/', 'ế', '.', 'x.sty', 'y.CLS', 'z.bst', '.png', '\\'])).join('')
   return { Latex: many(5, () => pick(['\\begin{document}', '\\begin{document', 'x', 'ế\n', '\\usepackage{a}'])).join(''), Files: [...new Set(many(5, name))].map((file) => [file, pick(['', '1', 'ế'])]) }
+}
+
+/** A ZIP archive of [name, data, header fields that differ from the usual]. */
+function zip(files) {
+  const bodies = []
+  const directory = []
+  let offset = 0
+  for (const [name, content, fields] of files) {
+    const data = Buffer.from(content)
+    const { method = 8, flags = 0, creator = 20, attributes = 0, size = data.length, crc = crc32(data), zip64 = false, descriptor = flags & 8 ? [0x08074b50, crc, 0, 0] : [] } = fields
+    const body = method === 8 ? deflateRawSync(data) : data
+    const packed = fields.packed ?? body.length
+    const title = Buffer.from(name, 'latin1')
+    const extra = Buffer.alloc(zip64 ? 20 : 0)
+    if (zip64) {
+      extra.writeUInt32LE(0x00100001)
+      extra.writeBigUInt64LE(BigInt(size), 4)
+      extra.writeBigUInt64LE(BigInt(packed), 12)
+    }
+    const header = Buffer.alloc(46)
+    header.write('PK\x01\x02', 'latin1')
+    header.writeUInt16LE(creator, 4)
+    header.writeUInt16LE(flags, 8)
+    header.writeUInt16LE(method, 10)
+    header.writeUInt32LE(crc, 16)
+    header.writeUInt32LE(zip64 ? 0xffffffff : packed, 20)
+    header.writeUInt32LE(zip64 ? 0xffffffff : size, 24)
+    header.writeUInt16LE(title.length, 28)
+    header.writeUInt16LE(extra.length, 30)
+    header.writeUInt32LE(attributes, 38)
+    header.writeUInt32LE(offset, 42)
+    directory.push(header, title, extra)
+    const local = Buffer.alloc(30)
+    local.write('PK\x03\x04', 'latin1')
+    local.writeUInt16LE(title.length, 26)
+    const after = Buffer.alloc(4 * descriptor.length)
+    descriptor.forEach((value, index) => after.writeUInt32LE(value, 4 * index))
+    const whole = Buffer.concat([local, title, body, after])
+    bodies.push(whole)
+    offset += whole.length
+  }
+  const end = Buffer.alloc(22)
+  end.write('PK\x05\x06', 'latin1')
+  end.writeUInt16LE(files.length, 10)
+  end.writeUInt32LE(directory.reduce((sum, part) => sum + part.length, 0), 12)
+  end.writeUInt32LE(offset, 16)
+  return Buffer.concat([...bodies, ...directory, end])
+}
+
+const entryName = () => random(4) ? `${random(1000)}.xml` : pick(['a', 'A', 'a/', 'b/', '\u00e1', '\u00c1', '', '/', '../a', 'a/../b', 'a//b', '.', 'a\\b', 'c:', 'a\n', 'a\0', 'word/', '...'])
+const entryFields = () => random(3) ? {} : pick([{ method: 0 }, { method: 12 }, { flags: 8 }, { flags: 8, method: 0 }, { flags: 1 }, { zip64: true }, { flags: 8, descriptor: [1, 2, 3] }, { flags: 8, descriptor: [] }, { crc: 0 }, { crc: 1 }, { size: random(40) }, { packed: random(60) }, { size: 2 ** 32 - 1 }, { size: 64 << 20 }, { method: 0, size: 0 }, { creator: pick([0, 3, 10, 11, 14, 19]) << 8, attributes: pick([0xa1ff0000, 0x41ed0000, 0x10, 0x81a40000]) }])
+
+function archive() {
+  let data = zip(Array.from({ length: random(5) }, () => [entryName(), pick(['', 'x', 'Tiếng Việt', 'a'.repeat(random(3000))]), entryFields()]))
+  if (!random(4)) data = Buffer.concat([Buffer.alloc(random(80), pick(['x', 'PK'])), data])
+  if (!random(4)) data = Buffer.concat([data, Buffer.alloc(random(40), pick(['x', 'PK\x05\x06']))])
+  if (!random(6)) data = data.subarray(0, random(data.length + 1))
+  // Mostly the directory at the end, where every byte means something.
+  for (let count = random(3) ? 0 : 1 + random(3); count && data.length; count -= 1) data[random(4) ? data.length - 1 - random(Math.min(data.length, 90)) : random(data.length)] = random(2) ? random(256) : pick([0, 1, 255])
+  return data
+}
+
+function wordXml() {
+  const label = () => pick(['sec:a', 'tab-b', 'x_1', 'có dấu', 'a b', '', '&amp;', '&#97;', '&x;', 'x'.repeat(99 + random(3))])
+  const part = (depth) => pick([
+    () => `<w:bookmarkStart w:id="1" w:name="${label()}"/>`,
+    () => `<w:pStyle w:val="${pick(['Heading1', 'Heading2', 'TableCaption', 'MyTableCaption', 'Normal', ''])}"/>`,
+    () => `<w:br${pick(['', ' w:type="page"', ' type="page"', ' w:type="column"', ' w:type="page" type="page"'])}/>`,
+    () => (depth > 3 ? 'chữ' : `<w:p>${parts(depth + 1)}</w:p>`),
+    () => (depth > 3 ? '' : `<w:tbl>${parts(depth + 1)}</w:tbl>`),
+    () => pick(['<!-- <w:p> -->', '<![CDATA[<w:p>]]>', '&lt;', '<?x y?>', ' ']),
+  ])()
+  const parts = (depth) => many(6, () => part(depth)).join('')
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="w">${Array.from({ length: 3 }, () => parts(0)).join('')}</w:document>`
+  if (random(8)) return xml
+  return random(2) ? xml.slice(0, random(xml.length)) : xml.replace(pick(['</w:p>', '<w:p>', '</w:tbl>']), pick(['', '</w:x>']))
+}
+
+function pandocDocument() {
+  const block = (depth) => pick([
+    () => ({ t: 'Header', c: [1, ['old', [], []], []] }),
+    () => ({ t: 'Table', c: [['', [], []], depth > 2 ? [] : blocks(depth + 1)] }),
+    () => ({ t: 'RawBlock', c: ['openxml', '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'] }),
+    () => ({ t: 'Div', c: [['', [], []], depth > 2 ? [] : blocks(depth + 1)] }),
+    () => pick([{ t: 'Header' }, { t: 'Header', c: [1] }, { t: 'Table', c: [] }, { t: 'Header', c: [1, []] }, { t: 'RawBlock', c: 1 }]),
+  ])()
+  const blocks = (depth) => many(5, () => block(depth))
+  return pick([{ blocks: blocks(0) }, { blocks: blocks(0) }, blocks(0)])
+}
+
+/** At most one mistake: which of several Go reports is chance. */
+function exportedDocument() {
+  const source = pick([`data:image/png;base64,${Buffer.from('\x89PNG\r\n\x1a\nx', 'latin1').toString('base64')}`, 'data:image/jpeg;base64,/9j/', 'data:image/jpeg;base64,/9g=', 'data:image/png;base64,/9j/', 'data:image/png;base64,', 'data:image/png;base64,iVBORw0KGgo', 'data:image/PNG;base64,/9j/', ' data:image/png;base64,', 'https://a/b.png', '', null, 1, `data:image/jpeg;base64,/9j/${'A'.repeat(pick([614396, 614392, 614400]))}`])
+  let block = pick([
+    { t: 'Image', c: [0, [], [source, '']] },
+    { t: 'Image', c: [0, [], [source]] },
+    pick([{ t: 'Image', c: [0, [source]] }, { t: 'Image' }, { t: 'Image', c: [0, 0, []] }, { t: 'Image', c: { 2: [source] } }]),
+    { t: 'RawBlock', c: [pick(['openxml', 'html']), pick(['<w:p><w:r><w:br w:type="page"/></w:r></w:p>', '<b>'])] },
+    pick([{ t: 'RawInline', c: [] }, { t: 'RawBlock' }, { t: ['RawBlock'] }, { T: 'RawBlock' }, { t: 'Str', c: 'RawBlock' }]),
+  ])
+  if (!random(12)) block = Array(pick([29, 30, 31])).fill({ t: 'Image', c: [0, [], ['data:image/jpeg;base64,/9j/']] })
+  for (let depth = random(5); depth; depth -= 1) block = random(2) ? [1, block, null] : { t: 'Div', c: [block, 1.5] }
+  return { blocks: [block] }
 }
 
 const assetPath = () => Array.from({ length: 1 + random(3) }, () => pick(['a', 'hình ế', 'con', 'Aux ', 'com1', 'LPT¹', 'com0', 'conın$', 'nul', 'ſ', 'document', '..', '.', '', 'x~1', 'x~y', 'a\u0001', 'a:b', 'C:', '\\\\s', 'x'.repeat(185 + random(20))])).join(pick(['/', '/', '/', '//', '\\'])) + pick(['.tex', '.tex', '.PNG', '.jpeg', '.pdf', '.bib', '.exe', '', '.', ' ', '.tex ', '/', '.a.csv'])

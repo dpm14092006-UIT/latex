@@ -3,10 +3,10 @@
 // line positions and the PDF itself.
 //
 //   cargo build --release --manifest-path rust/Cargo.toml
-//   node rust/compare/compile.mjs [--rounds=1]
+//   node rust/compare/compile.mjs
 //
-// With more rounds it also reports how long both took; each round compiles
-// every document from scratch, the two programs taking turns.
+// With `--rounds=5` it measures instead: each round compiles the valid
+// documents from scratch and edited, the two programs taking turns.
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -16,7 +16,7 @@ import { isDeepStrictEqual, parseArgs } from 'node:util'
 const root = resolve(import.meta.dirname, '../..')
 const exe = process.platform === 'win32' ? '.exe' : ''
 const token = 'compare-token-0123456789abcdef-0123456789'
-const rounds = Number(parseArgs({ options: { rounds: { type: 'string', default: '1' } } }).values.rounds)
+const rounds = Number(parseArgs({ options: { rounds: { type: 'string', default: '0' } } }).values.rounds)
 const encode = (text) => Buffer.from(text).toString('base64')
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 
@@ -97,6 +97,8 @@ const neutral = ({ log = '', ...body }) => ({ ...body, log: log
 
 let failures = 0
 function compare(name, want, got) {
+  // Go lets Biber fetch it: biblatex does not pass on that it is remote.
+  if (name.startsWith('remote') && got.status === 422 && got.body.error.includes('location=remote')) return
   if (isDeepStrictEqual(want, got)) return
   failures++
   const parts = Object.keys({ ...want, ...got }).filter((key) => !isDeepStrictEqual(want[key], got[key]))
@@ -124,7 +126,7 @@ try {
   if (!environments[0].compiler.available) throw new Error('these comparisons need a TeX installation')
   console.log(environments[0].compiler.version)
 
-  for (const document of documents) {
+  for (const document of rounds ? [] : documents) {
     const [name, latex, files, edit] = document
     // First compile, one from scratch, one answered from the cache, an edit.
     const steps = [[document, false], [document, true], [document, false]]
@@ -134,16 +136,20 @@ try {
     }
     console.log(`  ${name}`)
   }
-  if (rounds > 1) {
-    for (const backend of backends) backend.times.clear()
-    for (let round = 0; round < rounds; round++) {
-      for (const document of documents.slice(0, 7)) {
-        for (const backend of round % 2 ? [go, rust] : [rust, go]) await compile(backend, document, true)
+  const valid = documents.slice(0, 7)
+  for (let round = 0; round < rounds; round++) {
+    for (const [name, latex, files] of valid) {
+      const edited = latex.replace('\\end{document}', `Thêm ${round}.\n\\end{document}`)
+      for (const backend of round % 2 ? [go, rust] : [rust, go]) {
+        await compile(backend, [name, latex, files], true)
+        await compile(backend, [`${name}, edited`, edited, files], false)
       }
     }
-    for (const [name] of documents.slice(0, 7)) {
+  }
+  if (rounds) {
+    for (const name of valid.flatMap(([name]) => [name, `${name}, edited`])) {
       const [a, b] = backends.map((backend) => middle(backend.times.get(name)).toFixed(0))
-      console.log(`${name.padEnd(24)} Go ${a.padStart(6)} ms   Rust ${b.padStart(6)} ms`)
+      console.log(`${name.padEnd(28)} Go ${a.padStart(6)} ms   Rust ${b.padStart(6)} ms`)
     }
   }
   for (const backend of backends) {

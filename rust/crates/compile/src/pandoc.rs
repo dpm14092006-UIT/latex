@@ -14,6 +14,10 @@ const SETUP: &str = if cfg!(windows) {
     "npm run setup:pandoc"
 };
 
+pub fn unavailable() -> String {
+    format!("Chưa có Pandoc. Chạy {SETUP} trên máy phát triển, hoặc cài Pandoc rồi mở lại app.")
+}
+
 pub struct Pandoc {
     variables: Variables,
 }
@@ -44,10 +48,7 @@ impl Pandoc {
 
     pub async fn report(&self) -> Value {
         let Some(pandoc) = self.find() else {
-            let error = format!(
-                "Chưa có Pandoc. Chạy {SETUP} trên máy phát triển, hoặc cài Pandoc rồi mở lại app."
-            );
-            return json!({"available": false, "error": error});
+            return json!({"available": false, "error": unavailable()});
         };
         let version = process::run(
             std::future::pending(),

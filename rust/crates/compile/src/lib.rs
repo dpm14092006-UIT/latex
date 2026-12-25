@@ -1,9 +1,12 @@
 //! The local compile service: the HTTP protocol, the queues, and what they
-//! remember between compiles. Routes not ported yet answer 501.
+//! remember between compiles.
 
+pub mod archive;
 pub mod assets;
 pub mod budget;
 pub mod diagnosis;
+pub mod docx;
+pub mod doi;
 pub mod error;
 pub mod http;
 pub mod json;
@@ -20,6 +23,7 @@ mod server;
 pub mod tex;
 pub mod typeset;
 pub mod warm;
+pub mod word;
 pub mod workers;
 
 pub use http::Service;

@@ -11,8 +11,11 @@ use base64::prelude::BASE64_STANDARD as BASE64;
 use hyper::StatusCode;
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
+use vietlatex_compile::archive;
 use vietlatex_compile::assets;
 use vietlatex_compile::diagnosis;
+use vietlatex_compile::docx;
+use vietlatex_compile::doi;
 use vietlatex_compile::error::{ServiceError, encode};
 use vietlatex_compile::http::allowed_origin;
 use vietlatex_compile::json;
@@ -22,6 +25,7 @@ use vietlatex_compile::positions::{self, Positions};
 use vietlatex_compile::queue::{Admission, Durations, Permit, Queue};
 use vietlatex_compile::request::{CompileRequest, EncodedFile};
 use vietlatex_compile::seeds::{self, FileAsset, Seed, Seeds};
+use vietlatex_compile::word;
 use vietlatex_compile::workers::Workers;
 use vietlatex_platform::date;
 use vietlatex_platform::find;
@@ -140,6 +144,36 @@ async fn answer(function: &str, input: &[u8]) -> Value {
             let request = CompileRequest::parse(input).unwrap();
             json!(BASE64.encode(assets::compile_key(&request, &date::today())))
         }
+        "word-archive" => match docx::validate(input, || true) {
+            Ok(_) => json!(""),
+            Err(refused) => json!(refused.unwrap()),
+        },
+        "word-restore" => {
+            let mut question: Value = serde_json::from_slice(input).unwrap();
+            let archive = BASE64.decode(question["Docx"].as_str().unwrap()).unwrap();
+            let entries = archive::entries(&archive).unwrap_or_default();
+            let mut ast = question["AST"].take();
+            if let Some(metadata) = docx::metadata(&archive, &entries) {
+                docx::restore(&mut ast, &metadata);
+            }
+            ast
+        }
+        "word-exported" => match json::read_single(input, json::Reader::value) {
+            Ok(ast) => json!(
+                word::check_exported(&ast)
+                    .err()
+                    .map_or(String::new(), |error| error.message)
+            ),
+            Err(_) => Value::Null,
+        },
+        "doi" => match doi::normalize(std::str::from_utf8(input).unwrap()) {
+            Ok(found) => json!([found, doi::escape(found)]),
+            Err(_) => Value::Null,
+        },
+        "print-year" => json!(doi::use_print_year(
+            std::str::from_utf8(input).unwrap(),
+            2021
+        )),
         "latex-error" => {
             let error = diagnosis::latex_error(input);
             let unresolved = diagnosis::unresolved_citations(input).is_some();

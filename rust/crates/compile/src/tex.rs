@@ -56,6 +56,9 @@ static REMOTE: LazyLock<Regex> = LazyLock::new(|| {
 /// The settings and folders of this process; tests pass their own.
 pub type Variables = Arc<dyn Fn(&str) -> Option<OsString> + Send + Sync>;
 
+/// What is set for a command only.
+type Changes = [(&'static str, OsString); 6];
+
 pub struct Tex {
     variables: Variables,
     /// Where XeLaTeX was last; one compile asks several times.
@@ -108,7 +111,7 @@ impl Tex {
 
     /// Where `program` of the same installation as XeLaTeX is, and what to set
     /// for it.
-    fn command(&self, program: &str) -> Result<(PathBuf, [(&'static str, OsString); 6]), Failure> {
+    fn command(&self, program: &str) -> Result<(PathBuf, Changes), Failure> {
         let xelatex = self.xelatex()?;
         let folder = xelatex.parent().unwrap_or(Path::new(""));
         // Nothing listens there, so Biber cannot fetch a source in some way that
@@ -159,7 +162,10 @@ impl Tex {
     /// app opened from the Finder or right after an installation lacks it.
     fn path_with(&self, folder: &Path) -> OsString {
         let path = self.setting("PATH").unwrap_or_default();
-        let folders: Vec<_> = std::env::split_paths(&path).collect();
+        // An empty entry would mean the work directory.
+        let folders: Vec<_> = std::env::split_paths(&path)
+            .filter(|folder| !folder.as_os_str().is_empty())
+            .collect();
         if folders.iter().any(|other| same_folder(other, folder)) {
             return path;
         }

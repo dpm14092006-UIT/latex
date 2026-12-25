@@ -11,6 +11,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"slices"
@@ -212,6 +213,42 @@ func oracleStores(function string, input []byte) any {
 			found = append(found, [2]string{file.filename, pdfDigest(file.data)})
 		}
 		return found
+	case "word-archive":
+		if err := validateWordZipContext(context.Background(), input); err != nil {
+			return err.Error()
+		}
+		return ""
+	case "word-restore":
+		var question struct {
+			AST  any
+			Docx []byte
+		}
+		if err := json.Unmarshal(input, &question); err != nil {
+			panic(err)
+		}
+		applyWordDocumentMetadata(question.AST, question.Docx)
+		return question.AST
+	case "word-exported":
+		var ast any
+		if json.Unmarshal(input, &ast) != nil {
+			return nil
+		}
+		images, total := 0, 0
+		if err := validateWordAST(ast, &total, &images); err != nil {
+			return err.Error()
+		}
+		if images > maxDocumentImages || total > maxAllImageBytes {
+			return imageLimitMessage("Ảnh Word")
+		}
+		return ""
+	case "doi":
+		doi := normalizeDOI(string(input))
+		if !doiPattern.MatchString(doi) {
+			return nil
+		}
+		return []string{doi, (&url.URL{Path: doi}).EscapedPath()}
+	case "print-year":
+		return usePrintYear(string(input), 2021)
 	case "latex-error":
 		known := asServiceError(formatLatexError(string(input)))
 		return []any{known.status, known.message, known.log, known.line, unresolvedCitationsPattern.Match(input)}
