@@ -18,6 +18,7 @@ Mới nhất ở trên. Workspace v1 được giữ qua mọi phiên bản dư�
 - Thanh cuộn mảnh ở mọi màn hình; nút đóng của thanh tìm không rơi xuống dòng ở cửa sổ hẹp; danh sách trích dẫn bỏ cột trống.
 - Lệnh “Bình luận và việc cần làm” đổi tên thành “Ghi chú và việc cần làm”, giống tên của ngăn. Các thông báo không còn lẫn “source”, “snapshot”, “workspace”.
 - macOS: bộ cài DMG kèm hướng dẫn “Đọc trước khi cài” bằng tiếng Việt, gồm cách mở app khi macOS chặn.
+- Nâng Electron lên 45.8.2.
 
 ## 0.9.1
 

@@ -71,6 +71,8 @@ export default function EditorPane({
   const [tableSize, setTableSize] = useState([0, 0])
   const [painterMarks, setPainterMarks] = useState(null)
   const chain = () => editor?.chain().focus()
+  // The focus command waits for the next frame; a key typed before that would still land in the title.
+  const goToText = () => { editor?.commands.focus('start'); editor?.view.focus() }
   const [menuPosition, setMenuPosition] = useState({ left: 0, top: 0 })
   const menuAnchorRef = useRef(null)
   useLayoutEffect(() => {
@@ -306,7 +308,7 @@ export default function EditorPane({
           {pageBridges.map(gapIndex => <div key={gapIndex} className="studio-page-bridge" aria-hidden="true" style={{ top: gapIndex * PAGE_STEP + PAGE_HEIGHT - 1, height: PAGE_GAP + 2 }} />)}
           {settings.abstractEnabled && <div className="studio-frontmatter" aria-label="Khung đầu tài liệu">
             <textarea className="studio-frontmatter-title" rows={1} readOnly={readOnly} maxLength={160} value={title} onChange={onTitleChange} aria-label="Tiêu đề trên trang" placeholder="Chưa đặt tên" spellCheck={false}
-              onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); editor?.commands.focus('start') } }} />
+              onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); goToText() } }} />
             {settings.author && <p className="studio-frontmatter-meta">{settings.author}</p>}
             {settings.date && <p className="studio-frontmatter-meta">{settings.date}</p>}
             <section className="studio-abstract-preview" aria-label="Abstract">

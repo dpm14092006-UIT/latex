@@ -154,6 +154,7 @@ Làm trên bản 0.9.1 (`015c25f`). Mỗi lỗi dưới đây đều được t�
 | E-09 | Quét mã thừa | Không có tệp, gói, hàm hay lớp CSS nào không dùng; chỉ xóa một ngoại lệ cũ trong `scripts/audit.mjs` | `npm run audit:ci` |
 | E-10 | Lịch sử phải kéo thanh trượt, chỉ hiện 3 dòng khác nhau; so sánh tô cả đoạn nên khó thấy chỗ sửa | Một cửa sổ thay cho thanh kéo: các lần sửa theo ngày, đối chiếu theo từ, nhóm theo mục, lấy lại từng mục (`DocumentHistory.js`, `useDocumentVersions.js`, `components/versions/`) | `document-history.test`, `version-history-ui`, `partial-restore-ui`, `desktop-smoke`. 41 bản có 4,8 MB ảnh mỗi bản: đọc 0,8 s, so sánh 0,2 s, chưa tính thời gian đọc đĩa |
 | E-11 | Tiêu đề ở đầu trang bản thảo chỉ là chữ hiển thị, bấm vào không gõ được | Thành ô nhập dùng chung tên tài liệu với cột trái (`EditorPane.jsx`) | `page-title-ui`; chạy lại `spellcheck-ui`, `editor-pane-ui`, `sheet-ui`, `page-skipping-ui`. Tác giả, ngày và Abstract vẫn sửa trong Cài đặt |
+| E-12 | Mã, định dạng và ghi chú cũ còn sót; nhánh chưa gộp | Gộp quy tắc CSS bị lớp sau lặp lại, bỏ thuộc tính, lớp và hàm trùng không ai dùng, gộp 13 ghi chú phiên bản cũ vào nhật ký; lấy hướng dẫn cài Mac từ nhánh `Ba`; Electron 45.8.2 | So kiểu hiển thị của 5.092 phần tử trên 32 trạng thái, không khác; `deadcode` cho Go trên ba hệ điều hành không báo gì. KaTeX 0.19 chưa nâng được vì `@tiptap/extension-mathematics` chỉ nhận đến 0.18 |
 
 | Kiểm tra trên Windows 11 | Kết quả |
 | --- | --- |

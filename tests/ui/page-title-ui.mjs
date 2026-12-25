@@ -38,7 +38,13 @@ try {
   assert.ok(await top() > before)
 
   // Enter goes on to the text and leaves the title on one line.
-  await title.press('Enter')
+  // The next key counts at once, even before the browser draws a frame.
+  const focused = await title.evaluate(node => {
+    node.focus()
+    node.dispatchEvent(new globalThis.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    return globalThis.document.activeElement.classList.contains('tiptap')
+  })
+  assert.equal(focused, true)
   await page.keyboard.type('Mới. ')
   assert.match(await draft.innerText(), /^Mới\. Đoạn mở đầu\./)
   assert.doesNotMatch(await title.inputValue(), /\n/)
