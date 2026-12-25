@@ -3,7 +3,28 @@ import { isCitationKey } from '../citations/Bibliography.js'
 import { isValidDocument } from '../document/DocumentData.js'
 import { MAX_DOCUMENT_IMAGES, MAX_WORD_DOCUMENT_BYTES } from '../document/DocumentLimits.js'
 import { tableCaptionParts } from '../tables/TableCaptions.js'
-import { WORD_PAGE_BREAK, PANDOC_ALIGNMENTS, wordMarks, paragraph, plain, dataUrlToBlob, MAX_FOOTNOTE_CHARS } from './PandocAst.js'
+import { HIGHLIGHT_LINK } from '../latex/LatexReadback.js'
+import { WORD_PAGE_BREAK, PANDOC_ALIGNMENTS, wordMarks, paragraph, plain, plainWithMath, dataUrlToBlob, MAX_FOOTNOTE_CHARS } from './PandocAst.js'
+
+const textAlignments = { vietlatexraggedright: 'left', vietlatexcentering: 'center', vietlatexraggedleft: 'right' }
+const highlightLink = new RegExp(`^${HIGHLIGHT_LINK}[0-9A-F]{6}$`, 'iu')
+const attribute = (item, name) => item.c[0][2]?.find(([key]) => key === name)?.[1] || ''
+
+// Pandoc leaves a numbered equation inside its environment; the draft keeps the formula and its label.
+function displayMath(source) {
+  const equation = /^\\begin\{equation\}\s*(?:\\label\{([A-Za-z0-9:._-]{1,100})\})?([\s\S]*?)\\end\{equation\}$/u.exec(source.trim())
+  return equation && !/\\(?:label|begin\{equation)/u.test(equation[2]) ? { latex: equation[2].trim(), ...(equation[1] ? { label: equation[1] } : {}) } : { latex: source }
+}
+
+// The app highlights word by word so lines can break; the spaces in between belong to the same highlight.
+const highlightOf = node => node?.marks?.find(mark => mark.type === 'highlight')
+function joinHighlights(nodes) {
+  return nodes.map((node, index) => {
+    const before = highlightOf(nodes[index - 1])
+    return before?.attrs.color && node.type === 'text' && !node.text.trim() && highlightOf(nodes[index + 1])?.attrs.color === before.attrs.color
+      ? { ...node, marks: nodes[index - 1].marks } : node
+  })
+}
 
 export async function importWordAst(ast, { deduplicateTableHeader = true } = {}) {
   const warnings = new Set()
@@ -22,7 +43,10 @@ export async function importWordAst(ast, { deduplicateTableHeader = true } = {})
       else if (item.t === 'LineBreak') result.push({ type: 'hardBreak' })
       else if (wordMarks[item.t]) result.push(...await inline(item.c, [...marks, { type: wordMarks[item.t] }]))
       else if (item.t === 'Code') { if (item.c[1]) result.push({ type: 'text', text: item.c[1], marks: [...marks, { type: 'code' }] }) }
-      else if (item.t === 'Math') result.push({ type: item.c[0].t === 'DisplayMath' ? 'blockMath' : 'inlineMath', attrs: { latex: item.c[1] } })
+      else if (item.t === 'Math' && item.c[0].t === 'DisplayMath') result.push({ type: 'blockMath', attrs: displayMath(item.c[1]) })
+      else if (item.t === 'Math') result.push({ type: 'inlineMath', attrs: { latex: item.c[1] } })
+      else if (item.t === 'Link' && attribute(item, 'reference-type') === 'ref') result.push({ type: 'crossReference', attrs: { target: attribute(item, 'reference') } })
+      else if (item.t === 'Link' && highlightLink.test(item.c[2][0])) result.push(...await inline(item.c[1], [...marks, { type: 'highlight', attrs: { color: `#${item.c[2][0].slice(HIGHLIGHT_LINK.length)}` } }]))
       else if (item.t === 'Link') result.push(...await inline(item.c[1], [...marks, { type: 'link', attrs: { href: item.c[2][0] } }]))
       else if (item.t === 'Image') {
         if (!item.c[2][0]) { warnings.add('Một ảnh có định dạng chưa hỗ trợ đã được thay bằng mô tả.'); text(`[Ảnh: ${plain(item.c[1])}]`); continue }
@@ -31,10 +55,11 @@ export async function importWordAst(ast, { deduplicateTableHeader = true } = {})
         const src = await encoder.encode(blob)
         result.push({ type: 'imageBlock', attrs: { src, alt: plain(item.c[1]), filename: '' } })
       } else if (item.t === 'Note') {
-        const note = item.c.map(block => plain([block])).join(' ')
+        const note = item.c.map(block => plainWithMath([block])).join(' ')
         if (note.length > MAX_FOOTNOTE_CHARS) warnings.add(`Chú thích dài hơn ${MAX_FOOTNOTE_CHARS} ký tự đã được rút gọn.`)
         result.push({ type: 'footnote', attrs: { text: note.slice(0, MAX_FOOTNOTE_CHARS) } })
       }
+      else if (item.t === 'Span' && /^color: [0-9a-f]{6}$/iu.test(attribute(item, 'style'))) result.push(...await inline(item.c[1], [...marks, { type: 'textStyle', attrs: { color: `#${attribute(item, 'style').slice(-6)}` } }]))
       else if (item.t === 'Span') result.push(...await inline(item.c[1], item.c[0][1]?.includes('mark') ? [...marks, { type: 'highlight', attrs: { color: null } }] : marks))
       else if (item.t === 'Quoted') { text('“'); result.push(...await inline(item.c[1], marks)); text('”') }
       else if (item.t === 'Cite') {
@@ -50,7 +75,7 @@ export async function importWordAst(ast, { deduplicateTableHeader = true } = {})
     const result = []
     for (const item of items || []) {
       if (['Para', 'Plain', 'Header'].includes(item.t)) {
-        const children = await inline(item.t === 'Header' ? item.c[2] : item.c)
+        const children = joinHighlights(await inline(item.t === 'Header' ? item.c[2] : item.c))
         let current = []
         const flush = () => { if (current.length) { result.push(item.t === 'Header' ? { type: 'heading', attrs: { level: Math.min(3, item.c[0]), label: item.c[1][0] }, content: current } : paragraph(current)); current = [] } }
         for (const child of children) { if (['imageBlock', 'blockMath'].includes(child.type)) { flush(); result.push(child) } else current.push(child) }
@@ -69,6 +94,9 @@ export async function importWordAst(ast, { deduplicateTableHeader = true } = {})
       else if (item.t === 'CodeBlock') result.push({ type: 'codeBlock', ...(item.c[1] ? { content: [{ type: 'text', text: item.c[1] }] } : {}) })
       else if (item.t === 'HorizontalRule') result.push({ type: 'horizontalRule' })
       else if (item.t === 'RawBlock' && item.c?.[0] === 'openxml' && item.c?.[1] === WORD_PAGE_BREAK) result.push({ type: 'pageBreak' })
+      else if (item.t === 'Div' && item.c[0][1]?.[0] === 'vietlatexpagebreak') result.push({ type: 'pageBreak' })
+      else if (item.t === 'Div' && item.c[0][1]?.[0] === 'vietlatexnote' && result.at(-1)?.type === 'table') result.at(-1).attrs.note = plainWithMath(item.c[1]).trim()
+      else if (item.t === 'Div' && textAlignments[item.c[0][1]?.[0]]) result.push(...(await blocks(item.c[1])).map(node => ({ ...node, attrs: { ...node.attrs, textAlign: textAlignments[item.c[0][1][0]] } })))
       else if (item.t === 'Div') result.push(...await blocks(item.c[1]))
       else if (item.t === 'Table') {
         const headRows = item.c[3][1].map(row => [row, true])
@@ -85,7 +113,7 @@ export async function importWordAst(ast, { deduplicateTableHeader = true } = {})
           const align = cellAlign(row, cell, index)
           return { type: header ? 'tableHeader' : 'tableCell', attrs: { rowspan: cell[2], colspan: cell[3], ...(align ? { align } : {}) }, content: await blocks(cell[4]) }
         })) })))
-        const caption = item.c[1][1].map(block => plain([block])).join(' ').trim()
+        const caption = item.c[1][1].map(block => plainWithMath([block])).join(' ').trim()
         const requestedLabel = item.c[0][0] || ''
         const label = /^[A-Za-z0-9:._-]{1,100}$/.test(requestedLabel) ? requestedLabel : ''
         const parts = tableCaptionParts({ caption })

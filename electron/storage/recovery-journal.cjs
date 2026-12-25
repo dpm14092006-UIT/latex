@@ -79,7 +79,7 @@ function createRecoveryJournal(app, {
   }
 
   function record(value, { force = false } = {}) {
-    if (!validWorkspace(value)) return Promise.reject(new Error('Không thể ghi nhật ký: workspace không hợp lệ.'))
+    if (!validWorkspace(value)) return Promise.reject(new Error('Không thể ghi nhật ký: dữ liệu không hợp lệ.'))
     const pending = writes.then(async () => {
       const recordedAt = now()
       if (!force && recordedAt - lastRecordedAt < Math.max(intervalMs, lastCostMs * COST_INTERVAL_FACTOR)) return { recorded: false, reason: 'throttled' }
@@ -142,7 +142,7 @@ function createRecoveryJournal(app, {
     const previousNotice = current?.recoveryMessage ? `${current.recoveryMessage} ` : ''
     return {
       ...candidate.workspace,
-      recoveryMessage: `${previousNotice}Đã khôi phục các chỉnh sửa lúc ${recoveredAt} từ nhật ký sau snapshot workspace gần nhất.`,
+      recoveryMessage: `${previousNotice}Đã khôi phục các chỉnh sửa lúc ${recoveredAt} từ nhật ký sau lần lưu gần nhất.`,
     }
   }
 
@@ -151,10 +151,10 @@ function createRecoveryJournal(app, {
   async function save(value, writePrimary) {
     try {
       const saved = await writePrimary(value)
-      void record(value).catch(error => console.error('Không thể ghi nhật ký khôi phục workspace:', error))
+      void record(value).catch(error => console.error('Không thể ghi nhật ký khôi phục:', error))
       return saved
     } catch (error) {
-      await record(value, { force: true }).catch(journalError => console.error('Không thể ghi nhật ký khôi phục workspace:', journalError))
+      await record(value, { force: true }).catch(journalError => console.error('Không thể ghi nhật ký khôi phục:', journalError))
       throw error
     }
   }

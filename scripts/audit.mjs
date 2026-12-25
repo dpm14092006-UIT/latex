@@ -6,9 +6,6 @@ const accepted = new Map([
   // electron-builder 26: forcing minimatch 11 breaks dir-compare, which needs the 3.x API.
   ['GHSA-g3hv-75wg-m249', 'minimatch through electron-builder, packaging only'],
   ['GHSA-c859-jr93-m5j4', 'minimatch through electron-builder, packaging only'],
-  // electron-builder 26.18 pins plist 3; the fix is in plist 5, an ES module it
-  // has not moved to. It parses the macOS property lists of our own build.
-  ['GHSA-rwwr-mcmf-whxp', 'plist through electron-builder, packaging only'],
 ])
 const npm = process.env.npm_execpath
 if (!npm) throw new Error('Chạy bằng npm run audit:ci.')

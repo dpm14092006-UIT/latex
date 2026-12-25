@@ -31,7 +31,7 @@ export function toWordAst(doc, title, settings = {}, templateSource = '') {
     if (node.type === 'inlineMath' || node.type === 'blockMath') return [{ t: 'Math', c: [{ t: node.type === 'blockMath' ? 'DisplayMath' : 'InlineMath' }, node.attrs.latex] }]
     if (node.type === 'hardBreak') return [{ t: 'LineBreak' }]
     if (node.type === 'imageBlock') return [{ t: 'Image', c: [attr, [{ t: 'Str', c: node.attrs.alt || 'Ảnh' }], [node.attrs.src, '']] }]
-    if (node.type === 'footnote') return [{ t: 'Note', c: [{ t: 'Para', c: [{ t: 'Str', c: node.attrs.text }] }] }]
+    if (node.type === 'footnote') return [{ t: 'Note', c: [{ t: 'Para', c: tableNoteContent(node.attrs.text, { unicode: false }).flatMap(inline) }] }]
     if (node.type === 'citation') {
       if (typeof node.attrs?.sourceText === 'string' && node.attrs.sourceText) {
         const text = node.attrs.sourceText.split(/(\s+)/u).filter(Boolean).map(part => /^\s+$/u.test(part) ? { t: 'Space' } : { t: 'Str', c: part })
@@ -98,7 +98,7 @@ export function toWordAst(doc, title, settings = {}, templateSource = '') {
       const rows = children.map(row => [attr, (row.content || []).map(cell => [attr, pandocAlign(cell), span(cell, 'rowspan'), span(cell, 'colspan'), (cell.content || []).map(block)])])
       const headCount = tableHeaderRowCount(node)
       const caption = tableCaptionText(node.attrs)
-      return { t: 'Table', c: [[node.attrs?.label || '', [], []], [null, caption ? [{ t: 'Plain', c: inline({ type: 'text', text: caption }) }] : []], columnSpecs, [attr, rows.slice(0, headCount)], [[attr, 0, [], rows.slice(headCount)]], [attr, []]] }
+      return { t: 'Table', c: [[node.attrs?.label || '', [], []], [null, caption ? [{ t: 'Plain', c: tableNoteContent(caption, { unicode: false }).flatMap(inline) }] : []], columnSpecs, [attr, rows.slice(0, headCount)], [[attr, 0, [], rows.slice(headCount)]], [attr, []]] }
     }
     return { t: 'Para', c: node.type === 'paragraph' ? children.flatMap(inline) : inline(node) }
   }

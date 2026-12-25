@@ -1,7 +1,13 @@
 import { MAX_LATEX_SOURCE_BYTES } from '../document/DocumentLimits.js'
+import { isValidDocument } from '../document/DocumentData.js'
 import { isValidBase64, matchesImageSignature } from '../workspace/ProjectAssets.js'
 import { importWordAst } from './WordImport.js'
 import { plain } from './PandocAst.js'
+import { abstractDefinition } from '../latex/DocumentLatex.js'
+import { highlightDefinition, strikethroughDefinition } from '../latex/LatexNodeSerializer.js'
+import { keepUnchangedBlocks, readableLatex, restoreKeptBlocks } from '../latex/LatexReadback.js'
+
+const definitions = { abstract: abstractDefinition, highlight: highlightDefinition, strike: strikethroughDefinition }
 
 function sourceImageKey(value) {
   return String(value || '').replace(/\\/gu, '/').replace(/^\.\//u, '').replace(/\?.*$/u, '').toLowerCase()
@@ -33,7 +39,19 @@ function hydrateLatexImages(value, knownImages) {
   Object.values(value).forEach(item => hydrateLatexImages(item, knownImages))
 }
 
-export async function readLatexSource(source, editorImages = [], assets = []) {
+/** `blocks` are the draft's own blocks (toLatex().sourceBlocks); the ones still unchanged in `source` come back as they were. */
+export async function readLatexSource(source, editorImages = [], assets = [], blocks = []) {
+  const { source: marked, kept } = keepUnchangedBlocks(String(source ?? ''), blocks)
+  if (kept.length) {
+    const result = await parseLatexSource(marked, editorImages, assets)
+    const document = restoreKeptBlocks(result.document, kept)
+    if (document && isValidDocument(document)) return { ...result, document }
+  }
+  return parseLatexSource(source, editorImages, assets)
+}
+
+async function parseLatexSource(rawSource, editorImages, assets) {
+  const source = typeof rawSource === 'string' ? readableLatex(rawSource, definitions) : rawSource
   if (typeof source !== 'string' || !source.trim() || new TextEncoder().encode(source).length > MAX_LATEX_SOURCE_BYTES) {
     throw new Error('Mã LaTeX vượt 800 KB hoặc không hợp lệ.')
   }
@@ -73,6 +91,9 @@ export async function readLatexSource(source, editorImages = [], assets = []) {
   }
   hydrateLatexImages(ast, knownImages)
   const result = await importWordAst(ast)
+  // Template commands Pandoc skips leave empty paragraphs behind.
+  const content = result.document.content.filter(node => node.type !== 'paragraph' || node.content?.length)
+  if (content.length) result.document.content = content
   const meta = ast?.meta || {}
   return {
     ...result,

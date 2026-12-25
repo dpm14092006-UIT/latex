@@ -28,13 +28,15 @@ test('catalog scans only included rich-text math nodes and returns navigable for
   ] }))
   project.tasks.push({ ...createTask('Excluded', { type: 'doc', content: [paragraph(math('\\beta'))] }), includeInCompilation: false })
   project.tasks.push({ ...createTask('Source', { type: 'doc', content: [paragraph(math('\\gamma'))] }), sourceEdited: true })
+  project.tasks.push(createTask('Second', { type: 'doc', content: [paragraph(math('x'))] }))
   const catalog = analyzeMathSymbols(project)
   const rows = Object.fromEntries(catalog.rows.map(row => [row.symbol, row]))
   assert.deepEqual(Object.keys(rows).sort(), ['\\alpha', 'x'])
   assert.deepEqual(rows['\\alpha'].occurrences[0], {
     id: project.tasks[0].id, title: 'Included', mathPath: [0, 0], latex: '\\alpha + x', formula: 1, index: 0, match: '\\alpha',
   })
-  assert.equal(catalog.formulas, 1)
+  assert.deepEqual(rows.x.occurrences.map(({ title, formula }) => [title, formula]), [['Included', 1], ['Second', 1]], 'formulas are counted per chapter')
+  assert.equal(catalog.formulas, 2)
 })
 
 test('symbol assignments survive workspace sanitation with bounded valid values', () => {

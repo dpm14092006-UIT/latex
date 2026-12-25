@@ -108,7 +108,7 @@ export function useTemplateActions({
   const saveDocumentTemplate = () => {
     const source = documentTemplateSource.trim()
     if (!documentTemplateName.trim() || !source.includes('{{content}}')) return
-    if (documentTemplateName.trim().length > 120 || new TextEncoder().encode(source).length > 800 * 1024) { setImageError('Tên mẫu tối đa 120 ký tự; source tối đa 800 KB.'); return }
+    if (documentTemplateName.trim().length > 120 || new TextEncoder().encode(source).length > 800 * 1024) { setImageError('Tên mẫu tối đa 120 ký tự; mã LaTeX tối đa 800 KB.'); return }
     const item = { id: createTemplateId('layout-'), name: documentTemplateName.trim(), source }
     const next = [...documentTemplates, item]
     try {

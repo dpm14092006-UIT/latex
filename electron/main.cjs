@@ -253,7 +253,7 @@ function registerNativeActions() {
       if (hasTransientWorkspaceReadFailure(error)) throw error
       const recovered = await recoveryJournal?.recover(null)
       if (!recovered) throw error
-      return { ...recovered, recoveryMessage: `${recovered.recoveryMessage} Bản workspace chính không đọc được và được giữ nguyên để kiểm tra.` }
+      return { ...recovered, recoveryMessage: `${recovered.recoveryMessage} Bản dữ liệu chính không đọc được và được giữ nguyên để kiểm tra.` }
     }
     const current = recoveryJournal ? await recoveryJournal.recover(workspace) : workspace
     followTheme(current)

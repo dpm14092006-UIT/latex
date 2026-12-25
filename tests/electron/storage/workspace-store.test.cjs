@@ -171,10 +171,10 @@ test('recovery listings ignore non-file snapshots instead of following damaged e
   await writeFile(join(backupDirectory, 'workspace-v1.json'), JSON.stringify({ version: 1, projects: [{ id: 'not-a-snapshot' }] }))
 
   assert.deepEqual(await store.listBackups(), [])
-  await assert.rejects(store.readBackup(id), /Snapshot workspace không hợp lệ/)
+  await assert.rejects(store.readBackup(id), /Dữ liệu không gian làm việc không hợp lệ/)
 
   await writeFile(join(userData, 'workspace-v1.json'), 'broken')
-  await assert.rejects(store.load(), /Không đọc được workspace/)
+  await assert.rejects(store.load(), /Không đọc được không gian làm việc/)
   await access(join(backupDirectory, 'workspace-v1.json'))
 })
 
@@ -196,7 +196,7 @@ test('recovery listings and reads reject backup links that are not regular files
 
   const entries = await store.listBackups()
   assert.deepEqual(entries.map(entry => entry.id), [real.id])
-  await assert.rejects(store.readBackup(alias), /Snapshot workspace không hợp lệ/)
+  await assert.rejects(store.readBackup(alias), /Dữ liệu không gian làm việc không hợp lệ/)
   assert.deepEqual(await store.readBackup(real.id), { version: 1, projects: [{ id: 'real-snapshot' }] })
 })
 

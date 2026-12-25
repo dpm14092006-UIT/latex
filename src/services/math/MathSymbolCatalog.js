@@ -128,14 +128,15 @@ export function scanMathSymbols(latex, location, rows = new Map()) {
 export function analyzeMathSymbols(project) {
   const rows = new Map()
   rows.occurrenceCount = 0
-  let formulaCount = 0, totalChars = 0, truncated = false
+  let formulaCount = 0, taskFormulas = 0, totalChars = 0, truncated = false
   const scan = (node, task, path) => {
     if (truncated || !node) return
     if (node.type === 'inlineMath' || node.type === 'blockMath') {
       const latex = typeof node.attrs?.latex === 'string' ? node.attrs.latex : ''
       if (++formulaCount > MAX_FORMULAS || latex.length > 100_000 || totalChars + latex.length > MAX_DOCUMENT_CHARS) { truncated = true; return }
       totalChars += latex.length
-      scanMathSymbols(latex, { id: task.id, title: task.title, mathPath: path, latex, formula: formulaCount }, rows)
+      taskFormulas += 1
+      scanMathSymbols(latex, { id: task.id, title: task.title, mathPath: path, latex, formula: taskFormulas }, rows)
       if (rows.limitReached) truncated = true
       return
     }
@@ -144,6 +145,7 @@ export function analyzeMathSymbols(project) {
 
   for (const task of project?.tasks || []) {
     if (task.includeInCompilation === false || task.sourceEdited || !task.document?.content) continue
+    taskFormulas = 0
     scan(task.document, task, [])
     if (truncated) break
   }

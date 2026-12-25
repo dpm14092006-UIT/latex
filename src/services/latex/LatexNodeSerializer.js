@@ -5,12 +5,13 @@ import { textIn, inferredHeading, withoutPrefix } from '../document/DocumentHead
 import { imageLatex } from './LatexImages.js'
 import { latexEscape } from './LatexPrimitives.js'
 import { renderLatexTable } from './LatexTables.js'
+import { curlyQuotes } from './TypographicQuotes.js'
 
-// Table captions and notes are plain text in which `$…$` marks inline math, as
+// Table captions, notes and footnotes are plain text in which `$…$` marks inline math, as
 // typed in the draft ("$5 and $10" stays text). Math with unbalanced braces or
 // parameter/comment characters stays escaped so it cannot break the argument.
 function latexTextWithMath(value = '') {
-  return String(value ?? '').split(/(\$(?![\s$])[^$\n]*?[^\s\\$]\$(?!\d)|\$[^\s$\\]\$(?!\d))/u).map(part => {
+  return curlyQuotes(value).split(/(\$(?![\s$])[^$\n]*?[^\s\\$]\$(?!\d)|\$[^\s$\\]\$(?!\d))/u).map(part => {
     const math = /^\$([^$\n]+)\$$/u.exec(part)?.[1]
     if (!math || /[#%]/u.test(math)) return latexEscape(part)
     let depth = 0
@@ -23,7 +24,7 @@ function latexTextWithMath(value = '') {
 }
 // A note that already starts with its own label ("Ghi chú:", "Nguồn:") keeps it.
 function tableNoteLatex(note) {
-  const text = String(note || '').replace(/\s+/gu, ' ').trim()
+  const text = curlyQuotes(note || '').replace(/\s+/gu, ' ').trim()
   if (!text) return ''
   const labelMatch = /^([^\s:$\\]{1,15}(?: [^\s:$\\]{1,15}){0,2}):(?!\d|\/\/)\s*/u.exec(text)
   const label = labelMatch && /\p{L}/u.test(labelMatch[1]) ? labelMatch : null
@@ -145,7 +146,7 @@ export function nodeLatex(node, context = { images: [] }) {
     return citationPartsForLatex(node).map(part => citationPartLatex(part, node.attrs?.mode, context)).join('')
   }
   if (node.type === 'crossReference') return `\\ref{${safeLabel(node.attrs?.target)}}`
-  if (node.type === 'footnote') return `${context.inHeading ? '\\protect' : ''}\\footnote{${latexEscape(node.attrs?.text || '')}}`
+  if (node.type === 'footnote') return `${context.inHeading ? '\\protect' : ''}\\footnote{${latexTextWithMath(node.attrs?.text)}}`
   if (node.type === 'codeBlock') return `\\begin{quote}\\ttfamily\\raggedright\n${textIn(node).split('\n').map(line => `\\mbox{${latexEscape(line).replace(/ /g, '\\ ').replace(/\t/g, '\\ \\ \\ \\ ')}}\\par`).join('\n')}\n\\end{quote}\n`
 
   if (node.type === 'imageBlock') {
@@ -225,7 +226,8 @@ ${node.attrs?.start > 1 ? `\\setcounter{${counter}}{${Math.min(9999, Math.floor(
 `
     }
     case 'listItem':
-      return String.raw`\item\relax ` + inner
+      // An item without text would hand its bullet to the paragraph after the list.
+      return String.raw`\item\relax ` + (inner.trim() ? inner : '\\leavevmode\n\n')
     case 'blockquote':
       return String.raw`\begin{quote}
 ${inner}\end{quote}

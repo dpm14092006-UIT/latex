@@ -472,3 +472,24 @@ x = \hbox{\rule{260pt}{5pt}}
     assert.match(layout,/image:h:/)
   }
 })
+
+test('symbols, NFD Vietnamese and quotes typed as plain text all reach the PDF', async () => {
+  const document = { type: 'doc', content: [
+    { type: 'heading', attrs: { level: 1 }, content: [text('Mức ý nghĩa α ≤ 0,05')] },
+    paragraph('Khi p ≤ 0,05 và ℝ ⇒ ✓ thì "Tiếng Việt" ưỡng.'.normalize('NFD')),
+    { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }] },
+    { type: 'paragraph', content: [text('Chú'), { type: 'footnote', attrs: { text: 'Tỉ lệ $x_1$ là 5$' } }] },
+    paragraph('Cười 😀.'),
+  ] }
+  for (const template of [undefined, builtInDocumentTemplates.find(item => item.source.includes('IEEEtran')).source]) {
+    const { latex } = toLatex(document, 'Hệ số β', template, { tableOfContents: !template })
+    const response = await goBackend.request('/api/compile', { method: 'POST', body: JSON.stringify({ latex, fresh: true, images: [] }) })
+    const line = latex.split('\n').findIndex(value => value.includes('😀')) + 1
+    assert.equal(response.headers.get('X-Vietlatex-Layout'), `glyph:u:1F600:${line}`)
+    const printed = (await pdfText(await response.arrayBuffer())).normalize('NFKC').replace(/\s+/gu, '')
+    assert.ok(printed.includes('Khip≤0,05vàR⇒✓thì“TiếngViệt”ưỡng.'), printed)
+    assert.match(printed, /Hệsốβ/u)
+    assert.match(printed, /α≤0,05/iu)
+    assert.match(printed, /Tỉlệx1là5\$/u)
+  }
+})

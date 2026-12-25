@@ -48,7 +48,7 @@ export default function EditorPane({
   editor,
   readOnly = false,
   documentId,
-  title, settings = {}, onEditAbstract,
+  title, onTitleChange, settings = {}, onEditAbstract,
   onFormat,
   onPageCountChange,
   uploadInputRef,
@@ -305,7 +305,8 @@ export default function EditorPane({
         <div ref={paperRef} style={zoom === 1 ? undefined : { zoom }} className="studio-paper mx-auto min-h-[1240px] w-full px-7 pb-24 pt-[58px] sm:px-12 lg:px-14">
           {pageBridges.map(gapIndex => <div key={gapIndex} className="studio-page-bridge" aria-hidden="true" style={{ top: gapIndex * PAGE_STEP + PAGE_HEIGHT - 1, height: PAGE_GAP + 2 }} />)}
           {settings.abstractEnabled && <div className="studio-frontmatter" aria-label="Khung đầu tài liệu">
-            <div className="studio-frontmatter-title">{title}</div>
+            <textarea className="studio-frontmatter-title" rows={1} readOnly={readOnly} maxLength={160} value={title} onChange={onTitleChange} aria-label="Tiêu đề trên trang" placeholder="Chưa đặt tên" spellCheck={false}
+              onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); editor?.commands.focus('start') } }} />
             {settings.author && <p className="studio-frontmatter-meta">{settings.author}</p>}
             {settings.date && <p className="studio-frontmatter-meta">{settings.date}</p>}
             <section className="studio-abstract-preview" aria-label="Abstract">

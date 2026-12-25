@@ -86,7 +86,7 @@ export const USAGE_FEATURES = [
   { id: 'dictionary', group: 'Công cụ', label: 'Thêm từ vào từ điển', names: ['Thêm vào từ điển', 'Thêm từ'] },
   { id: 'ai', group: 'Công cụ', label: 'Mở trợ lý AI', names: ['Trợ lý AI', 'Nhờ AI'] },
   { id: 'ai-send', group: 'Công cụ', label: 'Gửi yêu cầu tới Gemini', names: ['Gửi tới Gemini'] },
-  { id: 'notes', group: 'Công cụ', label: 'Bình luận và việc cần làm', names: ['Bình luận và việc cần làm', 'Ghi chú'] },
+  { id: 'notes', group: 'Công cụ', label: 'Ghi chú và việc cần làm', names: ['Ghi chú và việc cần làm', 'Ghi chú'] },
   { id: 'project-review', group: 'Công cụ', label: 'Kiểm tra dự án trước khi xuất', names: ['Kiểm tra dự án trước khi xuất'] },
   { id: 'project-search', group: 'Công cụ', label: 'Tìm và thay thế toàn dự án', names: ['Tìm và thay thế toàn dự án'] },
   { id: 'abbreviations', group: 'Công cụ', label: 'Tải danh mục từ viết tắt', names: ['Tải danh mục LaTeX'] },

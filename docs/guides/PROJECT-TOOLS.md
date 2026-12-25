@@ -14,7 +14,7 @@ Gõ **Kiểm tra dự án**. Lệnh rà soát cấu trúc và hiển thị số 
 
 - Kiểm tra trích dẫn thiếu nguồn, nguồn chưa được dùng trong bản thảo, nhãn tham chiếu, tiêu đề nhảy cấp và chú thích hình, bảng.
 - Gợi ý một số cụm từ tiếng Việt dễ viết sai, từ lặp, khoảng trắng, dấu câu, viết hoa sau dấu câu và khoảng cách với đơn vị đo. Các quy tắc chạy trên máy và có thể báo nhầm. Chúng không tự sửa văn bản.
-- Tìm các dấu TODO hoặc FIXME viết trực tiếp trong tài liệu. Bình luận riêng được quản lý ở lệnh TODO.
+- Tìm các dấu TODO hoặc FIXME viết trực tiếp trong tài liệu. Ghi chú riêng nằm ở lệnh **Ghi chú và việc cần làm**.
 - Không tính chương bị loại hoặc mã LaTeX riêng vào thống kê bản thảo. Cần biên dịch PDF để kiểm tra hiển thị, lề và phân trang.
 
 ## Tìm và thay thế
@@ -27,9 +27,9 @@ Bật **Bỏ qua dấu tiếng Việt** để tìm cả “Đại học” khi g
 
 Bật **Tìm công thức và mã LaTeX** để tra cứu theo công thức hoặc theo dòng trong mã riêng, không thay thế hàng loạt. Bấm kết quả để chọn công thức hoặc phần khớp trên dòng mã.
 
-## Bình luận và lịch sử
+## Ghi chú và lịch sử
 
-Chọn tối đa 1.000 ký tự văn bản trong cùng một đoạn rồi mở **Công cụ → Bình luận và việc cần làm** (hoặc tìm **TODO**). Ngăn bên phải cho ghi chú, đánh dấu việc đã giải quyết hoặc mở lại trong lúc vẫn soạn thảo. Có thể thêm ghi chú không gắn với đoạn. Nếu vị trí gốc không còn rõ, ứng dụng tránh nhảy nhầm đến đoạn khác.
+Chọn tối đa 1.000 ký tự văn bản trong cùng một đoạn rồi mở **Công cụ → Ghi chú và việc cần làm** (hoặc tìm **TODO**). Ngăn bên phải cho ghi chú, đánh dấu việc đã giải quyết hoặc mở lại trong lúc vẫn soạn thảo. Có thể thêm ghi chú không gắn với đoạn. Nếu vị trí gốc không còn rõ, ứng dụng tránh nhảy nhầm đến đoạn khác.
 
 Ghi chú mới và trích đoạn đi theo bản sao lưu .vls. Ghi chú cục bộ cũ chỉ được đưa vào dự án khi bạn chọn gộp trong ngăn này. PDF, Word và LaTeX không chứa ghi chú. Dùng **Sao lưu ghi chú** và **Nhập ghi chú** trong menu **⋯** của ngăn để chuyển riêng. Tệp JSON không mã hóa, có cả đoạn trích và ngữ cảnh, tối đa 16 MiB và 5.000 mục. Khi nhập, ứng dụng bỏ qua mã trùng và cảnh báo nếu khác tài liệu. Xóa các ghi chú không cần giữ trước khi xóa tài liệu.
 

@@ -58,7 +58,7 @@ export function useCompileInput({
     return {
       id: taskId, source, images: live.images, assets: compileAssets,
       pageCount: sourceEdited ? estimateSourcePages(source) : editorPageCount,
-      blocked: !trusted ? 'Source nhập từ ngoài đang chờ bạn xác nhận tin cậy.'
+      blocked: !trusted ? 'Mã LaTeX nhập từ ngoài đang chờ bạn xác nhận tin cậy.'
         : compileAssetError ? `Không thể biên dịch với cấu hình tài nguyên hiện tại. ${compileAssetError}` : '',
     }
   }, [editor, docData, title, serialize, taskId, compileAssets, sourceTrusted, sourceEdited, compileAssetError, editorPageCount, sourceDraftRef, sourceEditedRef])

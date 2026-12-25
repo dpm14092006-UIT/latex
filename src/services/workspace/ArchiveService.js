@@ -91,9 +91,9 @@ function localDate(date = new Date()) {
 }
 export async function workspaceArchive(snapshot) {
   const encoded = strToU8(JSON.stringify({ ...snapshot, format: 'vietlatex-workspace', version: 1, exportedAt: new Date().toISOString() }))
-  if (encoded.length > MAX_ARCHIVE) throw new Error('Workspace vượt 128 MB.')
+  if (encoded.length > MAX_ARCHIVE) throw new Error('Không gian làm việc vượt 128 MB.')
   const archive = await zipFiles({ 'workspace.json': encoded })
-  if (archive.length > MAX_ARCHIVE) throw new Error('Gói workspace nén vượt 128 MB.')
+  if (archive.length > MAX_ARCHIVE) throw new Error('Gói sao lưu nén vượt 128 MB.')
   return new Blob([archive], { type: 'application/zip' })
 }
 export async function exportWorkspace(snapshot) {
@@ -156,13 +156,13 @@ export async function importLatexProject(file) {
     if (data.length > MAX_ASSET_BYTES) throw new Error(`Tệp quá lớn: ${filename}`)
     assets.push({ filename, data: bytesToBase64(data) })
   }
-  if (files[main].length > 800 * 1024) throw new Error('Source chính vượt 800 KB.')
+  if (files[main].length > 800 * 1024) throw new Error('Mã LaTeX chính vượt 800 KB.')
   return { latex: strFromU8(files[main]), assets: validateAssets(assets), title: main.split('/').pop().replace(/\.tex$/i, '') }
 }
 export async function exportLatexProject(latex, images, assets, title) {
   if (typeof latex !== 'string') throw new Error('Mã LaTeX không hợp lệ.')
   const source = strToU8(latex)
-  if (source.length > 800 * 1024) throw new Error('Source vượt 800 KB.')
+  if (source.length > 800 * 1024) throw new Error('Mã LaTeX vượt 800 KB.')
   const validatedAssets = validateAssets(assets)
   const validatedImages = validateDocumentImages(images)
   if (validatedAssets.length + validatedImages.length > MAX_ASSETS) throw new Error(`Gói ZIP LaTeX tối đa ${MAX_ASSETS} tệp tài nguyên và ảnh.`)

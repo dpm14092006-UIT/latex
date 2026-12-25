@@ -5,7 +5,7 @@
 .studio-dialog-head h2 { margin: 0; font: 600 18px/28px var(--font-sans); letter-spacing: -.01em; }
 .modal-close { display: grid; width: 32px; height: 32px; flex: none; place-items: center; padding: 0; border: 0; border-radius: 4px; color: var(--fg); background: transparent; cursor: pointer; }
 .modal-close:hover:not(:disabled) { background: var(--hover); }
-.studio-dialog-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; min-height: 0; overflow: auto; padding: 12px 24px 24px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.studio-dialog-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; min-height: 0; overflow: auto; padding: 12px 24px 24px; }
 .studio-dialog-body :is(p, ul) { margin: 0; }
 .studio-dialog-foot { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--line); background: var(--bg); }
 .studio-dialog-foot > .foot-start { margin-right: auto; }
@@ -88,7 +88,7 @@
 .cite-toolbar { display: flex; gap: 8px; }
 .cite-toolbar > input { flex: 1; }
 .cite-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.cite-list { max-height: min(42vh, 400px); margin: 0 -24px; overflow-y: auto; border-block: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.cite-list { max-height: min(42vh, 400px); margin: 0 -24px; overflow-y: auto; border-block: 1px solid var(--line); }
 .cite-list.is-whole { max-height: none; border-bottom: 0; }
 .cite-item { display: flex; align-items: flex-start; gap: 12px; padding: 10px 24px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .cite-item:last-child { border-bottom: 0; }
@@ -97,6 +97,7 @@
 .cite-item-text { min-width: 0; flex: 1; }
 .cite-item > input { margin-top: 2px !important; }
 .cite-item-number { min-width: 28px; flex: none; color: var(--muted); font: 400 12px/20px var(--font-mono); }
+.cite-item-cited { flex: none; color: var(--muted); font-size: 12px; }
 .cite-item-title { display: block; font-weight: 500; overflow-wrap: anywhere; }
 .cite-item-meta { display: block; color: var(--muted); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
 .cite-item-meta code { font: 400 12px/18px var(--font-mono); }
@@ -172,7 +173,7 @@
 .studio-shortcuts[open] { display: flex; flex-direction: column; }
 .studio-shortcuts .mono-command-search { height: 44px; padding: 0 24px; }
 .studio-shortcuts .mono-command-search input { font-size: 13px; }
-.studio-shortcuts-body { min-height: 0; overflow: auto; padding: 0 24px 12px; scrollbar-width: thin; }
+.studio-shortcuts-body { min-height: 0; overflow: auto; padding: 0 24px 12px; }
 .studio-shortcuts-body h3 { margin: 20px 0 4px; font: 600 13px/20px var(--font-sans); }
 .studio-shortcuts-body dl { margin: 0; }
 .studio-shortcuts-body dl > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; padding: 6px 0; border-bottom: 1px solid var(--line); }

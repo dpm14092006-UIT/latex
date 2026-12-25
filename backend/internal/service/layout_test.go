@@ -18,6 +18,10 @@ func TestLayoutWarnings(t *testing.T) {
 	if len(strings.Split(layoutWarnings([]byte(strings.Repeat(log, 40)), source), ",")) != 64 {
 		t.Fatal("header bound")
 	}
+	missing := "Missing character: There is no 漢 (U+6F22) in font x!\nMissing character: There is no 漢 in font y!\n"
+	if got := layoutWarnings([]byte(missing+log), "a\n漢"); got != "glyph:u:6F22:2,box:h:23.55:2,box:v:10:4,box:h:1.1:7" {
+		t.Fatal(got)
+	}
 	c := newPDFCache()
 	c.putLayout("pdf", []byte("test"), got)
 	var saved string

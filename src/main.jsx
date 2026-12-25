@@ -325,7 +325,7 @@ function App({ initialWorkspace }) {
   const resetSource = sourceActions.resetSource
   const sourceDraftBackupAvailable = !sourceEdited && sourceDraftBackup
   const imageSourceWarning = useSourceConversion({
-    taskId: activeTask.id, editor, sourceEdited: sourceEdited && !cvMode, sourceDraft, assets, images: serialization.images, imageAnchors: serialization.imageAnchors,
+    taskId: activeTask.id, editor, sourceEdited: sourceEdited && !cvMode, sourceDraft, assets, images: serialization.images, imageAnchors: serialization.imageAnchors, sourceBlocks: serialization.sourceBlocks,
     sourceSyncRequestRef, sourceEditedRef, lastSourceSyncRef, cancelDocSnapshot,
     setSourceSyncStatus, setSourceDraft, setDocData, setTitle, setSettings,
   })
@@ -530,12 +530,14 @@ function App({ initialWorkspace }) {
     margin: sheetUi.margin, notes: activeTask.notes, document: docData, issue: compileIssue, onResolveNote: resolveNote, onOpenNotes: openNotes,
     onShowIssue: () => changeKind(true), onAi: window.desktopAPI?.ai ? () => openTool('ai') : null,
   }
+  const changeTitle = event => { if (!summaryMode) setTitle(event.target.value) }
   const editorPane = <EditorPane
     card={blockCard}
     readOnly={summaryMode}
     editor={editor}
     documentId={activeTask.id}
     title={title}
+    onTitleChange={changeTitle}
     settings={settings}
     onEditAbstract={() => { setManagerContext({ tab: 'settings' }); setManagerOpen(true) }}
     onPageCountChange={setEditorPageCount}
@@ -708,7 +710,7 @@ function App({ initialWorkspace }) {
     { label: 'Quét trích dẫn chưa liên kết', command: 'scan-citations', disabled: draftLocked, run: () => openReferencesDialog('scan') },
     { label: 'Chính tả', hint: mark(toolDrawer === 'spell'), run: () => openTool('spell') },
     ...(aiAvailable ? [{ label: 'Trợ lý AI', hint: mark(toolDrawer === 'ai'), run: () => openTool('ai') }] : []),
-    { label: 'Bình luận và việc cần làm', keywords: 'TODO ghi chú', hint: mark(toolDrawer === 'notes'), disabled: draftOnly, run: () => openTool('notes') },
+    { label: 'Ghi chú và việc cần làm', keywords: 'TODO ghi chú', hint: mark(toolDrawer === 'notes'), disabled: draftOnly, run: () => openTool('notes') },
     'separator',
     { label: 'Tìm và thay thế toàn dự án', command: 'search-project', run: () => setCommandOpen('search') },
     { label: 'Kiểm tra dự án trước khi xuất', command: 'review-project', run: () => setCommandOpen('review') },
@@ -789,7 +791,6 @@ function App({ initialWorkspace }) {
   const allDocumentTemplates = [...builtInDocumentTemplates, ...documentTemplates]
   const canExport = (sourceTrusted && !compileAssetError) || (pdfCached && !pdfStale)
   const openNoteCount = (activeTask.notes || []).filter(note => !note.done).length
-  const changeTitle = event => { if (!summaryMode) setTitle(event.target.value) }
   const openHomeDocument = (projectId, taskId) => { switchToTask(projectId, taskId); setHomeOpen(false) }
   const runHomeAction = (action, projectId, taskId, name) => runFileAction(() => workspaceAction(action, projectId, taskId, name))
   const restoreDocumentCopy = async task => {
@@ -846,7 +847,7 @@ function App({ initialWorkspace }) {
       </div>}
 
       <div className="notice-strip">
-      {!sourceTrusted && <div className="studio-trust-banner" role="status"><span>Tài liệu, source hoặc tài nguyên nhập từ ngoài chưa được xác nhận để biên dịch trên máy này. XeLaTeX cục bộ có thể đọc tệp trên máy; chỉ tiếp tục khi bạn tin cậy tài liệu.</span><button type="button" onClick={() => { setSourceTrusted(true); void requestPdf(captureCompileInput({ trusted: true })) }}>Tin cậy và biên dịch</button></div>}
+      {!sourceTrusted && <div className="studio-trust-banner" role="status"><span>Tài liệu, mã LaTeX hoặc tài nguyên nhập từ ngoài chưa được xác nhận để biên dịch trên máy này. XeLaTeX cục bộ có thể đọc tệp trên máy; chỉ tiếp tục khi bạn tin cậy tài liệu.</span><button type="button" onClick={() => { setSourceTrusted(true); void requestPdf(captureCompileInput({ trusted: true })) }}>Tin cậy và biên dịch</button></div>}
       {notices}
       {['available', 'ready'].includes(updates.status?.status) && <div className="studio-trust-banner" role="status"><span>{updateSummary(updates.status)}</span><button type="button" onClick={() => openManager({ tab: 'system' })}>Xem bản cập nhật</button></div>}
       </div>
@@ -1027,7 +1028,7 @@ async function startApp() {
     initialWorkspace = await window.desktopAPI?.loadWorkspace?.() ?? null
     if (initialWorkspace?.projects) {
       const valid = sanitizeWorkspace(initialWorkspace)
-      if (!valid || valid.projects.length !== initialWorkspace.projects.length || valid.projects.some((project, index) => project.tasks.length !== initialWorkspace.projects[index].tasks.length)) throw new Error('Workspace có tài liệu không hợp lệ. Hãy giữ tệp hiện tại và khôi phục từ thư mục backups.')
+      if (!valid || valid.projects.length !== initialWorkspace.projects.length || valid.projects.some((project, index) => project.tasks.length !== initialWorkspace.projects[index].tasks.length)) throw new Error('Không gian làm việc có tài liệu không hợp lệ. Hãy giữ tệp hiện tại và khôi phục từ thư mục backups.')
     }
   }
   catch (error) { reactRoot.render(<div className="p-8"><h1>Không thể khôi phục dữ liệu</h1><p>{error.message}</p><p>Ứng dụng đã dừng ghi dữ liệu để giữ nguyên tệp hiện có. Kiểm tra thư mục dữ liệu và các tệp trong backups trước khi mở lại.</p><button type="button" onClick={() => window.location.reload()}>Thử mở lại</button></div>); return }

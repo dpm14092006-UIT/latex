@@ -20,12 +20,12 @@ try {
   }, project)
   await page.goto(server.resolvedUrls.local[0])
   const draft = page.locator('.tiptap')
-  const drawer = page.getByRole('complementary', { name: 'Bình luận và việc cần làm' })
+  const drawer = page.getByRole('complementary', { name: 'Ghi chú và việc cần làm' })
   const click = name => drawer.getByRole('button', { name, exact: true }).click()
   async function notes() {
     await page.keyboard.press(primaryKey + '+k')
     await page.getByLabel('Tìm lệnh', { exact:true }).fill('TODO')
-    await page.getByRole('option', { name: /Bình luận và việc/ }).click()
+    await page.getByRole('option', { name: /Ghi chú và việc/ }).click()
     await drawer.waitFor()
   }
   async function file(name) {

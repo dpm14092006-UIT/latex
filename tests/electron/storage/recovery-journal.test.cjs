@@ -29,7 +29,7 @@ test('journal recovers edits newer than the last workspace snapshot', async t =>
   assert.equal(latest.workspace.projects[0].tasks[0].text, 'unsaved change')
   const recovered = await journal.recover(before)
   assert.equal(recovered.projects[0].tasks[0].text, 'unsaved change')
-  assert.match(recovered.recoveryMessage, /nhật ký sau snapshot workspace gần nhất/u)
+  assert.match(recovered.recoveryMessage, /nhật ký sau lần lưu gần nhất/u)
 })
 
 test('journal never replaces a workspace newer than its latest entry', async t => {

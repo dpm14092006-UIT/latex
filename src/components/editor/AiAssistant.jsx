@@ -114,12 +114,12 @@ export default function AiTools({ editor, sourceView, sourceMode, compileError, 
   const replace = () => {
     if (!result || readOnly) return
     if (request.kind === 'source') {
-      if (!sourceView || sourceView.state.doc !== request.doc || sourceView.state.sliceDoc(request.from, request.to) !== request.original) return setNotice('Source đã thay đổi; hãy chọn lại đoạn cần thay.')
+      if (!sourceView || sourceView.state.doc !== request.doc || sourceView.state.sliceDoc(request.from, request.to) !== request.original) return setNotice('Mã LaTeX đã thay đổi; hãy chọn lại đoạn cần thay.')
       sourceView.dispatch({ changes: { from: request.from, to: request.to, insert: result.text }, selection: { anchor: request.from, head: request.from + result.text.length } })
       sourceView.focus()
     } else {
       if (!editor || editor.isDestroyed || editor.state.doc !== request.doc) return setNotice('Bản thảo đã thay đổi; hãy chọn lại đoạn cần thay.')
-      editor.chain().insertContentAt({ from: request.from, to: request.to }, aiResultToContent(result.text, { inline: request.inline })).run()
+      editor.chain().insertContentAt({ from: request.from, to: request.to }, aiResultToContent(result.text, { inline: request.inline, atoms: request.atoms })).run()
       // Focus synchronously: the panel button that had focus is about to unmount, and
       // undo must reach the editor's history rather than the browser's native undo.
       editor.view.focus()
@@ -129,7 +129,7 @@ export default function AiTools({ editor, sourceView, sourceMode, compileError, 
   const useAsAbstract = () => {
     if (!result || readOnly) return
     onSettings(previous => ({ ...previous, abstract: result.text.slice(0, 20_000), abstractEnabled: true }))
-    setNotice('Đã đặt làm Abstract (xem Cài đặt → Trang & tác giả).')
+    setNotice('Đã đặt làm Abstract (xem Tệp → Thiết lập trang và tác giả).')
   }
 
   if (!available) return null

@@ -23,6 +23,11 @@ env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
 jobs:
+  quality:
+    uses: ./.github/workflows/quality.yml
+    with:
+      ref: ${{ github.event.inputs.tag || github.ref_name }}
+
   mac:
     # Apple Silicon machines were not available for hours; the installer is universal either way.
     runs-on: macos-26-intel
@@ -102,9 +107,9 @@ jobs:
             release-desktop/win/manifest-win.json
 
   publish:
-    needs: [mac, windows]
-    # Publish whatever platform built; the updater on the other OS simply sees no installer yet.
-    if: ${{ !cancelled() && (needs.mac.result == 'success' || needs.windows.result == 'success') }}
+    needs: [quality, mac, windows]
+    # Every check must pass. Then publish whatever platform built; the updater on the other OS simply sees no installer yet.
+    if: ${{ !cancelled() && needs.quality.result == 'success' && (needs.mac.result == 'success' || needs.windows.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

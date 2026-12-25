@@ -70,13 +70,13 @@ function createWorkspaceStore(app) {
   const fileStamp = info => `${info.size}:${info.mtimeMs}:${info.ino}`
 
   function validate(value) {
-    if (!value || value.version !== 1 || !(Array.isArray(value.projects) && value.projects.length || !value.projects && value.document?.type === 'doc' && Array.isArray(value.document.content))) throw new Error('Snapshot workspace không hợp lệ.')
+    if (!value || value.version !== 1 || !(Array.isArray(value.projects) && value.projects.length || !value.projects && value.document?.type === 'doc' && Array.isArray(value.document.content))) throw new Error('Dữ liệu không gian làm việc không hợp lệ.')
     return value
   }
   async function readSnapshot(path) {
     const info = await lstat(path)
-    if (!info.isFile()) throw new Error('Snapshot workspace không hợp lệ.')
-    if (info.size > MAX_WORKSPACE_BYTES) throw new Error('Workspace vượt quá 128 MB.')
+    if (!info.isFile()) throw new Error('Dữ liệu không gian làm việc không hợp lệ.')
+    if (info.size > MAX_WORKSPACE_BYTES) throw new Error('Không gian làm việc vượt quá 128 MB.')
     return validate(JSON.parse(await readFile(path, 'utf8')))
   }
   async function listBackupsNow() {
@@ -211,7 +211,7 @@ function createWorkspaceStore(app) {
       return await readWorkspace()
     } catch (error) {
       if (isTransientReadError(error)) {
-        throw new Error(`Không đọc được workspace vì tệp đang bị khóa (${error.code}); đã dừng ghi để bảo vệ dữ liệu. Đóng phần mềm đang giữ tệp rồi mở lại app. Tệp: ${workspacePath}.`, { cause: error })
+        throw new Error(`Không đọc được không gian làm việc vì tệp đang bị khóa (${error.code}); đã dừng ghi để bảo vệ dữ liệu. Đóng phần mềm đang giữ tệp rồi mở lại app. Tệp: ${workspacePath}.`, { cause: error })
       }
       const snapshots = await listBackups()
       for (const entry of snapshots) {
@@ -225,7 +225,7 @@ function createWorkspaceStore(app) {
         }
       }
       if (error.code === 'ENOENT') return null
-      throw new Error(`Không đọc được workspace; đã dừng ghi để bảo vệ dữ liệu. Tệp: ${workspacePath}. ${error.message}`, { cause: error })
+      throw new Error(`Không đọc được không gian làm việc; đã dừng ghi để bảo vệ dữ liệu. Tệp: ${workspacePath}. ${error.message}`, { cause: error })
     }
   }
 
@@ -246,7 +246,7 @@ function createWorkspaceStore(app) {
       if (Date.now() - lastBackup > 120_000) {
         await backupNow().catch(error => {
           lastBackup = Date.now()
-          if (error.code !== 'ENOENT') console.error('Không tạo được bản sao lưu workspace định kỳ:', error)
+          if (error.code !== 'ENOENT') console.error('Không tạo được bản sao lưu định kỳ:', error)
         })
       }
       const temporaryPath = `${workspacePath}.${process.pid}.${randomUUID()}.tmp`

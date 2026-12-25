@@ -5,7 +5,7 @@
 /* Title bar */
 
 /* Toolbar: a single row instead of the old ribbon tabs */
-.mono-root .doc-toolbar.studio-ribbon-panel { display:flex; align-items:center; flex-wrap:nowrap; gap:2px; overflow-x:auto; scrollbar-width:thin; }
+.mono-root .doc-toolbar.studio-ribbon-panel { display:flex; align-items:center; flex-wrap:nowrap; gap:2px; overflow-x:auto; }
 .mono-root .doc-toolbar .studio-ribbon-group { display:flex; align-items:center; gap:1px; flex:0 0 auto; }
 .mono-root .doc-toolbar .studio-ribbon-tool { padding:0 6px; border:0; gap:5px; }
 .mono-root .doc-toolbar .studio-ribbon-divider { width:1px; height:20px; margin:0 5px; background:var(--line); flex:0 0 auto; }

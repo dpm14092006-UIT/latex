@@ -45,7 +45,7 @@
     "test:load": "npm run backend:build && node tests/integration/load-compile.mjs",
     "setup:pandoc": "node packaging/mac/setup-pandoc.mjs",
     "setup:pandoc:win": "node packaging/win/setup-pandoc.mjs",
-    "test:upgrade": "npm run backend:build && node --test tests/integration/upgrade.test.mjs",
+    "test:upgrade": "npm run backend:build && node --test tests/integration/upgrade.test.mjs tests/integration/latex-readback.test.mjs",
     "test:desktop": "npm run backend:build && node tests/desktop/desktop-smoke.mjs",
     "test:ui": "npm run backend:build && node scripts/run-ui-tests.mjs",
     "test:shortcuts:desktop": "node scripts/build-desktop.mjs && node tests/desktop/keyboard-shortcuts-desktop.mjs",

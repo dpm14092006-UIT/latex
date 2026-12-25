@@ -22,7 +22,7 @@ export default function LatexSourcePane({ sourceOnly = false, readOnly = false, 
         </div>
         <div className="studio-panel-actions">
           <button type="button" className="btn btn--sm btn--icon" onClick={copy} title={copyState === 'Sao chép' ? 'Sao chép mã LaTeX' : copyState} aria-label="Sao chép mã LaTeX"><Copy size={13} /></button>
-          {!sourceOnly && <button type="button" className="btn btn--sm btn--icon" onClick={() => { setFileMessage(null); setCopyState('Sao chép'); onReset() }} disabled={!sourceEdited} title="Khôi phục source tạo từ bản thảo" aria-label="Khôi phục source"><RotateCcw size={13} /></button>}
+          {!sourceOnly && <button type="button" className="btn btn--sm btn--icon" onClick={() => { setFileMessage(null); setCopyState('Sao chép'); onReset() }} disabled={!sourceEdited} title="Dùng lại mã tạo từ bản thảo" aria-label="Dùng lại mã tự tạo"><RotateCcw size={13} /></button>}
         </div>
       </div>
 

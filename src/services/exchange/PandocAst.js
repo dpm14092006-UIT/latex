@@ -10,21 +10,25 @@ export const paragraph = content => ({ type: 'paragraph', ...(content.length ? {
 export const MAX_FOOTNOTE_CHARS = 5000
 // Pandoc containers do not all store visible text in the same slot. Walking
 // their tuple arrays generically drops Link/Code/Math and leaks attributes.
-export function plain(items = []) {
+export function plain(items = [], math = value => value) {
   if (!Array.isArray(items)) return ''
+  const nested = value => plain(value, math)
   return items.map(item => {
     if (!item || typeof item !== 'object') return ''
     if (item.t === 'Str') return item.c || ''
     if (['Space', 'SoftBreak', 'LineBreak'].includes(item.t)) return ' '
-    if (['Code', 'CodeBlock', 'Math'].includes(item.t)) return typeof item.c?.[1] === 'string' ? item.c[1] : ''
-    if (['Link', 'Image', 'Span', 'Quoted', 'Cite'].includes(item.t)) return plain(item.c?.[1])
-    if (item.t === 'Header') return plain(item.c?.[2])
-    if (item.t === 'Div') return plain(item.c?.[1])
-    if (['BulletList', 'OrderedList'].includes(item.t)) return (item.t === 'BulletList' ? item.c : item.c?.[1] || []).map(blocks => plain(blocks)).join(' ')
+    if (item.t === 'Math') return typeof item.c?.[1] === 'string' ? math(item.c[1]) : ''
+    if (['Code', 'CodeBlock'].includes(item.t)) return typeof item.c?.[1] === 'string' ? item.c[1] : ''
+    if (['Link', 'Image', 'Span', 'Quoted', 'Cite'].includes(item.t)) return nested(item.c?.[1])
+    if (item.t === 'Header') return nested(item.c?.[2])
+    if (item.t === 'Div') return nested(item.c?.[1])
+    if (['BulletList', 'OrderedList'].includes(item.t)) return (item.t === 'BulletList' ? item.c : item.c?.[1] || []).map(blocks => nested(blocks)).join(' ')
     if (item.t === 'RawInline' || item.t === 'RawBlock') return ''
-    return Array.isArray(item.c) ? plain(item.c) : ''
+    return Array.isArray(item.c) ? nested(item.c) : ''
   }).join('')
 }
+// Captions, notes and footnotes are plain text in which $...$ marks a formula.
+export const plainWithMath = items => plain(items, latex => `$${latex}$`)
 export function dataUrlToBlob(url) {
   const match = /^data:([^;,]*)((?:;[^;,]*)*?)(;base64)?,(.*)$/s.exec(String(url || ''))
   if (!match) throw new Error('Ảnh trong tài liệu Word không hợp lệ.')

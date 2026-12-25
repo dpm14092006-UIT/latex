@@ -15,7 +15,7 @@ const REQUEST_TIMEOUT_MS = 90_000
 const KEY_PATTERN = /^[A-Za-z0-9_-]{20,200}$/
 const MODEL_PATTERN = /^models\/[A-Za-z0-9._-]{1,100}$/
 
-const KEEP_LATEX = 'Giữ nguyên mọi lệnh LaTeX, công thức ($...$, \\(...\\), \\[...\\]), \\cite{...}, \\ref{...}, \\label{...} và tên riêng. Chỉ trả về kết quả, không giải thích, không bọc trong khối mã.'
+const KEEP_LATEX = 'Giữ nguyên mọi lệnh LaTeX, công thức ($...$, \\(...\\), \\[...\\]), \\cite{...}, \\citet{...}, \\ref{...}, \\label{...} và tên riêng. Chỉ trả về kết quả, không giải thích, không bọc trong khối mã.'
 const ACTIONS = {
   academic: { label: 'Viết lại văn phong học thuật', prompt: `Viết lại đoạn văn sau theo văn phong học thuật rõ ràng, giữ nguyên ngôn ngữ gốc và ý nghĩa. ${KEEP_LATEX}` },
   grammar: { label: 'Sửa ngữ pháp và chính tả', prompt: `Sửa lỗi ngữ pháp, chính tả và dấu câu trong đoạn văn sau, thay đổi ít nhất có thể, giữ nguyên ngôn ngữ gốc. ${KEEP_LATEX}` },

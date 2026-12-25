@@ -12,7 +12,7 @@ const schema = new Schema({
     text: { group: 'inline' },
     hardBreak: { group: 'inline', inline: true },
     inlineMath: { group: 'inline', inline: true, atom: true, attrs: { latex: { default: '' } } },
-    citation: { group: 'inline', inline: true, atom: true, attrs: { key: { default: '' }, mode: { default: 'parenthetical' } } },
+    citation: { group: 'inline', inline: true, atom: true, attrs: { key: { default: '' }, mode: { default: 'parenthetical' }, sourceText: { default: null } } },
     crossReference: { group: 'inline', inline: true, atom: true, attrs: { target: { default: '' } } },
     blockMath: { group: 'block', atom: true, attrs: { latex: { default: '' } } },
   },
@@ -58,4 +58,14 @@ test('answers become real formula, citation and reference nodes', () => {
   assert.ok(blocks[2].content[0].text.startsWith('Costs \\$5'), 'escaped dollars stay text')
   assert.deepEqual(blocks[2].content[1], { type: 'inlineMath', attrs: { latex: 'y' } }, 'inline $$...$$ is one formula')
   assert.deepEqual(aiResultToContent('One\n\nTwo', { inline: true }).map(block => block.type), ['paragraph', 'paragraph'], 'multi-paragraph answers are blocks')
+})
+
+test('amounts of money stay text and a citation keeps its form', () => {
+  assert.deepEqual(aiResultToContent('giá từ $5 đến $10 hoặc $x$', { inline: true }), [{ type: 'text', text: 'giá từ $5 đến $10 hoặc ' }, { type: 'inlineMath', attrs: { latex: 'x' } }])
+  const cited = schema.node('citation', { key: 'knuth', mode: 'narrative', sourceText: 'Knuth (1984)' })
+  const state = EditorState.create({ doc: schema.node('doc', null, [p(cited, schema.text(' viết.'))]) })
+  const selection = selectionForAi(state)
+  assert.equal(selection.text, '\\citet{knuth} viết.')
+  assert.deepEqual(aiResultToContent('Theo \\citet{knuth}.', { inline: true, atoms: selection.atoms })[1], cited.toJSON())
+  assert.deepEqual(aiResultToContent('\\citet{lamport}', { inline: true })[0].attrs, { key: 'lamport', mode: 'narrative' })
 })

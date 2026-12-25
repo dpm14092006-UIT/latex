@@ -293,7 +293,7 @@ export default function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWar
       <div className="studio-pdf-page-controls"><button type="button" aria-label="Trang trước" disabled={!pdf || pageNumber <= 1} onClick={() => navigateToPage(pageNumber - 1)}><ChevronLeft size={16} /></button><span>Trang <b>{pageNumber}</b> / {pdf?.numPages || '…'}</span><button type="button" aria-label="Trang tiếp" disabled={!pdf || pageNumber >= pdf.numPages} onClick={() => navigateToPage(pageNumber + 1)}><ChevronRight size={16} /></button></div>
       <ZoomControls value={zoom} onChange={setZoom} label="Thu phóng PDF" subject="PDF" fitLabel="Vừa chiều rộng" />
     </>, controlsSlot)}
-    {imageMissing && !imageSyncWarning && <p className="studio-alert" role="status">Bản thảo có ảnh nhưng PDF không có trang chứa ảnh. Hãy kiểm tra LaTeX source và biên dịch lại.</p>}
+    {imageMissing && !imageSyncWarning && <p className="studio-alert" role="status">Bản thảo có ảnh nhưng PDF không có trang chứa ảnh. Hãy kiểm tra mã LaTeX và biên dịch lại.</p>}
     <div ref={canvasStageRef} className="studio-pdf-canvas" data-navigation={navigation} aria-label="Các trang PDF" aria-busy={rendering} onScroll={onPageRendered}>
       {rendering && !pdf && <span className="studio-pdf-loading" role="status"><LoaderCircle size={14} className="animate-spin" />Đang hiển thị trang…</span>}
       <div ref={pageStackRef} className="studio-pdf-page-stack">

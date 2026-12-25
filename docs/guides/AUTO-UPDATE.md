@@ -16,7 +16,7 @@
    - macOS: `Viet-Latex-Studio-X.Y.Z-universal.dmg` + `.sha256` (`packaging/mac/`)
    - Windows: `Viet-Latex-Studio-X.Y.Z-Setup.exe` + `.sha256` (`packaging/win/`)
 
-   rồi tạo một GitHub Release chứa cả hai. Nếu một nền tảng build lỗi, release vẫn được tạo với nền tảng còn lại.
+   rồi tạo một GitHub Release chứa cả hai. Release chỉ được tạo khi toàn bộ workflow `quality.yml` đạt trên đúng tag đó. Nếu một nền tảng build lỗi, release vẫn được tạo với nền tảng còn lại. Máy macOS của GitHub không có sẵn thì bước kiểm tra chưa xong và release cũng phải chờ.
 
 ## Trong app (người dùng)
 

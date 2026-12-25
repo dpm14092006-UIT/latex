@@ -41,7 +41,7 @@ export function useWorkspaceSnapshotActions({
   }, [latestWorkspaceRef, workspaceRef, summaryModeRef, editor, editorTaskIdRef])
 
   const snapshotWorkspace = useCallback(async () => {
-    if (!await persistWorkspaceRef.current?.(true)) throw new Error('Không lưu được workspace; thao tác đã dừng để bảo vệ dữ liệu.')
+    if (!await persistWorkspaceRef.current?.(true)) throw new Error('Không lưu được không gian làm việc; thao tác đã dừng để bảo vệ dữ liệu.')
     if (window.desktopAPI?.backupWorkspace) await window.desktopAPI.backupWorkspace()
     else await exportWorkspace(captureWorkspace())
   }, [persistWorkspaceRef, captureWorkspace])

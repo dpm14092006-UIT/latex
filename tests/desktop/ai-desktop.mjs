@@ -122,7 +122,7 @@ try {
   releaseGeneration()
   await panel.getByLabel('Kết quả từ Gemini').waitFor()
   await panel.getByRole('button', { name: 'Thay vùng đã chọn' }).click()
-  await panel.getByText('Source đã thay đổi; hãy chọn lại đoạn cần thay.').waitFor()
+  await panel.getByText('Mã LaTeX đã thay đổi; hãy chọn lại đoạn cần thay.').waitFor()
   assert.equal(await source.innerText(), 'alpha alpha alpha', 'a response cannot replace a different identical substring after source offsets move')
   assert.deepEqual(pageErrors, [])
   console.log('AI desktop passed: encrypted key, invalid-key message, model choice, formula/citation replacement and undo, locked pending selection, stale source result rejected.')

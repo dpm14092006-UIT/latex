@@ -58,7 +58,7 @@ try {
   const card = page.locator('.block-card')
   await page.getByTestId('rail-spell').getByText('Chính tả', { exact: true }).waitFor()
   await page.locator('.sheet-side').getByRole('button', { name: '1 ghi chú' }).click()
-  await page.getByRole('complementary', { name: 'Bình luận và việc cần làm' }).getByText('Nêu rõ cỡ mẫu').waitFor()
+  await page.getByRole('complementary', { name: 'Ghi chú và việc cần làm' }).getByText('Nêu rõ cỡ mẫu').waitFor()
   await page.getByRole('button', { name: 'Đóng ngăn ghi chú' }).click()
   await page.locator('.tiptap p', { hasText: 'Đoạn mở đầu.' }).click()
   await card.getByText('Nêu rõ cỡ mẫu').waitFor()
@@ -157,8 +157,8 @@ try {
   }
   // A drawer stands beside the lines of the draft, not over their ends.
   await openMenu(page, 'tools')
-  await page.getByRole('menuitem', { name: /^Bình luận/ }).click()
-  const drawer = page.getByRole('complementary', { name: 'Bình luận và việc cần làm' })
+  await page.getByRole('menuitem', { name: /^Ghi chú và việc/ }).click()
+  const drawer = page.getByRole('complementary', { name: 'Ghi chú và việc cần làm' })
   for (const width of [900, 1260, 1500]) {
     await page.setViewportSize({ width, height: 760 })
     await page.waitForFunction(() => {

@@ -6,6 +6,8 @@ import { inferredHeading, textIn, normalizeDocumentHeadings } from '../document/
 import { isChaptered } from '../document/References.js'
 import { latexEscape, ensureLatexPackage } from './LatexPrimitives.js'
 import { isBibliographyHeadingNode, manualTableLabelDefinition, nodeLatex, safeLabel, strikethroughDefinition, highlightDefinition } from './LatexNodeSerializer.js'
+import { curlyQuotes, withCurlyQuotes } from './TypographicQuotes.js'
+import { withSymbolFallbacks } from './TextSymbols.js'
 import { editorImageAnchors } from './LatexImages.js'
 import { normalizeBibliographyMathNodes } from './DocumentMathNormalizer.js'
 
@@ -164,6 +166,12 @@ function takeBlockLines(marked) {
   return lines
 }
 
+export const abstractDefinition = String.raw`% Center the abstract heading and indent the justified body independently of surrounding alignment.
+\makeatletter
+\@ifundefined{abstract}{\newenvironment{abstract}{}{}}{}
+\makeatother
+\renewenvironment{abstract}{\par\begin{center}\normalfont\bfseries Abstract\end{center}\begin{quotation}\normalfont\leftskip=0pt\rightskip=0pt\parfillskip=0pt plus 1fil\parindent=1.5em\ignorespaces}{\par\end{quotation}\ignorespacesafterend}`
+
 // Heading repair may split one draft block in two; map each result back to the draft.
 function draftBlockIndexes(source, normalized) {
   if (source.length === normalized.length) return null
@@ -175,7 +183,7 @@ export function toLatex(doc, title, templateSource = defaultDocumentTemplate, do
   const source = String(templateSource || defaultDocumentTemplate)
   const chaptered = isChaptered(source)
   const citationStyle = resolveCitationStyle(settings.citationStyle, source)
-  const spaced = normalizeBibliographyMathNodes(normalizeDocumentSpacing(doc))
+  const spaced = withCurlyQuotes(normalizeBibliographyMathNodes(normalizeDocumentSpacing(doc)))
   const normalized = normalizeDocumentHeadings(spaced)
   const blocks = normalized?.content || []
   const draftIndexes = draftBlockIndexes(spaced?.content || [], blocks)
@@ -213,10 +221,10 @@ export function toLatex(doc, title, templateSource = defaultDocumentTemplate, do
     else if (/\\maketitle\b/.test(template)) template = template.replace(/\\maketitle\b/, '\\maketitle\n{{abstract}}')
     else template = template.replace('{{content}}', '{{abstract}}\n{{content}}')
   }
-  const abstractText = settings.abstract.split(/\n\s*\n/u).map(paragraph => latexEscape(paragraph.replace(/\s+/gu, ' ').trim())).join('\n\n')
+  const abstractText = curlyQuotes(settings.abstract).split(/\n\s*\n/u).map(paragraph => latexEscape(paragraph.replace(/\s+/gu, ' ').trim())).join('\n\n')
   const values = {
     ...settings,
-    title: latexEscape(title),
+    title: latexEscape(curlyQuotes(title)),
     content: body,
     author: latexEscape(settings.author),
     date: latexEscape(settings.date),
@@ -227,12 +235,7 @@ export function toLatex(doc, title, templateSource = defaultDocumentTemplate, do
     Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : placeholder,
   )
   if (settings.abstractEnabled) {
-    const definition = String.raw`% Center the abstract heading and indent the justified body independently of surrounding alignment.
-\makeatletter
-\@ifundefined{abstract}{\newenvironment{abstract}{}{}}{}
-\makeatother
-\renewenvironment{abstract}{\par\begin{center}\normalfont\bfseries Abstract\end{center}\begin{quotation}\normalfont\leftskip=0pt\rightskip=0pt\parfillskip=0pt plus 1fil\parindent=1.5em\ignorespaces}{\par\end{quotation}\ignorespacesafterend}`
-    latex = latex.replace(/\\begin\{document\}/, () => `${definition}\n\\begin{document}`)
+    latex = latex.replace(/\\begin\{document\}/, () => `${abstractDefinition}\n\\begin{document}`)
   }
   if (/\\(?:includegraphics|resizebox)\b/.test(latex)) latex = ensureLatexPackage(latex, 'graphicx')
   if (/\\(?:href|hyperlink|hypertarget|url|nolinkurl|ref|label|vietlatextablelabel|cite\w*)\b/.test(latex)) {
@@ -261,7 +264,16 @@ export function toLatex(doc, title, templateSource = defaultDocumentTemplate, do
   if (/\\vietlatexstrike\s*\{/.test(latex)) latex = ensureLatexDefinition(latex, 'vietlatexstrike', strikethroughDefinition)
   if (/\\(?:textcolor|vietlatexhl)\b/.test(latex)) latex = ensureLatexPackage(latex, 'xcolor')
   if (/\\vietlatexhl\s*\{/.test(latex)) latex = ensureLatexDefinition(latex, 'vietlatexhl', highlightDefinition)
+  latex = withSymbolFallbacks(latex, needsAutomaticBibliography ? settings.bibliography : '')
+  // Each block with the LaTeX it became, so an edited source can give untouched blocks back as they were.
+  const sourceBlocks = []
+  pieces.forEach((piece, index) => {
+    const node = draftIndexes ? blocks[index] : doc.content[index]
+    if (piece.trim()) sourceBlocks.push({ latex: piece.replace(/(?:[\t ]*\r?\n){3,}/g, '\n\n').trim(), paragraph: piece.endsWith('\n\n'), nodes: [node] })
+    // A typed reference list that gives way to the BibTeX one prints nothing but stays in the draft.
+    else if (sourceBlocks.length && textIn(node).trim()) sourceBlocks.at(-1).nodes.push(node)
+  })
   const blockLines = markable ? takeBlockLines(latex) : null
   if (markable) latex = latex.replace(BLOCK_MARKS, '')
-  return { latex, blockLines, images: context.images, imageAnchors: editorImageAnchors(normalized) }
+  return { latex, blockLines, sourceBlocks, images: context.images, imageAnchors: editorImageAnchors(normalized) }
 }

@@ -82,7 +82,7 @@ export default function DraftNotes({ editor, taskId, notes: taskNotes, onSave, o
     </div>
   </article>
   const open = notes?.filter(note => !note.done) || [], done = notes?.filter(note => note.done) || []
-  return <aside className="tool-drawer notes-drawer" aria-label="Bình luận và việc cần làm">
+  return <aside className="tool-drawer notes-drawer" aria-label="Ghi chú và việc cần làm">
     <div className="tool-drawer-head"><strong>Ghi chú</strong>
       {notes && <PopoverMenu className="sheet-icon" label="Sao lưu và nhập ghi chú" title="Sao lưu và nhập ghi chú" align="end" items={[
         { label: 'Sao lưu ghi chú', disabled: !notes.length, run: download },

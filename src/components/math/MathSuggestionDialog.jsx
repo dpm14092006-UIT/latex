@@ -46,7 +46,7 @@ export default function MathSuggestionDialog({ editor, onClose }) {
       for (const item of [...selectedItems].sort((a, b) => b.from - a.from)) {
         const mode = modes[item.id] === 'block' && item.blockEligible ? 'block' : 'inline'
         const nodeType = mode === 'block' ? editor.schema.nodes.blockMath : editor.schema.nodes.inlineMath
-        if (!nodeType) throw new Error('Không tìm thấy loại node công thức trong editor.')
+        if (!nodeType) throw new Error('Không tìm thấy loại công thức này trong trình soạn thảo.')
         const mathNode = nodeType.create({ latex: item.latex })
         if (mode === 'block') {
           const existing = transaction.doc.nodeAt(item.blockFrom)
@@ -72,13 +72,13 @@ export default function MathSuggestionDialog({ editor, onClose }) {
 
   const high = scan.suggestions.filter(item => item.level === 'high').length
   return <Dialog title="Quét gợi ý LaTeX" width={720} onClose={onClose} foot={<>
-    <span className="studio-dialog-note foot-start">Đã chọn {selectedItems.length} đoạn</span>
-    <button type="button" className="sheet-outline" onClick={onClose}>Hủy</button>
-    <button type="button" className="sheet-primary" disabled={!selectedItems.length || stale} onClick={applySelected}>Chuyển {selectedItems.length} gợi ý</button>
+    {scan.suggestions.length > 0 && <span className="studio-dialog-note foot-start">Đã chọn {selectedItems.length} đoạn</span>}
+    <button type="button" className="sheet-outline" onClick={onClose}>{scan.suggestions.length ? 'Hủy' : 'Đóng'}</button>
+    {scan.suggestions.length > 0 && <button type="button" className="sheet-primary" disabled={!selectedItems.length || stale} onClick={applySelected}>Chuyển {selectedItems.length} gợi ý</button>}
   </>}>
     <p className="studio-dialog-note">Biểu thức toán đang gõ như chữ thường trong bản thảo. Đánh dấu đoạn cần chuyển thành công thức; những đoạn khác giữ nguyên.</p>
     <div className="dialog-actions">
-      <button type="button" className="sheet-outline" disabled={!high} onClick={chooseAllHighConfidence}>Chọn gợi ý tin cậy cao</button>
+      {high > 0 && <button type="button" className="sheet-outline" onClick={chooseAllHighConfidence}>Chọn {high} gợi ý tin cậy cao</button>}
       <button type="button" className="sheet-action" onClick={rescan}>Quét lại</button>
     </div>
     {stale && <p role="alert" className="dialog-error">Bản thảo đã thay đổi. Hãy quét lại để làm mới vị trí gợi ý.</p>}

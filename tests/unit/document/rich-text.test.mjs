@@ -184,9 +184,11 @@ test('Word import preserves links, code and math in plain-text footnotes and tab
     { t: 'Para', c: [{ t: 'Note', c: [{ t: 'Para', c: content }] }] },
     { t: 'Table', c: [attr, [null, [{ t: 'Plain', c: content }]], [[{ t: 'AlignDefault' }, { t: 'ColWidthDefault' }]], [attr, []], [[attr, 0, [], [[attr, [[attr, { t: 'AlignDefault' }, 1, 1, [{ t: 'Plain', c: [{ t: 'Str', c: 'Cell' }] }]]]]]]], [attr, []]] },
   ] })
-  assert.equal(document.content[0].content[0].attrs.text, 'See linked study x_1 y^2')
-  assert.equal(document.content[1].attrs.caption, 'See linked study x_1 y^2')
+  assert.equal(document.content[0].content[0].attrs.text, 'See linked study x_1 $y^2$')
+  assert.equal(document.content[1].attrs.caption, 'See linked study x_1 $y^2$')
   assert.doesNotMatch(document.content[0].content[0].attrs.text + document.content[1].attrs.caption, /hidden-/)
+  const exported = toWordAst(document, 'T')
+  for (const items of [exported.blocks[0].c[0].c[0].c, exported.blocks[1].c[1][1][0].c]) assert.deepEqual(items.at(-1), { t: 'Math', c: [{ t: 'InlineMath' }, 'y^2'] })
 })
 
 test('LaTeX source import finds extensionless images and preserves exact paths with colliding basenames', async () => {

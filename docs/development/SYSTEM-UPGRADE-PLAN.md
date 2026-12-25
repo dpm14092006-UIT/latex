@@ -136,3 +136,38 @@ Các bài tích hợp chạy trước D-09 và phần đổi nhãn. Hai phần �
 - KaTeX giữ ở 0.18 vì phần mở rộng toán của Tiptap yêu cầu. Chưa thử Electron 45.
 - Cảnh báo `npm audit` còn lại nằm trong công cụ đóng gói (electron-builder), không đi theo app.
 - Số trong bản thảo tính theo ba lớp tài liệu đã đối chiếu; mẫu riêng tự đổi cách đánh số vẫn có thể khác PDF.
+
+## 10. Đợt E: CI chặn phát hành và rà soát toàn bộ tính năng (24/12/2026)
+
+Làm trên bản 0.9.1 (`015c25f`). Mỗi lỗi dưới đây đều được tái hiện trước khi sửa.
+
+| ID | Vấn đề | Đã làm | Kiểm tra |
+| --- | --- | --- | --- |
+| E-01 | CI thiếu nhiều bài tích hợp và desktop; phát hành không chờ kiểm tra | Job `documents`, thêm bài cho macOS; `release.yml` gọi `quality.yml` và chỉ phát hành khi đạt | `ci-coverage.test`. Chưa chạy trên GitHub |
+| E-02 | Ký hiệu phông không có rơi khỏi PDF, biên dịch vẫn báo thành công | Định nghĩa dự phòng không cần gói mới ngoài `amsmath`, `amssymb`; ký tự còn thiếu được báo kèm dòng | 8 tổ hợp mẫu và kiểu trích dẫn với toàn bộ bảng ký hiệu; `upgrade.test`, `layout_test.go` |
+| E-03 | Chữ Việt dạng dấu tách rời mất nguyên âm trong PDF | Chuẩn hóa NFC và bỏ ký tự vô hình khi xuất LaTeX | `upgrade.test`, `text-output.test` |
+| E-04 | Sửa mã LaTeX làm vỡ bảng, mất định dạng trong bản thảo; IEEE có bảng thì báo lỗi | Giữ nguyên nút của khối không sửa; viết lại cấu trúc của app cho Pandoc đọc | `latex-readback.test` (8 bài, 5 kiểu bảng, 3 mẫu); thử sửa trong app đã đóng gói |
+| E-05 | Nháy thẳng in thành hai dấu đóng; mục danh sách trống; `$…$` trong chú thích in thành chữ | Sửa ở bước xuất, Word dùng chung cách tách công thức | `text-output.test`, `upgrade.test`, `rich-text.test` |
+| E-06 | Trợ lý AI đổi số tiền thành công thức, làm mất dạng trích dẫn | Quy tắc `$` như ở bảng; giữ nút gốc theo mã đã gửi | `ai-selection.test` |
+| E-07 | Danh mục ký hiệu đếm dồn và trùng; Ctrl+H vào nhầm ô; Lịch sử gập hết bản hiện tại | Đã sửa | `math-symbol-catalog.test`, `keyboard-shortcuts-ui` |
+| E-08 | Thanh cuộn, thanh tìm, danh sách trích dẫn, hộp quét công thức, trang thiết lập chưa đều; chữ lẫn tiếng Anh | Thống nhất cho cả hai nền | Chụp 43 màn ở 1440x900 và 940x660, không lỗi console |
+| E-09 | Quét mã thừa | Không có tệp, gói, hàm hay lớp CSS nào không dùng; chỉ xóa một ngoại lệ cũ trong `scripts/audit.mjs` | `npm run audit:ci` |
+| E-10 | Lịch sử phải kéo thanh trượt, chỉ hiện 3 dòng khác nhau; so sánh tô cả đoạn nên khó thấy chỗ sửa | Một cửa sổ thay cho thanh kéo: các lần sửa theo ngày, đối chiếu theo từ, nhóm theo mục, lấy lại từng mục (`DocumentHistory.js`, `useDocumentVersions.js`, `components/versions/`) | `document-history.test`, `version-history-ui`, `partial-restore-ui`, `desktop-smoke`. 41 bản có 4,8 MB ảnh mỗi bản: đọc 0,8 s, so sánh 0,2 s, chưa tính thời gian đọc đĩa |
+| E-11 | Tiêu đề ở đầu trang bản thảo chỉ là chữ hiển thị, bấm vào không gõ được | Thành ô nhập dùng chung tên tài liệu với cột trái (`EditorPane.jsx`) | `page-title-ui`; chạy lại `spellcheck-ui`, `editor-pane-ui`, `sheet-ui`, `page-skipping-ui`. Tác giả, ngày và Abstract vẫn sửa trong Cài đặt |
+
+| Kiểm tra trên Windows 11 | Kết quả |
+| --- | --- |
+| `npm run test:unit` | 581 test: 578 đạt, 3 bỏ qua, 0 lỗi |
+| `npm run test:ui` | 35/35 |
+| `tests/desktop` với giao diện đã đóng gói | 9/9 |
+| Tích hợp (nâng cấp dữ liệu, đọc ngược LaTeX, Excel, Word, dự án nhiều chương, gộp PDF, XeLaTeX, công thức trong bảng) | Đạt |
+| ESLint, ngân sách kiến trúc, `go vet`, `go test`, `audit:ci` | Đạt |
+
+### Giới hạn
+
+- CI mới chưa chạy trên GitHub. Chưa chạy trên máy Mac thật, Docker sandbox và `go test -race`.
+- Emoji và chữ Hán chỉ được báo, chưa in được vì phông không có. Ký hiệu gõ thẳng vào mã LaTeX riêng cũng chỉ được báo, vì app không tự sửa mã của người dùng.
+- Sửa ngay trong một bảng ở mặt Mã thì bảng đó mất kiểu trình bày riêng (kẻ, màu, cỡ chữ) trong bản thảo; nội dung, gộp ô, tên, nhãn và ghi chú còn nguyên. Ô tiêu đề gộp dọc của kiểu tô nền có thể nằm lệch một hàng.
+- Khối vừa sửa mất cỡ chữ riêng của từng chữ.
+- Lịch sử chi tiết đến mức các bản lưu còn giữ: cách nhau ít nhất hai phút trong 15 bản mới nhất, xa hơn thì mỗi giờ hoặc mỗi ngày một bản. Đổi định dạng hoặc hình chỉ được ghi là có đổi, chưa chỉ ra từng chỗ.
+- Sau E-10 đã chạy lại: `test:unit` 591 test (588 đạt, 3 bỏ qua), `test:ui` 35/35 (hai bài phải chạy lại vì trang tải quá giờ), `desktop-smoke`, `keyboard-shortcuts-desktop`, tích hợp nâng cấp dữ liệu và đọc ngược LaTeX, ESLint, ngân sách kiến trúc, `go vet`, `go test`. Các bài `tests/desktop` và tích hợp khác chưa chạy lại.

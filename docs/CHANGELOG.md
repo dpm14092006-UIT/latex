@@ -5,6 +5,18 @@ Mới nhất ở trên. Workspace v1 được giữ qua mọi phiên bản dư�
 ## Chưa phát hành
 
 - **Lịch sử phiên bản làm lại.** Bỏ thanh kéo dưới trang. Nút Lịch sử mở một cửa sổ: bên trái là các lần sửa theo ngày, ghi mục đã sửa, số từ thêm và bỏ, vị trí sửa trong tài liệu; bên phải đối chiếu trước và sau theo từng từ, xem hai cột hoặc gộp. Mỗi mục có nút lấy lại như trước, có xem trước và hoàn tác. Bản lưu mà tài liệu không đổi được ẩn khỏi danh sách; bản lưu của toàn bộ không gian làm việc nằm ở “Sao lưu toàn bộ”.
+- **Sửa được tiêu đề ngay trên trang.** Trước đây tiêu đề lớn ở đầu trang chỉ để xem, phải sửa ở cột trái. Nay bấm vào là gõ được, Enter xuống phần nội dung.
+- **PDF không còn mất ký tự mà không báo.** Ký hiệu gõ như chữ thường (≤, ≥, ≠, chữ Hy Lạp, ⇒, ✓, ⅓, Ⅳ, ①…) trước đây rơi khỏi PDF: “p ≤ 0,05” in thành “p 0,05”. Nay chúng in đủ ở mọi mẫu, kể cả tiêu đề, mục lục và danh mục tham khảo. Ký tự phông không có, như emoji hay chữ Hán, được liệt kê ngay trên PDF kèm dòng mã.
+- Chữ Việt dán từ macOS (dấu tách rời) in đúng. Trước đây nguyên âm có dấu bị mất.
+- **Sửa mã LaTeX không còn làm vỡ bản thảo.** Trước đây sửa một chữ ở mặt Mã là bảng trong bản thảo thành chữ rời, mất màu, căn lề, ngắt trang, tham chiếu và nhãn công thức; mẫu IEEE có bảng thì không đọc lại được. Nay phần không sửa giữ nguyên, phần đã sửa được đọc lại đúng cấu trúc.
+- Dấu nháy thẳng in thành cặp “…” trong PDF. Chữ trong khối mã giữ nguyên.
+- `$…$` trong chú thích chân trang và tên bảng thành công thức trong cả PDF lẫn Word.
+- Mục danh sách trống không còn đẩy dấu đầu dòng sang đoạn sau.
+- Trợ lý AI: “từ $5 đến $10” không còn bị biến thành công thức khi thay vùng chọn; trích dẫn giữ nguyên cách ghi.
+- Danh mục ký hiệu đếm công thức theo từng chương và không liệt kê trùng.
+- Ctrl + H đưa con trỏ vào ô tìm khi ô này còn trống.
+- Thanh cuộn mảnh ở mọi màn hình; nút đóng của thanh tìm không rơi xuống dòng ở cửa sổ hẹp; danh sách trích dẫn bỏ cột trống.
+- Lệnh “Bình luận và việc cần làm” đổi tên thành “Ghi chú và việc cần làm”, giống tên của ngăn. Các thông báo không còn lẫn “source”, “snapshot”, “workspace”.
 
 ## 0.9.1
 

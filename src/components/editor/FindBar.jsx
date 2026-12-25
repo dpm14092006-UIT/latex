@@ -23,7 +23,8 @@ export default function FindBar({ editor, replacing, onReplacing, focusRequest, 
   const [notice, setNotice] = useState('')
   const queryRef = useRef(null), replacementRef = useRef(null)
   useEffect(() => { memory.current = { query, replacement, options } }, [memory, query, replacement, options])
-  useLayoutEffect(() => { const field = replacing && !readOnly ? replacementRef.current : queryRef.current; field?.focus(); field?.select() }, [replacing, readOnly, focusRequest])
+  // What to look for comes first; only a search that is already filled in goes on to its replacement.
+  useLayoutEffect(() => { const field = replacing && !readOnly && queryRef.current?.value ? replacementRef.current : queryRef.current; field?.focus(); field?.select() }, [replacing, readOnly, focusRequest])
 
   // `after` is where the reader is: the match there, or the next one, becomes the chosen match.
   const look = (after, reveal) => {

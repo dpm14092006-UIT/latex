@@ -2,9 +2,12 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 type layoutKey struct{}
@@ -20,13 +23,15 @@ func layoutValue(ctx context.Context) string {
 var overfullBox = regexp.MustCompile("Overfull \\\\([hv])box \\(([0-9.]{1,18})pt too (?:wide|high)\\)([^\\r\\n]{0,180})")
 var boxLine = regexp.MustCompile("lines? ([0-9]{1,7})(?:--([0-9]{1,7}))?")
 var layoutEnvironment = regexp.MustCompile("\\\\(begin|end)\\{(tabular\\*?|longtable|tabularx|table\\*?|equation\\*?|align\\*?|gather\\*?|figure\\*?)\\}")
+var missingGlyph = regexp.MustCompile("Missing character: There is no ([^\\x00-\\x7F]) ")
 
 func layoutWarnings(log []byte, source string) string {
 	matches := overfullBox.FindAllSubmatch(log, 64)
-	if len(matches) == 0 {
-		return ""
-	}
 	lines := strings.Split(source, "\n")
+	warnings := missingGlyphs(log, lines)
+	if len(matches) == 0 {
+		return strings.Join(warnings, ",")
+	}
 	kinds := make([]string, len(lines))
 	var stack []string
 	for i, line := range lines {
@@ -56,8 +61,10 @@ func layoutWarnings(log []byte, source string) string {
 			kinds[i] = "math"
 		}
 	}
-	var warnings []string
 	for _, m := range matches {
+		if len(warnings) == 64 {
+			break
+		}
 		size, err := strconv.ParseFloat(string(m[2]), 64)
 		if err != nil || size <= 0 {
 			continue
@@ -83,4 +90,30 @@ func layoutWarnings(log []byte, source string) string {
 		warnings = append(warnings, kind+":"+string(m[1])+":"+string(m[2])+":"+strconv.Itoa(start))
 	}
 	return strings.Join(warnings, ",")
+}
+
+// missingGlyphs lists the characters the document fonts could not print. TeX
+// only notes them in the log, and the PDF silently lacks them.
+func missingGlyphs(log []byte, lines []string) []string {
+	var warnings []string
+	seen := map[rune]bool{}
+	for _, m := range missingGlyph.FindAllSubmatch(log, -1) {
+		glyph, _ := utf8.DecodeRune(m[1])
+		if glyph == utf8.RuneError || !unicode.IsGraphic(glyph) || unicode.Is(unicode.Variation_Selector, glyph) || seen[glyph] {
+			continue
+		}
+		seen[glyph] = true
+		line := 0
+		for i, text := range lines {
+			if strings.ContainsRune(text, glyph) {
+				line = i + 1
+				break
+			}
+		}
+		warnings = append(warnings, fmt.Sprintf("glyph:u:%X:%d", glyph, line))
+		if len(warnings) == 16 {
+			break
+		}
+	}
+	return warnings
 }

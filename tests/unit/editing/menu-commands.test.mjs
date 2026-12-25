@@ -40,7 +40,7 @@ test('a menu entry can carry its own palette name, and names the user typed are 
 const documents = Array.from({ length: 7 }, (_, index) => ({ id: `open-${index}`, label: `Chương ${index}`, detail: 'Luận văn', document: true, updatedAt: index }))
 const actions = [
   { id: 'export', label: 'Xuất PDF', detail: 'Tệp › Tải xuống' }, { id: 'formula', label: 'Chèn công thức', detail: 'Chèn', disabled: true },
-  { id: 'notes', label: 'Bình luận và việc cần làm', detail: 'Công cụ', keywords: 'TODO ghi chú' }, { id: 'table', label: '3 hàng × 3 cột', detail: 'Chèn › Bảng' },
+  { id: 'notes', label: 'Ghi chú và việc cần làm', detail: 'Công cụ', keywords: 'TODO ghi chú' }, { id: 'table', label: '3 hàng × 3 cột', detail: 'Chèn › Bảng' },
 ]
 
 test('an empty query offers the latest documents and the usual commands that can run', () => {
@@ -52,7 +52,7 @@ test('an empty query offers the latest documents and the usual commands that can
 test('a query ignores diacritics, matches menu paths and keywords, and puts the best group first', () => {
   const find = query => paletteGroups([...documents, ...actions], query).map(group => [group.label, names(group.items)])
   assert.deepEqual(find('xuat pdf'), [['Lệnh', ['Xuất PDF']]])
-  assert.deepEqual(find('todo'), [['Lệnh', ['Bình luận và việc cần làm']]])
+  assert.deepEqual(find('todo'), [['Lệnh', ['Ghi chú và việc cần làm']]])
   assert.deepEqual(find('chen'), [['Lệnh', ['3 hàng × 3 cột', 'Chèn công thức']]], 'a disabled command comes last')
   assert.deepEqual(find('chuong 3')[0], ['Tài liệu', ['Chương 3']])
   assert.deepEqual(find('không có gì'), [])

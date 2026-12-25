@@ -61,7 +61,7 @@ function VersionForm({ task, isNew, onSave, onCancel }) {
     {isNew && <label>Tên bản<input autoFocus maxLength={160} value={name} onChange={event => setName(event.target.value)} placeholder="Ví dụ: Công ty A, Backend" /></label>}
     {sections.length > 0 ? <fieldset><legend>Mục hiện trong bản này</legend>
       {sections.map((section, index) => <label className="cv-check" key={index}><input type="checkbox" checked={!hidden.has(index)} onChange={() => toggle(index)} />{section.title}</label>)}
-    </fieldset> : <p>Không tìm thấy lệnh \section trong code nên chưa chọn mục được. Bạn vẫn sửa code của bản này như bình thường.</p>}
+    </fieldset> : <p>Không tìm thấy lệnh \section trong mã LaTeX nên chưa chọn mục được. Bạn vẫn sửa mã của bản này như bình thường.</p>}
     <div className="cv-actions"><button type="submit" className="sheet-primary" disabled={isNew && !name.trim()}>{isNew ? 'Tạo bản' : 'Lưu'}</button><button type="button" className="sheet-action" onClick={onCancel}>Hủy</button></div>
   </form>
 }

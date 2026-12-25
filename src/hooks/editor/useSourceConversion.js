@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { readLatexSource } from '../../services/exchange/WordDocument.js'
 import { isValidDocument } from '../../services/document/DocumentData.js'
 import { matchingConversion } from '../../services/document/ConversionGuard.js'
@@ -14,11 +14,13 @@ export function reconcileSource(source, images, anchors) {
 
 // A task switch or a manual edit invalidates any in-flight conversion.
 export function useSourceConversion({
-  taskId, editor, sourceEdited, sourceDraft, assets, images, imageAnchors,
+  taskId, editor, sourceEdited, sourceDraft, assets, images, imageAnchors, sourceBlocks,
   sourceSyncRequestRef, sourceEditedRef, lastSourceSyncRef, cancelDocSnapshot,
   setSourceSyncStatus, setSourceDraft, setDocData, setTitle, setSettings,
 }) {
   const [imageSourceWarning, setImageSourceWarning] = useState('')
+  const sourceBlocksRef = useRef(sourceBlocks)
+  sourceBlocksRef.current = sourceBlocks
   useEffect(() => {
     const requestId = ++sourceSyncRequestRef.current
     if (!sourceEdited || !sourceDraft.trim() || !editor || editor.isDestroyed) {
@@ -36,7 +38,7 @@ export function useSourceConversion({
     setSourceSyncStatus({ kind: 'pending', text: 'Đang cập nhật bản thảo…' })
     const timer = window.setTimeout(async () => {
       try {
-        const result = await readLatexSource(sourceDraft, images, assets)
+        const result = await readLatexSource(sourceDraft, images, assets, sourceBlocksRef.current)
         if (requestId !== sourceSyncRequestRef.current || !sourceEditedRef.current || editor.isDestroyed) return
         if (!isValidDocument(result.document)) throw new Error('Nội dung LaTeX chưa thể chuyển thành bản thảo.')
         cancelDocSnapshot()

@@ -84,8 +84,9 @@ export default function ReferencesDialog({ initialTab = 'cite', editing = null, 
   useEffect(() => { listRef.current?.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' }) }, [active])
 
   const authorYear = isAuthorYearStyle(style)
-  // The column only exists once the document cites something.
-  const numberCell = key => numbers.size > 0 && <span className="cite-item-number">{numbers.has(key) ? (authorYear ? '✓' : `[${numbers.get(key)}]`) : ''}</span>
+  // Numbered styles get a column once the document cites something; author-year styles only mark the cited ones.
+  const numberCell = key => !authorYear && numbers.size > 0 && <span className="cite-item-number">{numbers.has(key) ? `[${numbers.get(key)}]` : ''}</span>
+  const citedMark = key => authorYear && numbers.has(key) && <span className="cite-item-cited">Đã trích</span>
   const toggle = key => setSelected(value => value.includes(key) ? value.filter(item => item !== key) : [...value, key])
   const updateBibliography = text => {
     const encoder = new TextEncoder()
@@ -212,6 +213,7 @@ export default function ReferencesDialog({ initialTab = 'cite', editing = null, 
           <input type="checkbox" checked={selected.includes(entry.key)} onChange={() => toggle(entry.key)} />
           {numberCell(entry.key)}
           <EntryText entry={entry} />
+          {citedMark(entry.key)}
         </label>)}
         {editing?.keys?.filter(key => !byKey.has(key)).map(key => <label key={key} className="cite-item"><input type="checkbox" checked={selected.includes(key)} onChange={() => toggle(key)} /><span className="cite-item-number">?</span><EntryText entry={{ key }} missing /></label>)}
         {!filtered.length && <div className="cite-empty">{entries.length ? 'Không có tài liệu khớp.' : 'Danh mục đang trống. Bấm “Thêm tài liệu” để dán DOI, BibTeX, RIS hoặc danh sách tham khảo.'}</div>}
@@ -243,6 +245,7 @@ export default function ReferencesDialog({ initialTab = 'cite', editing = null, 
           {filtered.map((entry, index) => <div className="cite-item is-entry" key={entry.key + index}>
             {numberCell(entry.key)}
             <EntryText entry={entry} />
+            {citedMark(entry.key)}
             <div className="cite-item-actions">
               <button type="button" className="sheet-icon" title="Chèn trích dẫn tài liệu này" aria-label={`Chèn trích dẫn ${entry.key}`} onClick={() => applyCitation([entry.key])}><Quote size={15} /></button>
               <button type="button" className="sheet-icon" title="Xóa khỏi danh mục" aria-label={`Xóa ${entry.key} khỏi danh mục`} onClick={() => { updateBibliography(removeBibtexEntry(bibliography, entry.key)); setMessage(`Đã xóa ${entry.key}.${numbers.has(entry.key) ? ' Trích dẫn trong bài sẽ hiện [?] cho tới khi bạn thêm lại.' : ''}`) }}><Trash2 size={15} /></button>
