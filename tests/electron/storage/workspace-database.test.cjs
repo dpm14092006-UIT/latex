@@ -145,6 +145,29 @@ test('files are named by hash, and a save the database cannot take keeps the mai
   await opened.database.close()
 })
 
+test('with no room anywhere a save says so, and works again once there is', built, async t => {
+  t.mock.method(console, 'error', () => {})
+  const path = await folder(t)
+  const app = { getPath: () => path }
+  const real = createDatabaseClient({ executable: program, folder: path, spawnProcess: (...args) => { const child = spawn(...args); running.add(child); return child } })
+  const full = () => Object.assign(new Error('Ổ đĩa đã đầy.'), { kind: 'full' })
+  let noRoom = false
+  const client = { ...real, request: (header, body) => noRoom && header.action !== 'load' ? Promise.reject(full()) : real.request(header, body) }
+  const files = createWorkspaceStore(app)
+  const journal = createRecoveryJournal(app)
+  const database = createWorkspaceDatabase({ client, files: { ...files, save: value => noRoom ? Promise.reject(full()) : files.save(value) }, journal: { ...journal, save: (value, write) => noRoom ? write(value) : journal.save(value, write) } })
+  await database.load()
+  const save = (text, whole) => database.save(JSON.stringify(workspace(Number(text), [task('a', text)])), whole)
+  await save('1', true)
+  noRoom = true
+  assert.deepEqual(await save('2', false), { saved: false, retry: true })
+  await assert.rejects(save('2', true), /Ổ đĩa đã đầy/)
+  noRoom = false
+  assert.equal((await save('3', true)).saved, true)
+  assert.deepEqual(texts(await database.load()), ['3'])
+  await database.close()
+})
+
 test('data read ahead is given once, and a failure is told only on loading', built, async t => {
   t.mock.method(console, 'error', () => {})
   const path = await folder(t)

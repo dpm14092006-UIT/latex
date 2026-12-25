@@ -318,4 +318,60 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn a_full_disk_keeps_what_was_saved_and_saving_goes_on_after_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut store = Store::open(&folder.path().join("studio.db")).unwrap();
+        let pages = |store: &Store, limit: i64| {
+            store
+                .db
+                .query_row(&format!("PRAGMA max_page_count = {limit}"), [], |_| Ok(()))
+                .unwrap();
+            store
+                .db
+                .query_row("PRAGMA page_count", [], |row| row.get::<_, i64>(0))
+                .unwrap()
+        };
+        let text = |store: &Store| {
+            let mut text = Vec::new();
+            store.export_workspace(&mut text).unwrap();
+            text
+        };
+        // Text and a file that do not compress, so each takes many pages.
+        let noise = |seed: u64| -> String {
+            let mut state = seed;
+            (0..4000)
+                .map(|_| {
+                    state = state
+                        .wrapping_mul(6_364_136_223_846_793_005)
+                        .wrapping_add(1);
+                    format!("{:08x}", state >> 32)
+                })
+                .collect()
+        };
+        let workspace = |seed: u64| {
+            format!(
+                r#"{{"savedAt":"2026-12-26T01:00:00.000Z","version":1,"projects":[{{"id":"p","name":"P","tasks":[{{"id":"a","title":"a","document":{{"type":"doc","content":[{{"type":"paragraph","text":"{}"}}]}},"sourceDraft":"","assets":[{{"filename":"f.bin","data":"{}"}}],"updatedAt":5}}]}}]}}"#,
+                noise(seed),
+                noise(seed + 100),
+            )
+        };
+        store.save(workspace(1).as_bytes(), true, 1).unwrap();
+        let before = text(&store);
+        let used = pages(&store, 1);
+        let mut refused = 0;
+        for limit in used.. {
+            pages(&store, limit);
+            match store.save(workspace(2).as_bytes(), true, 2) {
+                Ok(_) => break,
+                Err(error) => assert!(matches!(error, StoreError::DiskFull), "{error}"),
+            }
+            assert_eq!(text(&store), before, "at {limit} pages");
+            refused += 1;
+        }
+        assert!(refused > 5, "{refused}");
+        let after = String::from_utf8(text(&store)).unwrap();
+        assert!(after.contains(&noise(2)) && after.contains(&noise(102)));
+    }
 }

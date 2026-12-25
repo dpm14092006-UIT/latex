@@ -450,9 +450,17 @@ Hai việc khác cũng lớn dần theo dung lượng, đo với cùng kho 162 M
 
 Kho được khởi động và đọc dữ liệu ngay khi app sẵn sàng, trong lúc cửa sổ còn đang dựng. Trước đó việc này chỉ bắt đầu khi trang hỏi. Đo 4 lượt mỗi bên bằng [startup-profile.mjs](../../tests/benchmarks/startup-profile.mjs), tài liệu 120 đoạn: trang chờ dữ liệu 99–115 ms → 0 ms; tới lúc gõ được 1.311–1.382 ms → 1.182–1.310 ms. Phần còn lại chủ yếu là Electron khởi động (khoảng 170 ms) và trang dựng giao diện lần đầu (một tác vụ khoảng 400 ms).
 
+### Ổ đĩa đầy
+
+Bài kiểm Rust giới hạn số trang của kho rồi nới từng trang một, nên lần lưu bị chặn ở mọi điểm có thể: lần nào cũng báo ổ đầy, dữ liệu cũ còn nguyên, và lưu lại được khi có chỗ. Bài Electron cho kho và tệp JSON cùng báo ổ đầy: lần lưu báo lỗi chứ không báo đã lưu, có chỗ thì lưu tiếp được. Trên trang, app hiện cảnh báo, thử lại mỗi 1,5 giây và không đóng cửa sổ khi chưa lưu được. Đây là ổ đầy mô phỏng bằng giới hạn của SQLite, chưa thử trên một ổ đĩa đầy thật.
+
+### Kiểm thử giao diện khi đã dịch Rust
+
+Vite theo dõi cả 12.000 tệp trong `rust/**/target`, nên trang phát triển tải mất 5,9–6,0 giây (có lượt tới 9,4) và bài `project-review` luôn quá hạn. Đã cho Vite bỏ qua thư mục `rust`: còn 2,3–2,5 giây. Chỉ ảnh hưởng lúc phát triển, không ảnh hưởng bản cài.
+
 ### Đã kiểm tra tới đâu
 
-Trên Windows ngày 26/12/2026: 447 bài kiểm thử trang, 161 bài Electron và công cụ, toàn bộ kiểm thử Rust và Go, so khớp Go–Rust, 10 bài desktop, các bài giao diện về phiên bản và dự án, bài nâng cấp từ bản cũ, 200 lần tắt đột ngột. Gói Windows dựng được và qua bước xác minh. Bài chính tả đạt trên bản đóng gói, gồm lưu, đóng và mở lại từ kho.
+Trên Windows ngày 26/12/2026: 447 bài kiểm thử trang, 161 bài Electron và công cụ, 36 bài giao diện, toàn bộ kiểm thử Rust và Go, so khớp Go–Rust, 10 bài desktop, bài nâng cấp từ bản cũ, 200 lần tắt đột ngột. Gói Windows dựng được và qua bước xác minh. Bài chính tả đạt trên bản đóng gói, gồm lưu, đóng và mở lại từ kho.
 
 Chưa kiểm: macOS (nhánh chưa đẩy nên CI chưa chạy); chèn và xuất ảnh trên bản Windows **đã đóng gói**, vì bản đó khóa tham số gỡ lỗi mà bài kiểm dùng để điều khiển app; cùng bài này đạt trên bản dựng chưa đóng gói.
 
