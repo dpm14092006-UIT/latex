@@ -283,6 +283,48 @@ fn a_damaged_database_comes_back_with_its_history() {
 }
 
 #[test]
+fn a_picture_only_an_edit_names_survives_a_crash_and_the_cleaning() {
+    let folder = tempfile::tempdir().unwrap();
+    let folder = folder.path();
+    let (mut store, _) = open_folder(folder, false, NOW).unwrap();
+    let [kept, unused] = [&b"\x89PNG\r\n\x1a\nkept"[..], b"\x89PNG\r\n\x1a\nunused"]
+        .map(|bytes| store.put_file(bytes, NOW).unwrap().hash);
+    let mut first = task("a", "1");
+    let blocks: Vec<_> = (0..9)
+        .map(|n| json!({"type": "paragraph", "n": n}))
+        .collect();
+    first["document"] = json!({"type": "doc", "content": blocks});
+    let saved = store
+        .save(
+            workspace("01:00", json!([first])).to_string().as_bytes(),
+            true,
+            NOW,
+        )
+        .unwrap();
+    let mut second = task("a", "1");
+    second.as_object_mut().unwrap().remove("document");
+    let picture = json!({"type": "imageBlock", "attrs": {"src": format!("picture:{kept}")}});
+    second["documentEdit"] = json!({"base": saved.revisions[0].1, "from": 9, "remove": 0, "size": 10, "insert": [picture]});
+    store
+        .save(
+            workspace("02:00", json!([second])).to_string().as_bytes(),
+            false,
+            NOW,
+        )
+        .unwrap();
+    drop(store);
+    let (store, _) = open_folder(folder, false, NOW + 3 * 24 * 60 * 60 * 1000).unwrap();
+    let (text, files) = store.light_workspace().unwrap();
+    assert!(text.contains(&format!("picture:{kept}")));
+    assert_eq!(
+        files.iter().map(|file| file.hash).collect::<Vec<_>>(),
+        [kept]
+    );
+    let known = format!("picture:{kept} picture:{unused}");
+    assert_eq!(store.files_in(&known).unwrap().len(), 1);
+}
+
+#[test]
 fn every_page_is_read_once_a_day_after_a_crash_and_when_asked() {
     const DAY: i64 = 24 * 60 * 60 * 1000;
     let folder = tempfile::tempdir().unwrap();
