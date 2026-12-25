@@ -404,3 +404,53 @@ async fn a_started_command_can_be_stopped_or_dropped() {
     .unwrap();
     command.stop().await;
 }
+
+#[tokio::test]
+async fn a_followed_command_is_heard_as_it_writes() {
+    let never = std::future::pending::<()>;
+    let mut heard = 0;
+    let running = started(&["print", "200000", "100000", "0"]);
+    let result = running.follow(never(), MINUTE, |piece| heard += piece.len());
+    result.await.unwrap();
+    assert_eq!(heard, 300_000);
+
+    // A failure carries only the last of the output.
+    let failed = started(&["print", "0", "9000", "3"]).follow(never(), MINUTE, |_| {});
+    match failed.await {
+        Err(Failure::Failed { output, cause }) => {
+            assert_eq!(output, vec![b'e'; 4000]);
+            assert_eq!(cause, "exit status 3");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_followed_command_ends_when_silent_or_cancelled() {
+    let short = Duration::from_millis(300);
+    // A busy computer needs a while before the command says its first word.
+    let silence = Duration::from_secs(3);
+    let begin = Instant::now();
+    let silent = started(&["stuck"]).follow(std::future::pending(), silence, |_| {});
+    match silent.await {
+        Err(Failure::Timeout { output }) => assert_eq!(output, b"started"),
+        other => panic!("{other:?}"),
+    }
+    let cancelled = started(&["stuck"]).follow(sleep(short), MINUTE, |_| {});
+    assert!(matches!(cancelled.await, Err(Failure::Cancelled)));
+    assert!(begin.elapsed() < Duration::from_secs(20));
+}
+
+#[tokio::test]
+async fn helpers_do_not_outlive_a_followed_command() {
+    let folder = tempfile::tempdir().unwrap();
+    let tree = ["tree", "2", "exit", "hold"].map(OsString::from);
+    let path = Some(folder.path());
+    let running = Running::start(HELPER.as_ref(), &tree, path, &[], Stdio::null()).unwrap();
+    let begin = Instant::now();
+    let follow = running.follow(std::future::pending(), MINUTE, |_| {});
+    let (result, helpers) = tokio::join!(follow, async { vec![watch(folder.path(), 0).await] });
+    result.unwrap();
+    all_gone(helpers).await;
+    assert!(begin.elapsed() < Duration::from_secs(20));
+}

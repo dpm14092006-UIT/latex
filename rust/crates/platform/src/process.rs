@@ -21,6 +21,8 @@ use crate::find;
 pub const OUTPUT_LIMIT: usize = 4 << 20;
 /// How long helpers may hold the output open once the command has ended.
 const WAIT_DELAY: Duration = Duration::from_secs(2);
+/// How much `Running::follow` keeps for the report of a failure.
+const LAST_OUTPUT: usize = 4000;
 
 #[derive(Debug)]
 pub enum Failure {
@@ -99,12 +101,17 @@ impl Running {
         command
             .args(arguments)
             .envs(variables.iter().map(|(name, value)| (name, value)))
-            .stdin(input)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+            .stdin(input);
         if let Some(directory) = directory {
             command.current_dir(directory);
         }
+        Self::start_command(command)
+    }
+
+    /// For commands that need more than `start` offers. The output goes to
+    /// this program.
+    pub fn start_command(mut command: Command) -> Result<Self, Failure> {
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
         let (mut child, tree) = match system::spawn(&mut command) {
             Ok(started) => started,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(Failure::Missing),
@@ -144,6 +151,73 @@ impl Running {
         }
         self.tree.kill();
         let _ = timeout(WAIT_DELAY, self.exited).await;
+    }
+
+    /// Waits for a command that may take hours, as long as it keeps writing.
+    /// `heard` gets each piece of its output. A failure carries the last of it.
+    pub async fn follow(
+        mut self,
+        cancelled: impl Future<Output = ()>,
+        idle_limit: Duration,
+        mut heard: impl FnMut(&[u8]),
+    ) -> Result<(), Failure> {
+        let (mut stdout, mut stderr) = (self.stdout.take(), self.stderr.take());
+        let (mut first, mut second) = (vec![0; 64 << 10], vec![0; 64 << 10]);
+        let mut last = Vec::new();
+        let mut hear = |piece: &[u8]| {
+            heard(piece);
+            last.extend_from_slice(piece);
+            last.drain(..last.len().saturating_sub(LAST_OUTPUT));
+        };
+        tokio::pin!(cancelled);
+        let mut status = None;
+        let end = loop {
+            if stdout.is_none() && stderr.is_none() && status.is_some() {
+                break status.take();
+            }
+            // What helpers still hold open after the end is not waited for.
+            let limit = if status.is_some() {
+                WAIT_DELAY
+            } else {
+                idle_limit
+            };
+            tokio::select! {
+                biased;
+                () = &mut cancelled => {
+                    self.stop().await;
+                    return Err(Failure::Cancelled);
+                }
+                length = read(&mut stdout, &mut first), if stdout.is_some() => match length {
+                    0 => stdout = None,
+                    length => hear(&first[..length]),
+                },
+                length = read(&mut stderr, &mut second), if stderr.is_some() => match length {
+                    0 => stderr = None,
+                    length => hear(&second[..length]),
+                },
+                ended = &mut self.exited, if status.is_none() => {
+                    status = Some(ended.unwrap_or_else(|error| Err(error.into())));
+                }
+                () = sleep(limit) => {
+                    if status.is_none() {
+                        self.stop().await;
+                        return Err(Failure::Timeout { output: last });
+                    }
+                    (stdout, stderr) = (None, None);
+                }
+            }
+        };
+        match end {
+            Some(Ok(status)) if status.success() => Ok(()),
+            end => Err(Failure::Failed {
+                output: last,
+                cause: match end {
+                    Some(Ok(status)) => describe(status),
+                    Some(Err(error)) => error.to_string(),
+                    None => String::new(),
+                },
+            }),
+        }
     }
 
     pub async fn finish(
@@ -208,6 +282,13 @@ impl Running {
             output: join_output(stdout, &stderr),
             cause,
         })
+    }
+}
+
+async fn read(pipe: &mut Option<impl AsyncRead + Unpin>, buffer: &mut [u8]) -> usize {
+    match pipe {
+        Some(pipe) => pipe.read(buffer).await.unwrap_or(0),
+        None => 0,
     }
 }
 

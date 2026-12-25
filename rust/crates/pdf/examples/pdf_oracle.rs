@@ -1,12 +1,15 @@
 //! Answers one question per line, for `compare/pdf.mjs`.
 
+use std::cell::RefCell;
 use std::fs;
 use std::io::{BufRead, Write, stdin, stdout};
 use std::path::Path;
 use std::time::Instant;
 
 use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
 use vietlatex_pdf::cache::{Limits, PdfCache};
+use vietlatex_pdf::engine::{Engine, Outcome, Settings};
 use vietlatex_pdf::window::{Bounds, check, default_size, title};
 
 fn main() {
@@ -30,6 +33,25 @@ fn bounds(value: &Value) -> Bounds {
         width: side("width"),
         height: side("height"),
     }
+}
+
+/// Reads a PDF with a reader that is installed already.
+fn read(folder: &Path, temporary: &Path, pages: u32) -> Value {
+    let engine = Engine::new(folder, temporary, Settings::default());
+    let progress = RefCell::new(Vec::new());
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let cancel = CancellationToken::new();
+    let say = |text| progress.borrow_mut().push(text);
+    let outcome = runtime.block_on(engine.read(b"%PDF-1.7", &cancel, say));
+    let pages_read = match outcome.unwrap() {
+        Outcome::Pages(pages) => json!(pages),
+        _ => json!(null),
+    };
+    let question = engine.question(pages).map(|question| question.message);
+    json!({ "pages": pages_read, "progress": progress, "question": question })
 }
 
 fn answer(question: &Value, cache: &mut PdfCache) -> Value {
@@ -60,6 +82,11 @@ fn answer(question: &Value, cache: &mut PdfCache) -> Value {
             let tasks: Vec<&str> = tasks.iter().filter_map(Value::as_str).collect();
             cache.retain(&tasks).unwrap();
             json!(null)
+        }
+        "read" => {
+            let pages = question["pages"].as_u64().unwrap() as u32;
+            let temporary = Path::new(text("temporary"));
+            read(Path::new(text("folder")), temporary, pages)
         }
         "title" => json!(title(text("text"))),
         "check" => json!(check(text("text").as_bytes()).err()),

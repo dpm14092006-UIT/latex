@@ -7,9 +7,21 @@ publish.workspace = true
 [lints]
 workspace = true
 
+# Stands in for the PDF reader and its installer in the tests.
+[[bin]]
+name = "fake-engine"
+path = "helper/main.rs"
+test = false
+
 [dependencies]
+regex = "1.13.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["native-tls"] }
 serde_json = "1.0.157"
+sha2 = "0.11.3"
+tempfile = "3"
+tokio = { version = "1.55.0", features = ["macros", "rt", "sync", "time"] }
+tokio-util = { version = "0.7.20", default-features = false }
 vietlatex-platform = { path = "../platform" }
 
 [dev-dependencies]
-tempfile = "3"
+tokio = { version = "1.55.0", features = ["io-util", "net", "rt-multi-thread"] }

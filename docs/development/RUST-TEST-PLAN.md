@@ -113,7 +113,14 @@ Lần đo đầu, Rust lưu 50 MB mất 247 ms: Windows ghi một khối lớn c
 
 **Chỗ cố ý khác bản JavaScript:** chỉ xóa bản sao tạm nằm ngay trong thư mục của lần chạy đó; lỗi ghi tệp nào cũng có câu tiếng Việt kèm tên tệp.
 
-**Chưa làm:** điều khiển cửa sổ PDF (P13) và bộ đọc PDF MinerU (`pdf-engine.cjs`).
+**Bộ đọc PDF giữ công thức (MinerU)** nằm ở `engine.rs`, chạy với chương trình giả thay cho `uv` và MinerU:
+
+- 6 test: đọc và dọn sạch, chương trình lỗi hoặc im lặng, kết quả hỏng, hủy rồi đọc lại, tệp không phải PDF, cài một lần và cài tiếp sau khi hỏng giữa chừng, hết chỗ trên ổ, sai mã kiểm tra, mất mạng. Thêm 2 test cho thanh tiến độ và mã kiểm tra của từng gói.
+- So với mã JavaScript của app trên kết quả và thanh tiến độ ngẫu nhiên (3 bộ số, 500 lượt đọc): 0 khác biệt.
+- Phần chạy tiến trình có thêm kiểu chờ lâu miễn là còn in ra chữ (`Running::follow`), kèm 3 test.
+- Test bắt được hai lỗi khi viết, đã sửa: chờ mãi sau khi chương trình kết thúc, và sập khi kết quả là một mảng JSON.
+
+**Chưa làm:** điều khiển cửa sổ PDF (P13). Chưa cài và chạy MinerU thật bằng bản Rust vì phải tải khoảng 1 GB.
 
 ### P12: Zotero, Gemini, bản cập nhật (một phần)
 
@@ -331,6 +338,12 @@ Tệp `compile.go`, `passes.go`.
 | `runXeLatex`, `runXdvipdfmx`, `runSandboxProgram` | Lỗi TeX trả 422 kèm dòng; vòng lặp vô hạn dừng ở 30 giây; thiếu gói; thiếu font; `xdvipdfmx` lỗi; chế độ docker tắt sẵn tiến trình khởi động trước | T S H |
 | `readCompiledPDF` | Không có tệp; rỗng; không phải PDF; 75 MiB và hơn | Đ |
 | `formatLatexError`, `logTail` | Log 32.000 byte cắt đúng ranh giới ký tự; lỗi nằm trong tệp con; dòng dài bị TeX ngắt; log không phải UTF-8 | Đ S F |
+
+**Cần làm trước khi thay Go:** nhánh `xây-dựng-database-rust` (commit `88b09f5`) cho bản Go nhận ảnh và tệp theo mã băm, `crates/compile` chưa có:
+
+- `images[].data` và `assets[].data` trong `POST /api/compile` có thể là `file:<sha256>`; base64 vẫn dùng được. Tra bộ đệm PDF trước; cần chạy XeLaTeX mà thiếu tệp thì trả 409 kèm `missing`.
+- `PUT /api/files/<sha256>` nhận byte thô, sai mã băm thì trả 400. Kho tạm giữ tối đa 96 MiB, bỏ tệp lâu không dùng trước.
+- Ca kiểm lấy từ `file_store_test.go`. Làm sau khi hai nhánh gộp, để `compare/compile.mjs` chạy cùng bản Go đó.
 
 ### P7. XeLaTeX khởi động sẵn
 

@@ -1153,8 +1153,13 @@ dependencies = [
 name = "vietlatex-pdf"
 version = "0.0.0"
 dependencies = [
+ "regex",
+ "reqwest",
  "serde_json",
+ "sha2",
  "tempfile",
+ "tokio",
+ "tokio-util",
  "vietlatex-platform",
 ]
 

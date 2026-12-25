@@ -1,13 +1,14 @@
 // Runs the app's JavaScript and the Rust port side by side on PDFs: the same
 // random steps on two cache folders, which must end up alike and be readable
-// by the other one, and the helpers of the PDF window.
+// by the other one, the helpers of the PDF window, and the reader with a
+// stand-in for MinerU.
 //   node compare/pdf.mjs [--cases=2000] [--seed=1] [--rounds=0]
 // `--rounds=N` measures large PDFs instead.
-// Build first: cargo build --release --examples
+// Build first: cargo build --release --bins --examples
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { createInterface } from 'node:readline'
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -21,6 +22,8 @@ import { performance } from 'node:perf_hooks'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(import.meta.url)
 const { createPdfCache } = require(join(root, '../electron/documents/pdf-cache.cjs'))
+const { createPdfEngine } = require(join(root, '../electron/documents/pdf-engine.cjs'))
+const native = require(join(root, `../electron/platform/${process.platform === 'win32' ? 'win' : 'mac'}/pdf-engine.cjs`))
 const { defaultBounds, pdfWindowTitle, restorableBounds, toPdfBytes } = require(join(root, '../electron/documents/pdf-window.cjs'))
 const option = (name, value) => Number(process.argv.find(arg => arg.startsWith(`--${name}=`))?.split('=')[1] ?? value)
 const cases = option('cases', 2000), rounds = option('rounds', 0)
@@ -131,6 +134,41 @@ async function windows() {
   console.log(`window: ${cases} titles, PDFs, places and sizes`)
 }
 
+async function reader() {
+  const folder = join(work, 'reader'), engine = join(folder, 'mineru-4.4.6'), temporary = join(work, 'temporary')
+  const { kit } = native.scripts(join(engine, 'venv'))
+  await mkdir(dirname(kit), { recursive: true })
+  await mkdir(temporary)
+  await copyFile(join(root, 'target/release', `fake-engine${process.platform === 'win32' ? '.exe' : ''}`), kit)
+  await writeFile(join(engine, 'ready.json'), '{}')
+  const value = depth => depth && random() < 0.6
+    ? random() < 0.5 ? Array.from({ length: Math.floor(random() * 4) }, () => value(depth - 1)) : Object.fromEntries(['image_base64', 'type', 'nội dung', 'blocks'].filter(() => random() < 0.5).map(name => [name, value(depth - 1)]))
+    : pick([null, true, 0, -3, 1.5, 'x', 'ế😀', ''])
+  const page = () => pick([value(3), { page_idx: pick([0, 7, -1, 1.5, '2', null, 1e20]), blocks: value(3) }, { page_idx: 2, blocks: value(4) }])
+  const bar = () => pick(['Layout Predict', 'MFR Predict', 'OCR-det', 'OCR-rec', 'ocr-det', 'Other']) + pick([': ', ':', ' ', ':\r', ':\n']) + pick(['50%|## | 4/8 [00:02', '1/2 3/4 [', '10/12', '| 007/9 [x', 'ế 1/1 [']) + pick(['', '\r', '\n'])
+  const total = Math.ceil(cases / 20)
+  let read = 0
+  for (let index = 0; index < total; index++) {
+    const result = pick([{ pages: Array.from({ length: Math.floor(random() * 4) }, page) }, { pages: [page()] }, { pages: value(2) }, value(2)])
+    const text = random() < 0.1 ? pick(['', '{', 'fail parse', '\ufeff{"pages":[]}', '{"pages":[]} x']) : JSON.stringify(result)
+    const bars = Array.from({ length: 1 + Math.floor(random() * 4) }, bar).join('')
+    await writeFile(join(engine, 'behave'), text)
+    await writeFile(join(engine, 'bars'), bars)
+    const pages = pick([1, 30, 31, 36, 37, 1000]), progress = []
+    let question = null
+    const log = console.error
+    console.error = () => {}
+    const script = createPdfEngine({ directory: folder, temporary, fetch: null, ask: async asked => { question = asked.message; return 0 }, onProgress: said => progress.push(said) })
+    const found = await script.read(Buffer.from('%PDF-1.7'), pages)
+    console.error = log
+    if (found.pages) read++
+    const expected = { pages: found.pages ? found.pages.map(item => ({ ...item, blocks: item.blocks ?? null })) : null, progress, question }
+    same('read', { text, bars, pages }, expected, await rust('read', { folder, temporary, pages }))
+  }
+  same('temporary files', {}, [], await readdir(temporary))
+  console.log(`reader: ${total} results, ${read} of them pages`)
+}
+
 async function measure() {
   const median = list => list.sort((a, b) => a - b)[list.length >> 1].toFixed(1)
   const key = 'a'.repeat(64)
@@ -178,6 +216,7 @@ try {
   else {
     await cache()
     await windows()
+    await reader()
     console.log(differences ? `${differences} differences` : 'no differences')
   }
 } finally {
