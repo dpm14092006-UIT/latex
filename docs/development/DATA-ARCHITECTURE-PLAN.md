@@ -265,9 +265,9 @@ Lớp vỏ: Electron hôm nay (gọi tiến trình kho Rust), Tauri sau này (g�
 
 **Một tệp duy nhất là điểm yếu mới.** Trước đây hỏng một tệp còn 41 tệp khác. Vì vậy:
 
-- mỗi ngày một bản sao đầy đủ bằng `VACUUM INTO` vào `backups/studio-<ngày>.db`, giữ 7 bản; bản của hôm nay được làm mới sau mỗi 10 phút có lưu (84 ms cho 11 MB);
+- mỗi ngày một bản sao đầy đủ bằng `VACUUM INTO` vào `backups/studio-<ngày>.db`, giữ 7 bản; bản của hôm nay được làm mới sau mỗi 10 phút có lưu (84 ms cho 11 MB), thưa hơn khi kho lớn;
 - `quick_check` lúc mở app, mỗi ngày một lần, sau phiên không đóng sạch, hoặc khi nạp thấy dữ liệu hỏng; và kiểm bản sao ngay sau khi tạo;
-- CSDL hỏng thì lấy bản sao mới nhất còn tốt, cùng cả lịch sử trong đó, rồi lấy tiếp phần mới hơn từ `workspace-v1.json` nếu có. Trường hợp xấu nhất mất tối đa 10 phút gõ;
+- CSDL hỏng thì lấy bản sao mới nhất còn tốt, cùng cả lịch sử trong đó, rồi lấy tiếp phần mới hơn từ `workspace-v1.json` nếu có. Trường hợp xấu nhất mất phần gõ từ bản sao gần nhất: tối đa 10 phút với kho cỡ 11 MB;
 - bản sao chỉ được coi là có khi đã đồng bộ xuống đĩa và đổi tên xong, như cách làm hiện nay.
 
 **Thư mục mạng và thư mục đồng bộ đám mây.** `user-data-location.json` cho phép đặt dữ liệu ở bất kỳ đâu. WAL không chạy đúng trên ổ mạng vì cần tệp `-shm` dùng chung bộ nhớ. Kho đặt `locking_mode=EXCLUSIVE` trước lần đọc đầu tiên, nên SQLite không tạo tệp đó nữa; không cần dò loại ổ. Máy thứ hai mở cùng thư mục được báo tệp đang bị khóa và dừng, thay vì cùng ghi. Đã thử qua SMB (`\\localhost`) trên Windows: trọn bộ kiểm thử kho đạt, gồm 60 lần tắt đột ngột; một lần lưu mất 1,7 ms so với 1,3 ms trên ổ trong máy. Chưa thử với một máy chủ khác thật sự, và chưa thử OneDrive hay iCloud.
@@ -440,6 +440,11 @@ Với 10 tài liệu thì không đổi đáng kể (17 ms). Trang vẫn nạp n
 Kho 162 MB (100 tài liệu, 400 ảnh, 40 bản lưu): bước mở kho giảm từ 424–436 ms xuống 36–41 ms, lần đầu trong ngày 188 ms. Trước đó mỗi lần mở đều đọc mọi trang của tệp, quét toàn bộ lịch sử để tìm ảnh thừa và băm lại `workspace-v1.json`. Tệp JSON giờ được nhận ra bằng dung lượng và giờ sửa; hai giá trị đó khác mới phải băm.
 
 Đổi lại, một trang hỏng mà việc mở và nạp không đụng tới có thể một ngày sau mới bị phát hiện. Hỏng ở phần được nạp thì vẫn phát hiện ngay, và kho tự lấy lại từ bản sao gần nhất.
+
+Hai việc khác cũng lớn dần theo dung lượng, đo với cùng kho 162 MB:
+
+- **Tệp JSON kiểu cũ ghi lúc đóng** mất 1,4–2,0 giây vì chứa mọi ảnh dạng base64. Nội dung không đổi so với lần ghi trước (không tính giờ lưu) thì bỏ qua, còn 65 ms. Có sửa thì vẫn phải ghi, cho tới khi hết hai bản phát hành cần đường lui.
+- **Bản sao định kỳ** mất 1,15 giây và lần lưu phải chờ. Khoảng cách giữa hai bản giờ ít nhất gấp 1.000 lần thời gian sao: kho 11 MB vẫn 10 phút, kho 162 MB khoảng 19 phút.
 
 ### Cần sửa trong kế hoạch Rust
 

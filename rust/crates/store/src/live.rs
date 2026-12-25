@@ -23,6 +23,8 @@ use crate::store::Store;
 const KNOWN_FILE: &str = "older.workspace";
 /// Its size and time, which say without reading it that nothing changed.
 const KNOWN_STAMP: &str = "older.workspace.stamp";
+/// The hash of what it says, apart from the time of saving.
+const KNOWN_CONTENT: &str = "older.workspace.content";
 /// When every page was last read, in milliseconds.
 const CHECKED: &str = "store.checked";
 const CHECK_EVERY_MS: i64 = 24 * 60 * 60 * 1000;
@@ -269,7 +271,9 @@ impl Store {
     fn remember(&self, path: &Path, hash: Option<Hash>) -> Result<()> {
         let hash = hash.map_or("null".into(), |hash| json::quote(&hash.to_string()));
         self.set(KNOWN_FILE, &hash)?;
-        self.set(KNOWN_STAMP, &stamp(path)?)
+        self.set(KNOWN_STAMP, &stamp(path)?)?;
+        // Known only for a file this version wrote.
+        self.set(KNOWN_CONTENT, "null")
     }
 
     fn set(&self, key: &str, value: &str) -> Result<()> {
@@ -294,13 +298,26 @@ impl Store {
     }
 
     /// Leaves the current state where an older version of the app looks for it.
+    /// The file holds every picture in base64, so it is written only when
+    /// something other than the time of saving changed.
     pub fn export_for_older(&self, folder: &Path) -> Result<()> {
         if self.is_empty()? {
             return Ok(());
         }
         let main = folder.join(WORKSPACE_NAME);
+        let (mut text, _) = self.light_workspace()?;
+        if let Some(time) = self.setting("workspace.savedAt")? {
+            text = text.replacen(&format!("\"savedAt\":{time}"), "", 1);
+        }
+        let content = json::quote(&Hash::of(text.as_bytes()).to_string());
+        if self.setting(KNOWN_CONTENT)?.as_ref() == Some(&content)
+            && self.setting(KNOWN_STAMP)? == Some(stamp(&main)?)
+        {
+            return Ok(());
+        }
         let hash = self.export_named(&main)?;
-        self.remember(&main, Some(hash))
+        self.remember(&main, Some(hash))?;
+        self.set(KNOWN_CONTENT, &content)
     }
 }
 

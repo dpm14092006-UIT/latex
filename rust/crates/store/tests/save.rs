@@ -134,8 +134,24 @@ fn an_older_app_can_take_turns_with_the_database() {
     store.export_for_older(folder).unwrap();
     store.close().unwrap();
     assert_eq!(read(&main), second);
-    let (store, event) = open_folder(folder, false, NOW).unwrap();
+    let (mut store, event) = open_folder(folder, false, NOW).unwrap();
     assert_eq!((event, backups()), (Event::Ready, 0));
+
+    // Saved again without a change: the file is left alone, until it is gone.
+    save(&mut store, &workspace("02:30", json!([task("a", "2")]))).unwrap();
+    store.export_for_older(folder).unwrap();
+    assert_eq!(read(&main), second);
+    fs::remove_file(&main).unwrap();
+    store.export_for_older(folder).unwrap();
+    assert_eq!(read(&main), workspace("02:30", json!([task("a", "2")])));
+    save(&mut store, &second).unwrap();
+    store.export_for_older(folder).unwrap();
+    save(&mut store, &workspace("02:40", json!([task("b", "2")]))).unwrap();
+    store.export_for_older(folder).unwrap();
+    assert_eq!(read(&main)["projects"][0]["tasks"][0]["id"], "b");
+    save(&mut store, &second).unwrap();
+    store.export_for_older(folder).unwrap();
+    assert_eq!(read(&main), second);
     drop(store);
 
     // The older app saved something newer.

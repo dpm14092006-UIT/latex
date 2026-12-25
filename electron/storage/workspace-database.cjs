@@ -12,7 +12,7 @@ function createWorkspaceDatabase({ client, files, journal }) {
   let told = null
   let writes = Promise.resolve()
   let lastSnapshot = 0
-  let lastCopy = Date.now()
+  let lastCopy = Date.now(), copyInterval = COPY_INTERVAL_MS
   let importing = Promise.resolve()
   let closing = false
 
@@ -74,13 +74,20 @@ function createWorkspaceDatabase({ client, files, journal }) {
     return Date.now()
   }
 
+  // A save waits while the database is copied, and a large one takes longer and
+  // wears the disk more. So copying never takes more than a thousandth of the time.
+  async function copy() {
+    const started = Date.now(), before = lastCopy
+    lastCopy = await keep({ action: 'copy' }, copyInterval, lastCopy)
+    if (lastCopy !== before) copyInterval = Math.max(COPY_INTERVAL_MS, 1000 * (Date.now() - started))
+  }
+
   async function saveNow(text, whole) {
     if (active) {
       try {
         // The state this save replaces.
         lastSnapshot = await keep({ action: 'snapshot', reason: 'auto' }, SNAPSHOT_INTERVAL_MS, lastSnapshot)
         const { value } = await client.request({ action: 'save', whole }, Buffer.from(text, 'utf8'))
-        const copy = async () => { lastCopy = await keep({ action: 'copy' }, COPY_INTERVAL_MS, lastCopy) }
         void copy()
         return { saved: true, stored: value.stored, revisions: value.revisions }
       } catch (error) {
