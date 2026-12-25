@@ -321,3 +321,72 @@ fn ignores_documents_that_are_not_well_formed() {
         r#"<!DOCTYPE a [<!ENTITY x "xx"><!ENTITY y "&x;&x;">]><a><bookmarkStart name="&y;"/></a>"#;
     assert_eq!(scanned(bomb), None);
 }
+
+/// One stored file whose sizes and place are only in the ZIP64 records.
+/// `extra` is what its extra field holds, `locator` changes the locator.
+fn zip64(extra: &[u8], locator: impl Fn(&mut Vec<u8>)) -> Vec<u8> {
+    let mut archive = zip(&[File {
+        method: 0,
+        ..file("a", b"data")
+    }]);
+    let end = archive.len() - 22;
+    let start = 30 + 1 + 4;
+    let mut directory = archive[start..end].to_vec();
+    directory[20..28].fill(0xff);
+    directory[42..46].fill(0xff);
+    directory[30] = extra.len() as u8;
+    directory.extend(extra);
+    archive.truncate(start);
+    archive.extend(&directory);
+    let record = archive.len() as u64;
+    archive.extend(b"PK\x06\x06");
+    archive.extend([0; 28]);
+    for value in [1, directory.len() as u64, start as u64] {
+        archive.extend(value.to_le_bytes());
+    }
+    let mut place = b"PK\x06\x07\0\0\0\0".to_vec();
+    place.extend(record.to_le_bytes());
+    place.extend([1, 0, 0, 0]);
+    locator(&mut place);
+    archive.extend(place);
+    archive.extend(b"PK\x05\x06\0\0\0\0");
+    archive.extend([0xff; 12]);
+    archive.extend([0, 0]);
+    archive
+}
+
+#[test]
+fn reads_zip64() {
+    let sizes = [4_u64, 4, 0].map(u64::to_le_bytes).concat();
+    let field = |tag: u8, data: &[u8]| [&[tag, 0, data.len() as u8, 0], data].concat();
+    // Other fields come before it.
+    let extra = [field(9, b"other"), field(1, &sizes)].concat();
+    assert_eq!(check(&zip64(&extra, |_| {})), Ok(1));
+    for extra in [
+        vec![],
+        field(9, &sizes),
+        field(1, &sizes[..20]),
+        extra[..12].to_vec(),
+    ] {
+        assert_eq!(check(&zip64(&extra, |_| {})), Err(INVALID), "{extra:?}");
+    }
+    let extra = field(1, &sizes);
+    for (position, value) in [
+        (0, 0),
+        (4, 1),
+        (8, 0),
+        (9, 9),
+        (15, 0xff),
+        (15, 0x7f),
+        (16, 2),
+    ] {
+        let archive = zip64(&extra, |locator| locator[position] = value);
+        assert_eq!(check(&archive), Err(INVALID), "{position}");
+    }
+    let far = [4_u64, 4, 1 << 40].map(u64::to_le_bytes).concat();
+    let unreadable = Err(Some("Không đọc được gói Word."));
+    assert_eq!(check(&zip64(&field(1, &far), |_| {})), unreadable);
+    let huge = [u64::MAX, 4, 0].map(u64::to_le_bytes).concat();
+    let size = Err(Some("Gói Word vượt quá dung lượng giải nén 64 MB."));
+    assert_eq!(check(&zip64(&field(1, &huge), |_| {})), size);
+}

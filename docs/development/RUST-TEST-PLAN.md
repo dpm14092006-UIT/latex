@@ -82,13 +82,15 @@ Gồm cả `runCommand`, `runCommandWithLimit`, `Write`, `joinOutput` chuyển t
 
 | Kiểm tra trên Windows | Kết quả |
 |---|---|
-| Test riêng của phần này | 23 test: gói ZIP hỏng ở từng bit, cắt ở từng byte, bom nén, tên tệp nguy hiểm, 300 và 301 tệp, đúng và quá từng giới hạn ảnh, mã thô lồng 200 lớp, dừng giữa chừng, DOI với máy chủ giả (chuyển hướng, trả lời chậm, quá dài, cụt) |
+| Test riêng của phần này | 24 test: gói ZIP (cả ZIP64) hỏng ở từng bit, cắt ở từng byte, bom nén, tên tệp nguy hiểm, 300 và 301 tệp, đúng và quá từng giới hạn ảnh, mã thô lồng 200 lớp, dừng giữa chừng, DOI với máy chủ giả (chuyển hướng, trả lời chậm, quá dài, cụt) |
 | 47 lượt chuyển đổi với Pandoc 3.11 thật | 0 khác biệt; tệp Word xuất ra giống từng byte, rồi nhập lại cũng giống |
 | So function với Go | 600 gói ZIP, 300 tài liệu Word, 300 bản xuất, 300 DOI, 300 mục BibTeX: 0 khác biệt |
 
-Bộ đọc ZIP tự viết theo cách Go đọc: thư viện `zip` chỉ giữ một tệp cho mỗi tên nên không phát hiện được gói có tên trùng. DOI thật trên mạng chưa thử.
+Độ phủ của P5–P9: 91–99% dòng ở từng tệp; bộ đọc ZIP 78% trước khi thêm test ZIP64. Chưa phủ: không tạo được thư mục tạm, không đọc được PDF vừa tạo.
 
-**Chỗ cố ý khác bản Go:** cấu trúc lồng quá 1.000 lớp bị từ chối (Go: 10.000). Khi nhập Word lỗi, câu báo "không tạo được thư mục tạm" dùng chung một câu. Hai mục trùng lỗi thì Go báo ngẫu nhiên một, Rust luôn báo mục đầu.
+Bộ đọc ZIP tự viết theo cách Go đọc: thư viện `zip` chỉ giữ một tệp cho mỗi tên nên không phát hiện được gói có tên trùng. Đã tra thử bốn DOI thật ở cả hai bản: kết quả giống nhau.
+
+**Chỗ cố ý khác bản Go:** DOI của arXiv, Zenodo và Figshare tra được. doi.org nay chuyển chúng sang `data.crosscite.org`, máy này không có trong danh sách cho phép của Go, nên **app đã phát hành luôn báo "Không kết nối được doi.org"** với các DOI đó. cấu trúc lồng quá 1.000 lớp bị từ chối (Go: 10.000). Khi nhập Word lỗi, câu báo "không tạo được thư mục tạm" dùng chung một câu. Hai mục trùng lỗi thì Go báo ngẫu nhiên một, Rust luôn báo mục đầu.
 
 ### Rust so với Go: tốc độ và bộ nhớ
 

@@ -25,11 +25,13 @@ const MAX_RECORD: usize = 4 << 20;
 const MAX_REDIRECTS: usize = 5;
 const USER_AGENT: &str = "VietLaTeXStudio (citation lookup)";
 /// The only hosts a lookup may be redirected to.
-const RESOLVERS: [&str; 9] = [
+const RESOLVERS: [&str; 10] = [
     "doi.org",
     "dx.doi.org",
     "api.crossref.org",
     "data.crossref.org",
+    // DataCite, for arXiv and Zenodo among others.
+    "data.crosscite.org",
     "data.datacite.org",
     "api.datacite.org",
     "data.jalc.org",
