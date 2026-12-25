@@ -35,7 +35,7 @@ contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
     cancel: () => ipcRenderer.invoke('ai:cancel'),
   }),
   loadWorkspace: () => ipcRenderer.invoke('workspace:load'),
-  saveWorkspace: workspace => ipcRenderer.invoke('workspace:save', workspace),
+  saveWorkspace: (text, options) => ipcRenderer.invoke('workspace:save', text, options),
   updates: Object.freeze({
     status: () => ipcRenderer.invoke('update:status'),
     check: () => ipcRenderer.invoke('update:check'),

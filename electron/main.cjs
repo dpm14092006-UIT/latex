@@ -4,7 +4,9 @@ const { basename, isAbsolute, join, resolve } = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { APP_HOST, APP_SCHEME, createRendererProtocolHandler, isTrustedDevRendererUrl } = require('./app/app-protocol.cjs')
 const { createWorkspaceStore } = require('./storage/workspace-store.cjs')
-const { createRecoveryJournal, hasTransientWorkspaceReadFailure } = require('./storage/recovery-journal.cjs')
+const { createWorkspaceDatabase } = require('./storage/workspace-database.cjs')
+const { createDatabaseClient } = require('./storage/database-client.cjs')
+const { createRecoveryJournal } = require('./storage/recovery-journal.cjs')
 const { writePdfFile } = require('./documents/pdf-file.cjs')
 const { createSpellcheckStore } = require('./storage/spellcheck-store.cjs')
 const { createGemini } = require('./integrations/gemini.cjs')
@@ -32,7 +34,7 @@ const usesBuiltRenderer = () => app.isPackaged || !process.env.ELECTRON_RENDERER
 let mainWindow
 const compileControllers = new Map()
 let workspaceStore
-let recoveryJournal
+let workspaceDatabase
 let spellcheckStore
 let gemini
 let backend
@@ -189,7 +191,7 @@ async function shutdownApplication() {
     await closeMainWindow()
     // Wait for queued workspace writes (a save can arrive after the close flush)
     // and stop every service even if one of them fails.
-    const results = await Promise.allSettled([workspaceStore?.whenIdle(), recoveryJournal?.whenIdle(), spellcheckStore?.whenIdle(), gemini?.whenIdle(), pdfEngine?.whenIdle(), backend?.stop()])
+    const results = await Promise.allSettled([workspaceDatabase?.close(), spellcheckStore?.whenIdle(), gemini?.whenIdle(), pdfEngine?.whenIdle(), backend?.stop()])
     for (const result of results) if (result.status === 'rejected') console.error('Không thể dừng dịch vụ sạch sẽ:', result.reason)
   }).finally(() => {
     allowApplicationQuit = true
@@ -248,14 +250,7 @@ function registerNativeActions() {
   })
   ipcMain.handle('workspace:load', async event => {
     assertTrustedSender(event)
-    let workspace
-    try { workspace = await workspaceStore.load() } catch (error) {
-      if (hasTransientWorkspaceReadFailure(error)) throw error
-      const recovered = await recoveryJournal?.recover(null)
-      if (!recovered) throw error
-      return { ...recovered, recoveryMessage: `${recovered.recoveryMessage} Bản dữ liệu chính không đọc được và được giữ nguyên để kiểm tra.` }
-    }
-    const current = recoveryJournal ? await recoveryJournal.recover(workspace) : workspace
+    const current = await workspaceDatabase.load()
     followTheme(current)
     if (Array.isArray(current?.projects)) {
       void pdfCache?.retain(current.projects.flatMap(project => (project?.tasks ?? []).map(task => task?.id)))
@@ -263,10 +258,11 @@ function registerNativeActions() {
     }
     return current
   })
-  ipcMain.handle('workspace:save', async (event, workspace) => {
+  ipcMain.handle('workspace:save', async (event, text, { whole, theme } = {}) => {
     assertTrustedSender(event)
-    followTheme(workspace)
-    return recoveryJournal.save(workspace, value => workspaceStore.save(value))
+    if (typeof text !== 'string') throw new Error('Dữ liệu tiến trình không hợp lệ.')
+    followTheme({ theme })
+    return workspaceDatabase.save(text, whole === true)
   })
   // ipcMain.on listeners have no caller to reject to: throwing here would be an
   // uncaught exception in the main process, so untrusted messages are ignored.
@@ -434,8 +430,8 @@ async function createMainWindow() {
   }
 }
 
-function goBackendExecutable() {
-  const executable = process.platform === 'win32' ? 'vietlatex-backend.exe' : 'vietlatex-backend'
+function nativeProgram(name) {
+  const executable = process.platform === 'win32' ? `${name}.exe` : name
   if (app.isPackaged) return join(process.resourcesPath, 'backend', executable)
   return join(app.getAppPath(), 'build', 'backend', executable)
 }
@@ -451,7 +447,7 @@ async function startBackend() {
     })
     return
   }
-  const executable = goBackendExecutable()
+  const executable = nativeProgram('vietlatex-backend')
   if (!existsSync(executable)) {
     throw new Error(`Không tìm thấy backend Go: ${executable}. Hãy chạy npm run backend:build rồi mở lại ứng dụng.`)
   }
@@ -508,8 +504,12 @@ else {
 Bạn vẫn có thể soạn thảo; biên dịch PDF sẽ thử khởi động lại backend.`)
       })
       traceStartup('backend-spawned')
-      workspaceStore = createWorkspaceStore(app)
-      recoveryJournal = createRecoveryJournal(app)
+      workspaceStore = createWorkspaceStore(app, { exportTo: path => workspaceDatabase.exportTo(path) })
+      workspaceDatabase = createWorkspaceDatabase({
+        client: createDatabaseClient({ executable: nativeProgram('vietlatex-store'), folder: app.getPath('userData') }),
+        files: workspaceStore,
+        journal: createRecoveryJournal(app),
+      })
       spellcheckStore = createSpellcheckStore(app.getPath('userData'))
       // Desktop tests point the assistant at a local mock; packaged builds always use Google.
       const testGeminiApi = !app.isPackaged && /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.VIETLATEX_TEST_GEMINI_API || '') ? process.env.VIETLATEX_TEST_GEMINI_API : undefined

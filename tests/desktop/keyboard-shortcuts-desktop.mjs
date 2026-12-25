@@ -73,7 +73,7 @@ try {
   const version = await page.evaluate(async () => (await window.desktopAPI.environment()).version)
   assert.equal(version, JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version)
   assert.deepEqual(errors, [])
-  const stored = JSON.parse(await readFile(join(profile, 'workspace-v1.json'), 'utf8'))
+  const stored = await page.evaluate(() => window.desktopAPI.loadWorkspace())
   assert.ok(JSON.stringify(stored).includes('Phím tắt chạy trên ứng dụng desktop'))
   const report = { passed: true, version, executable, temporaryProfile: true, formatting: true, save: true, helpButtonAndF1: true, formulaShortcut: true, pageErrors: errors }
   await writeFile(join(output, 'report.json'), JSON.stringify(report, null, 2)+'\n')

@@ -119,11 +119,12 @@ fn answer(
             Ok(json!({"stored": stored}))
         }
         Request::Export { path } => {
-            if !store.is_empty()? {
+            let written = !store.is_empty()?;
+            if written {
                 store.export_file(&path)?;
                 store.release_memory()?;
             }
-            Ok(json!({}))
+            Ok(json!({"written": written}))
         }
         Request::Close => {
             let result = store.export_for_older(folder);

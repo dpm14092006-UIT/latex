@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { createWorkspaceChanges } from '../../services/workspace/WorkspaceChanges.js'
 import { updateWorkspaceTask, writeWorkspaceData } from '../../services/workspace/WorkspaceData.js'
 
 // ProseMirror replaces the root node on every document edit. Selection and
@@ -44,6 +45,8 @@ export function useWorkspacePersistence({
   const workspaceDirtyRef = useRef(false)
   const workspaceWriteQueueRef = useRef(Promise.resolve())
   const preferences = useRef({})
+  const changesRef = useRef(null)
+  changesRef.current ??= createWorkspaceChanges()
   const persistWorkspaceRef = useRef(null)
   persistWorkspaceRef.current = force => {
     const save = async () => {
@@ -75,7 +78,7 @@ export function useWorkspacePersistence({
       }
       let nativeSaved = false
       if (window.desktopAPI?.saveWorkspace) {
-        try { nativeSaved = (await window.desktopAPI.saveWorkspace(workspace))?.saved === true }
+        try { nativeSaved = (await changesRef.current.save(workspace, window.desktopAPI.saveWorkspace))?.saved === true }
         catch (error) { console.error('Không thể ghi bản sao tiến trình cục bộ:', error) }
       }
       const preference = (key, value, json = true) => {

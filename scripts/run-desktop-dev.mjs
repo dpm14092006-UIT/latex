@@ -3,12 +3,14 @@ import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
-const build = spawn(process.execPath, [join(root, 'scripts', 'build-backend.mjs')], { cwd: root, stdio: 'inherit' })
-const buildCode = await new Promise((done, reject) => {
-  build.once('error', reject)
-  build.once('exit', code => done(code ?? 1))
-})
-if (buildCode !== 0) process.exit(buildCode)
+for (const script of ['build-backend.mjs', 'build-store.mjs']) {
+  const build = spawn(process.execPath, [join(root, 'scripts', script)], { cwd: root, stdio: 'inherit' })
+  const code = await new Promise((done, reject) => {
+    build.once('error', reject)
+    build.once('exit', code => done(code ?? 1))
+  })
+  if (code !== 0) process.exit(code)
+}
 
 const children = new Set()
 function start(command, args) {

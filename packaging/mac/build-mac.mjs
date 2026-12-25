@@ -17,7 +17,10 @@ for (const binary of ['tools/pandoc/pandoc', 'tools/tex/bin/universal-darwin/xet
   for (const arch of ['x86_64', 'arm64']) await run('/usr/bin/lipo', [join(root, binary), '-verify_arch', arch])
 }
 await node('scripts/build-backend.mjs', ['--universal'])
-for (const arch of ['x86_64', 'arm64']) await run('/usr/bin/lipo', [join(root, 'build', 'backend', 'vietlatex-backend'), '-verify_arch', arch])
+await node('scripts/build-store.mjs', ['--universal', '--required'])
+for (const program of ['vietlatex-backend', 'vietlatex-store']) {
+  for (const arch of ['x86_64', 'arm64']) await run('/usr/bin/lipo', [join(root, 'build', 'backend', program), '-verify_arch', arch])
+}
 await run(process.execPath, [join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'build'], { ...process.env, BUILD_DESKTOP_APP: 'true' })
 const builderEnv = { ...process.env }
 for (const key of ['CSC_LINK', 'CSC_NAME', 'CSC_KEY_PASSWORD']) if (!builderEnv[key]?.trim()) delete builderEnv[key]

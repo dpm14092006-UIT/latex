@@ -19,8 +19,8 @@ try {
     localStorage.setItem('latex-pdf-batch-mode','manual')
     globalThis.desktopAPI = {
       loadWorkspace: async () => JSON.parse(sessionStorage.getItem('mock-snapshot')) || initial,
-      saveWorkspace: async value => {
-        sessionStorage.setItem('mock-snapshot',JSON.stringify(value))
+      saveWorkspace: async text => {
+        sessionStorage.setItem('mock-snapshot',text)
         return { saved:true }
       },
       onFlushBeforeClose: () => () => {},

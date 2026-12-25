@@ -6,6 +6,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 export async function buildDesktop() {
   for (const args of [
     [join(root, 'scripts/build-backend.mjs')],
+    [join(root, 'scripts/build-store.mjs')],
     [join(root, 'node_modules/vite/bin/vite.js'), 'build'],
   ]) {
     await new Promise((done, reject) => {

@@ -94,7 +94,7 @@ try {
   await writeFile(join(output, 'runtime.json'), JSON.stringify({ protocol: new URL(page.url()).protocol, dictionaries: metadata.dictionaries, packagedExecutable: Boolean(process.env.DESKTOP_EXE) }, null, 2))
   const saveDeadline = Date.now() + 10_000
   while (Date.now() < saveDeadline) {
-    const snapshot = JSON.parse(await readFile(join(userData, 'workspace-v1.json'), 'utf8'))
+    const snapshot = await page.evaluate(() => window.desktopAPI.loadWorkspace())
     if (snapshot.projects[0].tasks[0].settings.spellcheck.locale === 'en-GB') break
     await delay(100)
   }
