@@ -37,6 +37,8 @@ fn rewrite<W: Write>(
     let mut text = Vec::new();
     let mut plain = Vec::new();
     let mut field = None;
+    let mut last = b',';
+    let mut space = false;
     loop {
         // Between strings.
         let chunk = input.fill_buf()?;
@@ -48,7 +50,10 @@ fn rewrite<W: Write>(
         plain.clear();
         for &byte in outside {
             match byte {
-                b' ' | b'\t' | b'\r' | b'\n' => continue,
+                b' ' | b'\t' | b'\r' | b'\n' => {
+                    space = true;
+                    continue;
+                }
                 b':' => {
                     field = match text.as_slice() {
                         b"src" => Some(Field::Src),
@@ -58,7 +63,12 @@ fn rewrite<W: Write>(
                 }
                 _ => field = None,
             }
+            // "1 2" is damaged and must not turn into 12.
+            if space && !b"{}[]:,".contains(&last) && !b"{}[]:,".contains(&byte) {
+                plain.push(b' ');
+            }
             plain.push(byte);
+            (last, space) = (byte, false);
         }
         output.write_all(&plain)?;
         let used = outside.len() + usize::from(quote.is_some());
@@ -67,6 +77,7 @@ fn rewrite<W: Write>(
             continue;
         }
 
+        (last, space) = (b'"', false);
         text.clear();
         read_string(&mut input, &mut text)?;
         let converted = match field.take() {

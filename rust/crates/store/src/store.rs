@@ -56,14 +56,15 @@ impl Store {
             // SQLite ignores these two, silently, once the first page exists.
             db.execute_batch("PRAGMA page_size = 8192; PRAGMA auto_vacuum = INCREMENTAL;")?;
         }
-        // The cache holds 1 MiB instead of 2: every query here is short, and
-        // the system already caches the file. The log is folded in every 2 MiB.
+        // A cache of 256 KiB instead of 2 MiB measured just as fast here: every
+        // query is short, and the system already caches the file. The log is
+        // folded in every 2 MiB.
         db.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = FULL;
              PRAGMA fullfsync = ON;
              PRAGMA checkpoint_fullfsync = ON;
-             PRAGMA cache_size = -1024;
+             PRAGMA cache_size = -256;
              PRAGMA wal_autocheckpoint = 256;
              PRAGMA journal_size_limit = 4194304;",
         )?;

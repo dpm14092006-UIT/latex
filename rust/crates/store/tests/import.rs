@@ -126,6 +126,16 @@ fn a_workspace_comes_back_the_same() {
 }
 
 #[test]
+fn spaces_between_the_parts_do_not_matter() {
+    let original = workspace("2026-12-26T01:02:03.004Z");
+    let folder = tempfile::tempdir().unwrap();
+    let mut store = open(folder.path());
+    let pretty = serde_json::to_string_pretty(&original).unwrap();
+    store.import_workspace(pretty.as_bytes(), NOW).unwrap();
+    assert_eq!(exported(&store), original);
+}
+
+#[test]
 fn unusual_values_are_kept_word_for_word() {
     let mut odd = workspace("2026-12-26T01:02:03.004Z");
     let project = &mut odd["projects"][0];
@@ -223,6 +233,11 @@ fn damaged_files_are_refused_and_change_nothing() {
     inputs.push(format!("{good}}}").into_bytes());
     inputs.push(format!("\u{feff}{good}").into_bytes());
     inputs.push(vec![0; 4096]);
+    inputs.push(
+        good.replace("\"version\":1", "\"version\":1 2")
+            .into_bytes(),
+    );
+    inputs.push(good.replace("true", "tr ue").into_bytes());
     let mut not_text = good.clone().into_bytes();
     let at = good.find("Luận").unwrap() + 3;
     not_text[at] = 0xff;

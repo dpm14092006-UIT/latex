@@ -22,7 +22,7 @@ const size = path => readdirSync(path, { recursive: true, withFileTypes: true })
 const median = values => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
 const combine = runs => Array.isArray(runs[0]) ? runs[0].map((_, index) => median(runs.map(run => run[index]))) : median(runs)
 
-const cases = engines.filter(engine => existsSync(join(bin, engine + suffix))).flatMap(engine => [1, 10].flatMap(scale => (engine === 'lmdb' ? [null] : [null, 1024]).map(cache => ({ engine, scale, cache, runs: [] }))))
+const cases = engines.filter(engine => existsSync(join(bin, engine + suffix))).flatMap(engine => [1, 10].flatMap(scale => (engine === 'lmdb' ? [null] : engine === 'sqlite' ? [null, 1024, 256] : [null, 1024]).map(cache => ({ engine, scale, cache, runs: [] }))))
 for (let round = 0; round < rounds; round += 1) for (const item of cases) {
   const folder = mkdtempSync(join(tmpdir(), 'vietlatex-engine-'))
   const env = { ...process.env, ...item.cache ? { ENGINE_CACHE_KIB: String(item.cache) } : {} }

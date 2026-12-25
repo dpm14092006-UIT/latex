@@ -3,26 +3,26 @@
 //! and times, never content.
 //!   cargo run --release --example roundtrip -- <data folder> [database to keep]
 
-use std::io::{BufReader, Write};
+use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 use std::{env, fs};
 
 use vietlatex_store::{Store, StoreError};
 
-/// Checks bytes against the original as they come.
-struct Compare<'a> {
-    rest: &'a [u8],
+/// Checks bytes against the original file as they come.
+struct Compare {
+    original: BufReader<fs::File>,
     equal: bool,
 }
 
-impl Write for Compare<'_> {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.equal &= self.rest.starts_with(bytes);
-        self.rest = self.rest.get(bytes.len()..).unwrap_or_default();
+impl Write for Compare {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let mut expected = vec![0; bytes.len()];
+        self.equal &= self.original.read_exact(&mut expected).is_ok() && expected == bytes;
         Ok(bytes.len())
     }
-    fn flush(&mut self) -> std::io::Result<()> {
+    fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
 }
@@ -65,13 +65,15 @@ fn main() -> Result<(), StoreError> {
     );
     let clock = Instant::now();
     for name in &names {
-        let original = fs::read(folder.join("backups").join(name))?;
-        let mut compare = Compare {
-            rest: &original,
+        let original = BufReader::new(fs::File::open(folder.join("backups").join(name))?);
+        let mut output = BufWriter::new(Compare {
+            original,
             equal: true,
-        };
-        store.export_snapshot(name, &mut compare)?;
-        different += usize::from(!compare.equal || !compare.rest.is_empty());
+        });
+        store.export_snapshot(name, &mut output)?;
+        output.flush()?;
+        let compare = output.get_mut();
+        different += usize::from(!compare.equal || !compare.original.fill_buf()?.is_empty());
     }
     println!("{different} different, {:.0?}", clock.elapsed());
     store.check()?;

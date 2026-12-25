@@ -1,0 +1,998 @@
+{
+ "computer": {
+  "cpu": "AMD Ryzen 9 7940HS w/ Radeon 780M Graphics     ",
+  "platform": "win32",
+  "memoryGB": 15.2,
+  "freeAtEndGB": 1.1
+ },
+ "rounds": 3,
+ "programKiB": {
+  "sqlite": 1930,
+  "redb": 1287,
+  "fjall": 1606,
+  "lmdb": 491,
+  "turso": 19331
+ },
+ "results": [
+  {
+   "engine": "sqlite",
+   "scale": 1,
+   "cacheKiB": null,
+   "openUs": 3390,
+   "saveUs": [
+    742,
+    1359
+   ],
+   "readHeadUs": [
+    6.9,
+    9.2
+   ],
+   "listUs": [
+    7.6,
+    8.2
+   ],
+   "readEditsUs": [
+    190,
+    293
+   ],
+   "readBodyUs": [
+    23,
+    65
+   ],
+   "history41Us": [
+    1797,
+    2380
+   ],
+   "readPictureUs": [
+    458,
+    810
+   ],
+   "addPictureUs": [
+    3754,
+    17564
+   ],
+   "privateKiB": [
+    664,
+    908,
+    4116
+   ],
+   "residentKiB": [
+    3928,
+    5136,
+    8164
+   ],
+   "diskKiB": 20208
+  },
+  {
+   "engine": "sqlite",
+   "scale": 1,
+   "cacheKiB": 1024,
+   "openUs": 4278,
+   "saveUs": [
+    676,
+    1209
+   ],
+   "readHeadUs": [
+    5.1,
+    9.8
+   ],
+   "listUs": [
+    11,
+    11.7
+   ],
+   "readEditsUs": [
+    225,
+    343
+   ],
+   "readBodyUs": [
+    24,
+    64
+   ],
+   "history41Us": [
+    1545,
+    2068
+   ],
+   "readPictureUs": [
+    287,
+    541
+   ],
+   "addPictureUs": [
+    4181,
+    15783
+   ],
+   "privateKiB": [
+    664,
+    912,
+    2132
+   ],
+   "residentKiB": [
+    3928,
+    5140,
+    6524
+   ],
+   "diskKiB": 20208
+  },
+  {
+   "engine": "sqlite",
+   "scale": 1,
+   "cacheKiB": 256,
+   "openUs": 3339,
+   "saveUs": [
+    647,
+    1265
+   ],
+   "readHeadUs": [
+    7.1,
+    8.5
+   ],
+   "listUs": [
+    11,
+    11.8
+   ],
+   "readEditsUs": [
+    225,
+    313
+   ],
+   "readBodyUs": [
+    23,
+    66
+   ],
+   "history41Us": [
+    1896,
+    2414
+   ],
+   "readPictureUs": [
+    314,
+    574
+   ],
+   "addPictureUs": [
+    3546,
+    18822
+   ],
+   "privateKiB": [
+    664,
+    912,
+    2284
+   ],
+   "residentKiB": [
+    3928,
+    5132,
+    6220
+   ],
+   "diskKiB": 20208
+  },
+  {
+   "engine": "sqlite",
+   "scale": 10,
+   "cacheKiB": null,
+   "openUs": 4321,
+   "saveUs": [
+    733,
+    1376
+   ],
+   "readHeadUs": [
+    7.3,
+    9
+   ],
+   "listUs": [
+    39.2,
+    51
+   ],
+   "readEditsUs": [
+    249,
+    430
+   ],
+   "readBodyUs": [
+    27,
+    73
+   ],
+   "history41Us": [
+    1690,
+    2380
+   ],
+   "readPictureUs": [
+    444,
+    866
+   ],
+   "addPictureUs": [
+    4261,
+    30922
+   ],
+   "privateKiB": [
+    676,
+    940,
+    4396
+   ],
+   "residentKiB": [
+    3932,
+    5164,
+    8232
+   ],
+   "diskKiB": 136608
+  },
+  {
+   "engine": "sqlite",
+   "scale": 10,
+   "cacheKiB": 1024,
+   "openUs": 3320,
+   "saveUs": [
+    739,
+    1427
+   ],
+   "readHeadUs": [
+    7.5,
+    9.8
+   ],
+   "listUs": [
+    39.1,
+    48.4
+   ],
+   "readEditsUs": [
+    256,
+    326
+   ],
+   "readBodyUs": [
+    29,
+    84
+   ],
+   "history41Us": [
+    1971,
+    2803
+   ],
+   "readPictureUs": [
+    469,
+    1238
+   ],
+   "addPictureUs": [
+    4535,
+    40327
+   ],
+   "privateKiB": [
+    672,
+    936,
+    3160
+   ],
+   "residentKiB": [
+    3932,
+    5168,
+    7336
+   ],
+   "diskKiB": 136608
+  },
+  {
+   "engine": "sqlite",
+   "scale": 10,
+   "cacheKiB": 256,
+   "openUs": 3451,
+   "saveUs": [
+    705,
+    1160
+   ],
+   "readHeadUs": [
+    7.4,
+    9.5
+   ],
+   "listUs": [
+    30.5,
+    55.5
+   ],
+   "readEditsUs": [
+    257,
+    380
+   ],
+   "readBodyUs": [
+    24,
+    78
+   ],
+   "history41Us": [
+    1820,
+    2346
+   ],
+   "readPictureUs": [
+    371,
+    698
+   ],
+   "addPictureUs": [
+    3935,
+    23087
+   ],
+   "privateKiB": [
+    668,
+    932,
+    2260
+   ],
+   "residentKiB": [
+    3932,
+    5168,
+    6228
+   ],
+   "diskKiB": 136608
+  },
+  {
+   "engine": "redb",
+   "scale": 1,
+   "cacheKiB": null,
+   "openUs": 2533,
+   "saveUs": [
+    1084,
+    1572
+   ],
+   "readHeadUs": [
+    2,
+    2.4
+   ],
+   "listUs": [
+    5.2,
+    5.6
+   ],
+   "readEditsUs": [
+    249,
+    341
+   ],
+   "readBodyUs": [
+    4,
+    4
+   ],
+   "history41Us": [
+    925,
+    1288
+   ],
+   "readPictureUs": [
+    240,
+    433
+   ],
+   "addPictureUs": [
+    3935,
+    72711
+   ],
+   "privateKiB": [
+    648,
+    808,
+    30424
+   ],
+   "residentKiB": [
+    4084,
+    4948,
+    34340
+   ],
+   "diskKiB": 50180
+  },
+  {
+   "engine": "redb",
+   "scale": 1,
+   "cacheKiB": 1024,
+   "openUs": 2839,
+   "saveUs": [
+    1045,
+    1544
+   ],
+   "readHeadUs": [
+    2,
+    2.3
+   ],
+   "listUs": [
+    5,
+    5.5
+   ],
+   "readEditsUs": [
+    212,
+    309
+   ],
+   "readBodyUs": [
+    4,
+    5
+   ],
+   "history41Us": [
+    1615,
+    1983
+   ],
+   "readPictureUs": [
+    246,
+    539
+   ],
+   "addPictureUs": [
+    4287,
+    62057
+   ],
+   "privateKiB": [
+    648,
+    812,
+    2356
+   ],
+   "residentKiB": [
+    4080,
+    4940,
+    6152
+   ],
+   "diskKiB": 50180
+  },
+  {
+   "engine": "redb",
+   "scale": 10,
+   "cacheKiB": null,
+   "openUs": 3280,
+   "saveUs": [
+    1242,
+    1896
+   ],
+   "readHeadUs": [
+    2.1,
+    3.5
+   ],
+   "listUs": [
+    21.2,
+    32.7
+   ],
+   "readEditsUs": [
+    192,
+    312
+   ],
+   "readBodyUs": [
+    4,
+    6
+   ],
+   "history41Us": [
+    928,
+    1340
+   ],
+   "readPictureUs": [
+    233,
+    559
+   ],
+   "addPictureUs": [
+    3753,
+    7248
+   ],
+   "privateKiB": [
+    660,
+    868,
+    179488
+   ],
+   "residentKiB": [
+    4084,
+    5000,
+    182012
+   ],
+   "diskKiB": 278532
+  },
+  {
+   "engine": "redb",
+   "scale": 10,
+   "cacheKiB": 1024,
+   "openUs": 2921,
+   "saveUs": [
+    1254,
+    1924
+   ],
+   "readHeadUs": [
+    2.7,
+    3.2
+   ],
+   "listUs": [
+    29.9,
+    35
+   ],
+   "readEditsUs": [
+    225,
+    385
+   ],
+   "readBodyUs": [
+    4,
+    6
+   ],
+   "history41Us": [
+    1553,
+    2980
+   ],
+   "readPictureUs": [
+    273,
+    646
+   ],
+   "addPictureUs": [
+    5294,
+    37137
+   ],
+   "privateKiB": [
+    648,
+    856,
+    3160
+   ],
+   "residentKiB": [
+    4084,
+    4996,
+    6568
+   ],
+   "diskKiB": 278532
+  },
+  {
+   "engine": "fjall",
+   "scale": 1,
+   "cacheKiB": null,
+   "openUs": 48337,
+   "saveUs": [
+    447,
+    890
+   ],
+   "readHeadUs": [
+    1.1,
+    1.3
+   ],
+   "listUs": [
+    79.1,
+    98.4
+   ],
+   "readEditsUs": [
+    145,
+    194
+   ],
+   "readBodyUs": [
+    2,
+    3
+   ],
+   "history41Us": [
+    856,
+    1061
+   ],
+   "readPictureUs": [
+    27,
+    38
+   ],
+   "addPictureUs": [
+    3114,
+    13727
+   ],
+   "privateKiB": [
+    656,
+    13816,
+    23080
+   ],
+   "residentKiB": [
+    4080,
+    18056,
+    26856
+   ],
+   "diskKiB": 20017
+  },
+  {
+   "engine": "fjall",
+   "scale": 1,
+   "cacheKiB": 1024,
+   "openUs": 29622,
+   "saveUs": [
+    487,
+    913
+   ],
+   "readHeadUs": [
+    1,
+    1.2
+   ],
+   "listUs": [
+    78,
+    93.4
+   ],
+   "readEditsUs": [
+    143,
+    171
+   ],
+   "readBodyUs": [
+    2,
+    2
+   ],
+   "history41Us": [
+    833,
+    1111
+   ],
+   "readPictureUs": [
+    496,
+    713
+   ],
+   "addPictureUs": [
+    3476,
+    25635
+   ],
+   "privateKiB": [
+    656,
+    3540,
+    12500
+   ],
+   "residentKiB": [
+    4084,
+    7856,
+    16732
+   ],
+   "diskKiB": 36193
+  },
+  {
+   "engine": "fjall",
+   "scale": 10,
+   "cacheKiB": null,
+   "openUs": 281531,
+   "saveUs": [
+    524,
+    1100
+   ],
+   "readHeadUs": [
+    2.3,
+    2.8
+   ],
+   "listUs": [
+    139.9,
+    177.4
+   ],
+   "readEditsUs": [
+    142,
+    172
+   ],
+   "readBodyUs": [
+    3,
+    4
+   ],
+   "history41Us": [
+    84,
+    163
+   ],
+   "readPictureUs": [
+    172,
+    407
+   ],
+   "addPictureUs": [
+    3136,
+    13270
+   ],
+   "privateKiB": [
+    652,
+    62752,
+    90552
+   ],
+   "residentKiB": [
+    4084,
+    66928,
+    94216
+   ],
+   "diskKiB": 135052
+  },
+  {
+   "engine": "fjall",
+   "scale": 10,
+   "cacheKiB": 1024,
+   "openUs": 365758,
+   "saveUs": [
+    562,
+    1279
+   ],
+   "readHeadUs": [
+    2.4,
+    2.9
+   ],
+   "listUs": [
+    139.2,
+    163.8
+   ],
+   "readEditsUs": [
+    184,
+    328
+   ],
+   "readBodyUs": [
+    12,
+    13
+   ],
+   "history41Us": [
+    1376,
+    4173
+   ],
+   "readPictureUs": [
+    258,
+    581
+   ],
+   "addPictureUs": [
+    3589,
+    18576
+   ],
+   "privateKiB": [
+    660,
+    2180,
+    11076
+   ],
+   "residentKiB": [
+    4084,
+    6248,
+    15048
+   ],
+   "diskKiB": 260506
+  },
+  {
+   "engine": "lmdb",
+   "scale": 1,
+   "cacheKiB": null,
+   "openUs": 24056,
+   "saveUs": [
+    397,
+    928
+   ],
+   "readHeadUs": [
+    0.9,
+    1.1
+   ],
+   "listUs": [
+    3.1,
+    3.4
+   ],
+   "readEditsUs": [
+    198,
+    316
+   ],
+   "readBodyUs": [
+    6,
+    21
+   ],
+   "history41Us": [
+    992,
+    1538
+   ],
+   "readPictureUs": [
+    171,
+    295
+   ],
+   "addPictureUs": [
+    1910,
+    2898
+   ],
+   "privateKiB": [
+    852,
+    6036,
+    7324
+   ],
+   "residentKiB": [
+    4704,
+    5048,
+    19012
+   ],
+   "diskKiB": 20224
+  },
+  {
+   "engine": "lmdb",
+   "scale": 10,
+   "cacheKiB": null,
+   "openUs": 26315,
+   "saveUs": [
+    360,
+    751
+   ],
+   "readHeadUs": [
+    0.6,
+    1.1
+   ],
+   "listUs": [
+    16.6,
+    27.5
+   ],
+   "readEditsUs": [
+    188,
+    287
+   ],
+   "readBodyUs": [
+    7,
+    26
+   ],
+   "history41Us": [
+    1181,
+    1433
+   ],
+   "readPictureUs": [
+    177,
+    378
+   ],
+   "addPictureUs": [
+    2017,
+    3514
+   ],
+   "privateKiB": [
+    844,
+    6052,
+    6952
+   ],
+   "residentKiB": [
+    4704,
+    5096,
+    120224
+   ],
+   "diskKiB": 136652
+  },
+  {
+   "engine": "turso",
+   "scale": 1,
+   "cacheKiB": null,
+   "openUs": 7345,
+   "saveUs": [
+    712,
+    1210
+   ],
+   "readHeadUs": [
+    33.1,
+    63.7
+   ],
+   "listUs": [
+    16.4,
+    19.8
+   ],
+   "readEditsUs": [
+    394,
+    570
+   ],
+   "readBodyUs": [
+    46,
+    116
+   ],
+   "history41Us": [
+    1530,
+    1922
+   ],
+   "readPictureUs": [
+    1794,
+    2392
+   ],
+   "addPictureUs": [
+    5933,
+    42990
+   ],
+   "privateKiB": [
+    928,
+    7412,
+    20396
+   ],
+   "residentKiB": [
+    4840,
+    9076,
+    20164
+   ],
+   "diskKiB": 20131
+  },
+  {
+   "engine": "turso",
+   "scale": 1,
+   "cacheKiB": 1024,
+   "openUs": 7307,
+   "saveUs": [
+    758,
+    1477
+   ],
+   "readHeadUs": [
+    32.3,
+    73.4
+   ],
+   "listUs": [
+    16.4,
+    21.4
+   ],
+   "readEditsUs": [
+    443,
+    746
+   ],
+   "readBodyUs": [
+    66,
+    172
+   ],
+   "history41Us": [
+    3285,
+    5532
+   ],
+   "readPictureUs": [
+    1879,
+    2460
+   ],
+   "addPictureUs": [
+    5443,
+    50112
+   ],
+   "privateKiB": [
+    932,
+    7404,
+    14892
+   ],
+   "residentKiB": [
+    4848,
+    9100,
+    14808
+   ],
+   "diskKiB": 20131
+  },
+  {
+   "engine": "turso",
+   "scale": 10,
+   "cacheKiB": null,
+   "openUs": 10100,
+   "saveUs": [
+    808,
+    1258
+   ],
+   "readHeadUs": [
+    38.1,
+    79.1
+   ],
+   "listUs": [
+    104.6,
+    141.3
+   ],
+   "readEditsUs": [
+    454,
+    635
+   ],
+   "readBodyUs": [
+    70,
+    156
+   ],
+   "history41Us": [
+    1754,
+    2998
+   ],
+   "readPictureUs": [
+    2243,
+    24019
+   ],
+   "addPictureUs": [
+    5452,
+    48443
+   ],
+   "privateKiB": [
+    932,
+    7452,
+    20480
+   ],
+   "residentKiB": [
+    4840,
+    9140,
+    20112
+   ],
+   "diskKiB": 135681
+  },
+  {
+   "engine": "turso",
+   "scale": 10,
+   "cacheKiB": 1024,
+   "openUs": 10823,
+   "saveUs": [
+    724,
+    1101
+   ],
+   "readHeadUs": [
+    34.8,
+    61
+   ],
+   "listUs": [
+    103,
+    132.6
+   ],
+   "readEditsUs": [
+    422,
+    542
+   ],
+   "readBodyUs": [
+    40,
+    136
+   ],
+   "history41Us": [
+    3564,
+    4425
+   ],
+   "readPictureUs": [
+    2210,
+    3194
+   ],
+   "addPictureUs": [
+    6514,
+    61898
+   ],
+   "privateKiB": [
+    928,
+    7444,
+    14908
+   ],
+   "residentKiB": [
+    4840,
+    9164,
+    14820
+   ],
+   "diskKiB": 135681
+  }
+ ]
+}

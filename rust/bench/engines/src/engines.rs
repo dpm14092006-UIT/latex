@@ -174,17 +174,22 @@ mod chosen {
 mod chosen {
     use super::*;
     use heed::types::Bytes;
-    use heed::{Database, Env, EnvOpenOptions};
+    use heed::{CommitOrAbort, Database, Env, EnvOpenOptions};
 
-    pub struct Engine(Env, Vec<Database<Bytes, Bytes>>);
+    pub struct Engine(&'static Env, [Database<'static, Bytes, Bytes>; 5]);
 
     impl Store for Engine {
         fn open(folder: &Path) -> Self {
             // On Windows the file takes the whole map size at once.
             let env = unsafe { EnvOpenOptions::new().map_size(1 << 30).max_dbs(8).open(folder) }.unwrap();
-            let mut transaction = env.write_txn().unwrap();
-            let tables = TABLES.iter().map(|name| env.create_database(&mut transaction, Some(name)).unwrap()).collect();
-            transaction.commit().unwrap();
+            let env: &'static Env = Box::leak(Box::new(env));
+            let tables = env
+                .create_databases_and_commit(env.write_txn().unwrap(), |opener, transaction| {
+                    let tables = TABLES.map(|name| opener.create_database(transaction, Some(name)).unwrap());
+                    Ok::<_, heed::Error>(CommitOrAbort::<_, ()>::Commit(tables))
+                })
+                .unwrap()
+                .unwrap_commit();
             Self(env, tables)
         }
         fn write(&self, rows: Vec<Row>) {

@@ -19,7 +19,9 @@ rusqlite = { version = "0.44.0", features = ["bundled"], optional = true }
 redb = { version = "5.0.1", optional = true }
 fjall = { version = "3.1.13", optional = true }
 heed = { version = "0.23.1", optional = true }
-turso = { version = "0.8.4", optional = true }
+# Its full-text search does not compile with Rust 1.101, and its own allocator
+# would hide what the engine itself uses.
+turso = { version = "0.8.4", default-features = false, optional = true }
 tokio = { version = "1.55.0", features = ["rt"], optional = true }
 
 [target."cfg(windows)".dependencies]

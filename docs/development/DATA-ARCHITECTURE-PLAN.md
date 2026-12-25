@@ -105,123 +105,26 @@ Hai điều cần biết về SQLite:
 
 ## Thiết kế cơ sở dữ liệu
 
-Một tệp `studio.db` trong thư mục dữ liệu hiện có. Schema dưới đây đã chạy thử trong RAM với 41 bản sao lưu thật: 443 lượt tài liệu nhập vào phần lịch sử rồi xuất ra giống hệt bản gốc. Bản mới nhất cũng nhập được vào phần đang soạn, nội dung khớp ở cả 11 tài liệu.
+Một tệp `studio.db` trong thư mục dữ liệu hiện có. Schema nằm ở một nơi duy nhất: [0001_initial.sql](../../rust/crates/store/migrations/0001_initial.sql).
 
-```sql
--- Hai dòng đầu phải đứng trước mọi lệnh khác: tệp đã có trang đầu tiên thì
--- SQLite bỏ qua chúng mà không báo lỗi.
-PRAGMA page_size      = 8192;
-PRAGMA auto_vacuum    = INCREMENTAL;
-PRAGMA journal_mode   = WAL;
-PRAGMA application_id = 0x564C5331;      -- "VLS1"
+| Bảng | Giữ gì |
+|---|---|
+| `folder`, `document` | Cây thư mục và các thuộc tính ngắn của tài liệu. Danh sách đọc từ đây, không chạm tới nội dung |
+| `part` | Nội dung, tách theo loại (thân bài, mã LaTeX riêng, thiết lập, ghi chú), nén zstd |
+| `edit` | Bản vá khối kể từ lần gộp gần nhất (dùng từ D4) |
+| `blob`, `file` | Byte của ảnh và tệp kèm theo, gọi bằng SHA-256; tên tệp kèm theo của từng tài liệu |
+| `version` | Một trạng thái trọn vẹn của một tài liệu, không trùng nhau |
+| `snapshot`, `snapshot_version` | Mỗi bản sao lưu: khung không gian làm việc và danh sách phiên bản |
+| `setting`, `personal_word` | Thiết lập, từ điển cá nhân |
 
--- Đang soạn ------------------------------------------------------------
-CREATE TABLE folder (
-  id                 TEXT PRIMARY KEY,
-  name               TEXT NOT NULL,
-  kind               TEXT NOT NULL DEFAULT 'documents' CHECK (kind IN ('documents', 'cv')),
-  position           INTEGER NOT NULL,
-  active_document_id TEXT REFERENCES document(id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED,
-  spelling_words     TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(spelling_words)),
-  symbol_meanings    TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(symbol_meanings))
-) STRICT, WITHOUT ROWID;
+Khác bản nháp ngày 25/12:
 
-CREATE TABLE document (
-  id                TEXT PRIMARY KEY,
-  folder_id         TEXT NOT NULL REFERENCES folder(id) ON DELETE CASCADE,
-  position          INTEGER NOT NULL,
-  title             TEXT NOT NULL,
-  revision          INTEGER NOT NULL DEFAULT 0,
-  updated_at        INTEGER NOT NULL,
-  cv_master_id      TEXT REFERENCES document(id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED,
-  template_id       TEXT NOT NULL DEFAULT '',
-  uses_source       INTEGER NOT NULL DEFAULT 0 CHECK (uses_source IN (0, 1)),
-  has_source_backup INTEGER NOT NULL DEFAULT 0 CHECK (has_source_backup IN (0, 1)),
-  source_trusted    INTEGER NOT NULL DEFAULT 1 CHECK (source_trusted IN (0, 1)),
-  in_compilation    INTEGER NOT NULL DEFAULT 1 CHECK (in_compilation IN (0, 1)),
-  page_break_before INTEGER NOT NULL DEFAULT 0 CHECK (page_break_before IN (0, 1)),
-  is_placeholder    INTEGER NOT NULL DEFAULT 0 CHECK (is_placeholder IN (0, 1))
-) STRICT, WITHOUT ROWID;
-CREATE INDEX document_by_folder ON document(folder_id, position);
-CREATE INDEX document_by_master ON document(cv_master_id) WHERE cv_master_id IS NOT NULL;
+- Thêm cột `extra` ở `folder` và `document`. Trường nào không có cột, hoặc có giá trị mà cột không giữ được đúng từng ký tự, được giữ nguyên văn ở đây.
+- `snapshot_document` thành `snapshot_version`: mã tài liệu đã có trong `version`, không cần ghi hai lần.
+- `media_type` đọc từ chính các byte, không theo lời khai. Một ảnh vừa nằm trong trang vừa là tệp kèm theo vì vậy vẫn chỉ có một hàng.
+- Thêm chỉ mục cho mọi khóa ngoại, để xóa một tài liệu không phải quét cả bảng.
 
-CREATE TABLE part (                      -- nội dung, mỗi phần chỉ ghi khi chính nó đổi
-  id          INTEGER PRIMARY KEY,
-  document_id TEXT NOT NULL REFERENCES document(id) ON DELETE CASCADE,
-  kind        TEXT NOT NULL CHECK (kind IN ('body', 'source', 'settings', 'notes')),
-  revision    INTEGER NOT NULL,          -- phần 'body': đã gộp các bản vá tới số này
-  content     BLOB NOT NULL,             -- UTF-8 nén zstd
-  UNIQUE (document_id, kind)
-) STRICT;
-
-CREATE TABLE edit (                      -- bản vá khối sau lần gộp gần nhất
-  document_id TEXT NOT NULL REFERENCES document(id) ON DELETE CASCADE,
-  revision    INTEGER NOT NULL,
-  patch       TEXT NOT NULL,             -- {"from":3,"remove":1,"insert":[…]}
-  PRIMARY KEY (document_id, revision)
-) STRICT, WITHOUT ROWID;
-
--- Ảnh và tệp kèm theo ---------------------------------------------------
-CREATE TABLE blob (
-  id         INTEGER PRIMARY KEY,
-  hash       BLOB NOT NULL UNIQUE CHECK (length(hash) = 32),  -- SHA-256
-  media_type TEXT NOT NULL,
-  width      INTEGER,
-  height     INTEGER,
-  created_at INTEGER NOT NULL,
-  bytes      BLOB NOT NULL               -- để cuối: đọc các cột trên không chạm tới ảnh
-) STRICT;
-
-CREATE TABLE file (
-  document_id TEXT NOT NULL REFERENCES document(id) ON DELETE CASCADE,
-  position    INTEGER NOT NULL,
-  filename    TEXT NOT NULL COLLATE NOCASE,
-  blob_hash   BLOB NOT NULL REFERENCES blob(hash),
-  PRIMARY KEY (document_id, filename)
-) STRICT, WITHOUT ROWID;
-
--- Lịch sử ---------------------------------------------------------------
-CREATE TABLE version (                   -- một trạng thái trọn vẹn của một tài liệu
-  id           INTEGER PRIMARY KEY,
-  document_id  TEXT NOT NULL,            -- cố ý không khóa ngoại: xóa tài liệu vẫn khôi phục được
-  content_hash BLOB NOT NULL CHECK (length(content_hash) = 32),
-  updated_at   INTEGER NOT NULL,
-  title        TEXT NOT NULL,
-  content      BLOB NOT NULL,            -- JSON nén zstd, ảnh chỉ còn mã băm
-  UNIQUE (document_id, content_hash)
-) STRICT;
-
-CREATE TABLE snapshot (                  -- thay cho một tệp trong backups/
-  id         TEXT PRIMARY KEY,           -- giữ mã cũ nên ghim và nhãn cũ vẫn đúng
-  created_at INTEGER NOT NULL,
-  reason     TEXT NOT NULL CHECK (reason IN ('auto', 'manual', 'before_restore', 'before_update', 'imported')),
-  pinned     INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
-  label      TEXT NOT NULL DEFAULT '',
-  workspace  TEXT NOT NULL CHECK (json_valid(workspace))  -- cây thư mục và mẫu, không có nội dung
-) STRICT, WITHOUT ROWID;
-CREATE INDEX snapshot_by_time ON snapshot(created_at DESC);
-
-CREATE TABLE snapshot_document (
-  snapshot_id TEXT NOT NULL REFERENCES snapshot(id) ON DELETE CASCADE,
-  document_id TEXT NOT NULL,
-  version_id  INTEGER NOT NULL REFERENCES version(id),
-  PRIMARY KEY (snapshot_id, document_id)
-) STRICT, WITHOUT ROWID;
-CREATE INDEX snapshot_document_history ON snapshot_document(document_id, version_id);
-CREATE INDEX snapshot_document_version ON snapshot_document(version_id);
-
--- Thiết lập -------------------------------------------------------------
-CREATE TABLE setting (
-  key   TEXT PRIMARY KEY,
-  value TEXT NOT NULL CHECK (json_valid(value))
-) STRICT, WITHOUT ROWID;
-
-CREATE TABLE personal_word (word TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
-
-PRAGMA user_version = 1;
-```
-
-Mỗi kết nối còn đặt: `foreign_keys=ON`, `synchronous=FULL`, `busy_timeout=5000`; trên macOS thêm `fullfsync=ON` và `checkpoint_fullfsync=ON`.
+Mỗi kết nối đặt `foreign_keys=ON`, `synchronous=FULL`, `busy_timeout=5000`, `fullfsync=ON`, `checkpoint_fullfsync=ON` (hai mục cuối chỉ có tác dụng trên macOS), `cache_size=-1024`, `wal_autocheckpoint=256`, `journal_size_limit=4 MiB`. `page_size` và `auto_vacuum` phải đặt trước mọi lệnh khác khi tạo tệp, nếu không SQLite bỏ qua mà không báo.
 
 ### Vì sao như vậy
 
