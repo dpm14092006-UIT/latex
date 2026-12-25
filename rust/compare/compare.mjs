@@ -7,10 +7,10 @@
 import { Buffer } from 'node:buffer'
 import { spawn, spawnSync } from 'node:child_process'
 import console from 'node:console'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import process from 'node:process'
 import { createInterface } from 'node:readline'
 import { isDeepStrictEqual } from 'node:util'
@@ -102,7 +102,70 @@ function questions() {
     ask('durations', JSON.stringify(Array.from({ length: pick([0, 1, 2, 3, 19, 20, 21, 255, 256, 257, 600]) }, () => random(5e9))))
     ask('queue', JSON.stringify(steps()))
   }
+  for (const question of commands()) ask('command', JSON.stringify(question))
+  // Go lists the places of macOS inside searchXeLatex, together with the search.
+  if (process.platform === 'win32') for (const question of environments()) ask('candidates', JSON.stringify(question))
+  for (const question of lookups()) ask('look-up', JSON.stringify(question))
   return list
+}
+
+/** Commands that end in every way there is, some with a helper left behind. */
+function commands() {
+  const helper = join(root, `rust/target/release/process-helper${exe}`)
+  const folder = join(work, 'thư mục ~1 100%')
+  mkdirSync(folder, { recursive: true })
+  const notProgram = join(work, `text${exe}`)
+  writeFileSync(notProgram, 'text')
+  const command = (Arguments, more) => ({ Executable: helper, Arguments: Arguments.map(String), Directory: '', Timeout: 60_000, Cancel: 0, Limit: 4 << 20, ...more })
+  const piece = () => pick(['a', ' ', '"', '\\', '\\\\', '\\"', '%PATH%', '$x', '*', 'ế', '😀', '\t', "'", '^', '&', '|', '<', '~', '--', '/'])
+  return [
+    ...[0, 1, 2, 7, 127, 128, 200, 255].map((code) => command(['exit', code])),
+    ...(process.platform === 'win32' ? [65_535, 65_536, -1, -1_073_741_819].map((code) => command(['exit', code])) : []),
+    ...[0, 1, 15, 16, 17, 70_000].flatMap((size) => [0, 1].flatMap((code) => [0, 16, 100_000].map((Limit) => command(['print', size, 16, code], { Limit })))),
+    ...Array.from({ length: 60 }, () => command(['arguments', ...many(5, () => many(6, piece).join(''))])),
+    command(['directory'], { Directory: folder }),
+    command(['directory'], { Directory: join(work, 'missing') }),
+    command(['stdin']),
+    command(['console']),
+    command(['stuck'], { Timeout: 400 }),
+    command(['sleep', 60_000], { Timeout: 200 }),
+    command(['stuck'], { Cancel: 300 }),
+    command(['tree', 2, 'wait', 'hold'], { Directory: folder, Cancel: 400 }),
+    command(['tree', 1, 'exit', 'quiet'], { Directory: folder }),
+    command(['tree', 1, 'exit', 'hold'], { Directory: folder }),
+    command([], { Executable: 'no-such-program-here' }),
+    command([], { Executable: join(work, 'missing', 'program') }),
+    command([], { Executable: notProgram }),
+    command(['--version'], { Executable: 'node' }),
+  ]
+}
+
+function environments() {
+  const drive = join(work, 'drive')
+  for (const name of ['2019', '2024', '2026', '0000', '999', '20261', 'texmf-local', '２０２６']) mkdirSync(join(drive, 'texlive', name), { recursive: true })
+  const place = () => pick(['', 'C:\\Program Files', 'C:\\Người dùng\\AppData\\Local', drive])
+  return Array.from({ length: 200 }, () => ({ LOCALAPPDATA: place(), ProgramFiles: place(), APPDATA: place(), SystemDrive: pick([drive, join(work, 'missing')]) }))
+}
+
+function lookups() {
+  const names = ['tool', 'tool.exe', 'TOOL.EXE', 'tool.cmd', 'tool.txt', 'a.b', 'a.b.exe', 'thư mục', 'công cụ.exe', 'không có']
+  const folders = Array.from({ length: 6 }, (_, index) => join(work, 'path', `mục ${index}`))
+  for (const folder of folders) {
+    mkdirSync(folder, { recursive: true })
+    for (const name of names.filter((name) => name !== 'TOOL.EXE' && !random(3))) {
+      if (random(4)) {
+        writeFileSync(join(folder, name), 'x')
+        chmodSync(join(folder, name), random(3) ? 0o755 : 0o644)
+      } else mkdirSync(join(folder, name), { recursive: true })
+    }
+  }
+  return Array.from({ length: 1000 }, () => ({
+    ORACLE_NAME: pick([...names, '']),
+    PATH: many(5, () => pick([...folders, join(work, 'missing')])).join(delimiter),
+    PATHEXT: pick(['', '.COM;.EXE;.BAT;.CMD', '.exe', 'EXE;.cmd', '.CMD;.EXE;', '.txt']),
+    // Go looks in the current folder first otherwise; the Rust version never does.
+    NoDefaultCurrentDirectoryInExePath: '1',
+  }))
 }
 
 function answers(program, args, input) {

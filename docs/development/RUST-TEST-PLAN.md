@@ -1,6 +1,6 @@
 # Kế hoạch kiểm thử bản Rust
 
-Ngày lập: 25/12/2026. Cập nhật 26/12/2026. Trạng thái: **P1 và phần hàng đợi của P3 đã viết, đạt trên Windows; chưa chạy test trên macOS**. Các phần khác chưa bắt đầu. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md).
+Ngày lập: 25/12/2026. Cập nhật 26/12/2026. Trạng thái: **P1 và phần hàng đợi của P3 đạt trên Windows và macOS Intel. P2 đạt trên Windows, chưa chạy test trên macOS**. Các phần khác chưa bắt đầu. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md).
 
 ## Cách đưa từng phần lên `main`
 
@@ -24,17 +24,49 @@ Chạy ngày 26/12/2026 trên Windows 11, Rust 1.101.0, Go 1.26.12.
 | So từng function với mã Go thật | 0 khác biệt trong khoảng 315.000 trường hợp, 3 bộ dữ liệu ngẫu nhiên. Riêng yêu cầu biên dịch: 100.018 trường hợp, trong đó 46.878 hợp lệ |
 | So 121 yêu cầu HTTP với tệp Go thật | 0 khác biệt về mã, header và thân |
 | `cargo fmt`, `clippy -D warnings` | Đạt trên Windows; `clippy` cũng đạt khi dịch cho macOS Intel và Apple Silicon |
-| `cargo audit` | 83 thư viện, không có lỗ hổng đã biết |
+| `cargo audit` | 55 thư viện, không có lỗ hổng đã biết |
 | Độ phủ | 96,3% dòng, đo trước khi thêm 2 test kết nối cuối. Nhánh chưa phủ: không tạo được runtime, không ghi được stdout, hết handle khi nhận kết nối, dừng quá 10 giây, không có quyền mở tiến trình cha |
-| Chạy test trên macOS | **Chưa chạy.** Đã có `.github/workflows/rust.yml` cho Windows và macOS, chỉ chạy khi nhánh được đẩy lên GitHub |
+| Chạy trên GitHub, Windows và macOS Intel | `fmt`, `clippy`, `cargo test`, bản phát hành và phần so với Go đều đạt trên cả hai máy ([lượt chạy](https://github.com/dpm14092006-UIT/latex/actions/runs/51821000489)). Cả lượt mang nhãn "cancelled" vì một lần đẩy nhánh sau đó đã thay nó khi đang ở bước quét lỗ hổng |
 
-Vì thiếu lượt chạy macOS, P1 **chưa đủ điều kiện** đưa lên `main`.
+P1 đã đủ điều kiện kỹ thuật để đề nghị đưa lên `main`; còn chờ chủ dự án đồng ý.
 
 **P1 đang có gì:** đọc và từ chối yêu cầu, giới hạn dung lượng, hàng đợi, khởi động, dừng, theo dõi app cha. Việc nằm phía sau (biên dịch, Word, Markdown, DOI, thông tin TeX và Pandoc) trả mã 501 cho tới khi phần tương ứng được viết. `/api/health` chưa có số liệu bộ nhớ, cache và XeLaTeX chờ sẵn. Vì vậy chưa thể dùng tệp này thay bản Go.
 
-**Chuyển sang phần khác:** `runCommand`, `runCommandWithLimit`, `Write`, `joinOutput` làm cùng P2 vì cần Job Object và process group.
+### P2: tiến trình, bộ nhớ, tìm và dọn tệp
 
-**Chỗ cố ý khác bản Go:**
+Gồm cả `runCommand`, `runCommandWithLimit`, `Write`, `joinOutput` chuyển từ P1 sang.
+
+| Kiểm tra trên Windows | Kết quả |
+|---|---|
+| `cargo test` | 30 test đạt, gồm 3 test theo dõi app cha đã tính ở P1. Có hủy ở 96 thời điểm khác nhau trong lúc tiến trình đang sinh con: không sót tiến trình nào, thư mục xóa được ngay |
+| So lệnh thật với Go | 122 lệnh: mã thoát, đầu ra quá giới hạn, tham số có dấu ngoặc và tiếng Việt, thư mục có `~` và `%`, hết giờ, hủy, tiến trình con bỏ lại. 0 khác biệt |
+| So nơi tìm XeLaTeX, Pandoc và cách tìm trong PATH với Go | 1.200 trường hợp, 0 khác biệt |
+| XeLaTeX thật | Tài liệu đúng cho tệp XDV giống từng byte; tài liệu lỗi, lặp vô hạn, hết giờ và hủy cho cùng kết quả như Go; không sót tiến trình. Biber thật mới thử hủy giữa chừng, chưa chạy trọn tài liệu |
+| 1.000 lệnh liên tiếp, gồm cả bị dừng và bị bỏ giữa chừng | Không rò handle |
+| Độ phủ | 95,9% dòng. Chưa phủ: Windows từ chối tạo Job Object ngay lúc chạy lệnh (đường dự phòng có test riêng), không có quyền mở tiến trình cha |
+| Dịch cho macOS | `clippy` đạt cho Apple Silicon. **Chưa chạy test trên macOS** |
+
+**Khác bản Go:** tiến trình được tạo ở trạng thái dừng, gắn vào Job Object rồi mới chạy, nên không con nào lọt ra ngoài nhóm. Tìm trong PATH thì bỏ qua thư mục tương đối; Go báo lỗi khi gặp tệp trùng tên ở thư mục hiện tại. Không đọc được bộ nhớ thì trả "không biết", không trả 0. Trên macOS, một nhóm không chứa được nhóm khác; backend không dùng nhóm lồng nhau.
+
+### Rust so với Go: tốc độ và bộ nhớ
+
+Đo ngày 26/12/2026 trên máy Windows đang chạy nhiều chương trình khác, hai lượt, trung vị.
+
+| Việc | Go | Rust |
+|---|---:|---:|
+| Mở backend tới lúc sẵn sàng | 26 ms | 18 ms |
+| Yêu cầu nhỏ | 0,26 ms | 0,19–0,22 ms |
+| Đọc yêu cầu 8 MB (nguồn kèm ảnh) | 76–89 ms | 20–22 ms |
+| 600 yêu cầu dồn dập | khoảng 8.900/giây | 8.200–9.000/giây |
+| Bộ nhớ riêng lúc rảnh | 47–48 MB | 2 MB |
+| Bộ nhớ riêng sau khi nhận nhiều yêu cầu 8 MB | 84 MB | 7–8 MB |
+| Chạy xong một lệnh ngắn | 35–40 ms | 36–41 ms |
+| Đọc 4 MB đầu ra của lệnh | 76–78 ms | 85–100 ms |
+| Hủy một lệnh đang treo | 6–9 ms | 12–16 ms |
+
+Hai dòng mở máy và bộ nhớ chưa công bằng hẳn: bản Rust chưa có cache PDF, XeLaTeX chờ sẵn, Word và DOI. Một lượt tạo PDF mất 1,4–1,8 giây, gần như toàn bộ là XeLaTeX, nên người dùng khó nhận ra khác biệt; tài liệu nhiều ảnh lợi khoảng 0,06 giây. Rust **không** nhanh hơn ở mọi chỗ: đọc đầu ra và hủy lệnh chậm hơn Go vài mili giây.
+
+**Chỗ P1 cố ý khác bản Go:**
 
 - Gửi trùng khóa `images` hoặc `assets`: Go để dữ liệu của danh sách trước lọt vào danh sách sau; Rust thì không. App không gửi như vậy.
 - Từ chối sớm khi client còn đang gửi và yêu cầu đóng kết nối: Go có thể làm rơi câu trả lời trên Windows; Rust chờ tối đa 0,5 giây để client nhận được.

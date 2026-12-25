@@ -1,6 +1,9 @@
 //! Answers the questions of `rust/compare/go/main.go` with the Rust code.
 
+use std::collections::HashMap;
+use std::ffi::OsString;
 use std::io::{BufRead, Write};
+use std::path::Path;
 use std::time::Duration;
 
 use base64::Engine;
@@ -13,6 +16,8 @@ use vietlatex_compile::http::allowed_origin;
 use vietlatex_compile::json;
 use vietlatex_compile::queue::{Admission, Durations, Permit, Queue};
 use vietlatex_compile::request::{CompileRequest, EncodedFile};
+use vietlatex_platform::find;
+use vietlatex_platform::process::{self, Failure};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
@@ -60,7 +65,75 @@ async fn answer(function: &str, input: &[u8]) -> Value {
             durations.report()
         }
         "queue" => json!(queue(&serde_json::from_slice::<Vec<[usize; 2]>>(input).unwrap()).await),
+        "command" => command(&serde_json::from_slice(input).unwrap()).await,
+        "candidates" => {
+            let environment = environment(input);
+            json!([
+                find::xelatex_candidates(&environment),
+                find::pandoc_candidates(&environment)
+            ])
+        }
+        "look-up" => {
+            let environment = environment(input);
+            let name = environment("ORACLE_NAME").unwrap();
+            json!(find::look_up(&environment, &name))
+        }
         _ => panic!("unknown function {function}"),
+    }
+}
+
+/// The variables of a JSON object, and nothing else.
+fn environment(input: &[u8]) -> impl Fn(&str) -> Option<OsString> {
+    let values: HashMap<String, String> = serde_json::from_slice(input).unwrap();
+    move |name| values.get(name).map(OsString::from)
+}
+
+async fn command(question: &Value) -> Value {
+    let text = |name: &str| question[name].as_str().unwrap_or_default();
+    let number = |name: &str| question[name].as_u64().unwrap_or_default();
+    let arguments: Vec<OsString> = question["Arguments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|argument| argument.as_str().unwrap().into())
+        .collect();
+    let cancelled = async {
+        match number("Cancel") {
+            0 => std::future::pending().await,
+            // The timer of tokio is up to 16 ms late on Windows, as no real
+            // caller that leaves would be.
+            delay => {
+                let (cancel, cancelled) = tokio::sync::oneshot::channel::<()>();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(delay));
+                    drop(cancel);
+                });
+                drop(cancelled.await);
+            }
+        }
+    };
+    let result = process::run(
+        cancelled,
+        text("Executable").as_ref(),
+        &arguments,
+        Some(Path::new(text("Directory"))).filter(|folder| !folder.as_os_str().is_empty()),
+        Duration::from_millis(number("Timeout")),
+        number("Limit") as usize,
+    )
+    .await;
+    let output = match result {
+        Ok(output) => return json!(["done", BASE64.encode(output)]),
+        Err(error) => error,
+    };
+    let message = output.to_string();
+    match output {
+        Failure::Cancelled => json!(["cancelled"]),
+        Failure::Missing => json!(["missing", message]),
+        Failure::Timeout { output } => json!(["timeout", BASE64.encode(output), message]),
+        Failure::Failed { output, cause } if cause.starts_with("exit status") => {
+            json!(["failed", BASE64.encode(output), message])
+        }
+        Failure::Failed { output, .. } => json!(["error", BASE64.encode(output)]),
     }
 }
 

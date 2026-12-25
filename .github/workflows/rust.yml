@@ -35,5 +35,14 @@ jobs:
       - run: cargo build --release --bins --examples --locked
       - name: Compare with the Go code
         run: node compare/compare.mjs --seed=${{ github.run_number }}
+
+  vulnerabilities:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cargo install --locked cargo-audit
       - run: cargo audit

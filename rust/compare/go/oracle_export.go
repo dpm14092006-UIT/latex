@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"time"
 )
 
@@ -53,6 +55,18 @@ func Oracle(function string, input []byte) any {
 			panic(err)
 		}
 		return oracleQueue(steps)
+	case "command":
+		return oracleCommand(input)
+	case "candidates":
+		defer oracleEnvironment(input)()
+		return [][]string{append([]string{}, platformXeLatexCandidates()...), append([]string{}, platformPandocCandidates()...)}
+	case "look-up":
+		defer oracleEnvironment(input)()
+		path, err := exec.LookPath(os.Getenv("ORACLE_NAME"))
+		if err != nil {
+			return nil
+		}
+		return path
 	}
 	panic("unknown function " + function)
 }
@@ -69,6 +83,66 @@ func oracleFiles(files []encodedAsset) [][2]string {
 		result = append(result, [2]string{hexed(file.Filename), hexed(file.Data)})
 	}
 	return result
+}
+
+// oracleEnvironment sets variables from a JSON object and returns what puts
+// the old ones back.
+func oracleEnvironment(input []byte) func() {
+	var values map[string]string
+	if err := json.Unmarshal(input, &values); err != nil {
+		panic(err)
+	}
+	old := map[string]string{}
+	for name, value := range values {
+		old[name] = os.Getenv(name)
+		_ = os.Setenv(name, value)
+	}
+	return func() {
+		for name, value := range old {
+			_ = os.Setenv(name, value)
+		}
+	}
+}
+
+func oracleCommand(input []byte) any {
+	var question struct {
+		Executable string
+		Arguments  []string
+		Directory  string
+		Timeout    int
+		Cancel     int
+		Limit      int
+	}
+	if err := json.Unmarshal(input, &question); err != nil {
+		panic(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if question.Cancel > 0 {
+		time.AfterFunc(time.Duration(question.Cancel)*time.Millisecond, cancel)
+	}
+	output, err := runCommandWithLimit(ctx, question.Executable, question.Arguments, question.Directory, time.Duration(question.Timeout)*time.Millisecond, question.Limit)
+	if err == nil {
+		return []string{"done", base64.StdEncoding.EncodeToString(output)}
+	}
+	if errors.Is(err, errClientCancelled) {
+		return []string{"cancelled"}
+	}
+	var failure *commandError
+	if !errors.As(err, &failure) {
+		panic(err)
+	}
+	var exit *exec.ExitError
+	switch {
+	case failure.missing:
+		return []string{"missing", failure.Error()}
+	case failure.timeout:
+		return []string{"timeout", hexed(failure.output), failure.Error()}
+	case errors.As(failure.cause, &exit):
+		return []string{"failed", hexed(failure.output), failure.Error()}
+	}
+	// Go and Rust word the errors of the system differently.
+	return []string{"error", hexed(failure.output)}
 }
 
 // oracleQueue replays steps one at a time and reports the queue after each.
