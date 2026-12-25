@@ -14,8 +14,13 @@ use tokio::task::JoinHandle;
 use vietlatex_compile::error::{ServiceError, encode};
 use vietlatex_compile::http::allowed_origin;
 use vietlatex_compile::json;
+use vietlatex_compile::layout;
+use vietlatex_compile::pdf_cache::{Compiled, PdfCache};
+use vietlatex_compile::positions::{self, Positions};
 use vietlatex_compile::queue::{Admission, Durations, Permit, Queue};
 use vietlatex_compile::request::{CompileRequest, EncodedFile};
+use vietlatex_compile::seeds::{self, FileAsset, Seed, Seeds};
+use vietlatex_compile::workers::Workers;
 use vietlatex_platform::find;
 use vietlatex_platform::process::{self, Failure};
 
@@ -78,8 +83,134 @@ async fn answer(function: &str, input: &[u8]) -> Value {
             let name = environment("ORACLE_NAME").unwrap();
             json!(find::look_up(&environment, &name))
         }
+        "workers" => workers(&serde_json::from_slice::<Vec<[u64; 2]>>(input).unwrap()),
+        "worker-setting" => {
+            let environment = environment(input);
+            let setting = |name: &str| environment(name).map(|value| value.into_string().unwrap());
+            let report = Workers::new(setting, 16, Some(8 << 30)).report(0);
+            json!([report["initial"], report["adaptive"]])
+        }
+        "pdf-cache" => pdf_cache(&serde_json::from_slice::<Vec<[usize; 3]>>(input).unwrap()),
+        "seed-store" => seed_store(&serde_json::from_slice::<Vec<[usize; 3]>>(input).unwrap()),
+        "position-store" => {
+            position_store(&serde_json::from_slice::<Vec<[usize; 3]>>(input).unwrap())
+        }
+        "seed-key" => {
+            let question: Value = serde_json::from_slice(input).unwrap();
+            let text = |value: &Value| value.as_str().unwrap().to_string();
+            let files = question["Files"].as_array().unwrap().iter();
+            let files: Vec<_> = files
+                .map(|file| FileAsset {
+                    filename: text(&file[0]),
+                    data: text(&file[1]).into(),
+                })
+                .collect();
+            json!(BASE64.encode(seeds::key(&text(&question["Latex"]), &files)))
+        }
+        "auxiliary" => {
+            let folder = std::str::from_utf8(input).unwrap();
+            json!(seeds::read_auxiliary(Path::new(folder)).ok().map(|files| {
+                let digests = files.into_iter();
+                digests
+                    .map(|(name, data)| [name, positions::digest(&data)])
+                    .collect::<Vec<_>>()
+            }))
+        }
+        "positions" => match positions::to_json(input) {
+            Some(json) => json!(String::from_utf8(json.to_vec()).unwrap()),
+            None => Value::Null,
+        },
+        "layout" => {
+            let split = input.iter().position(|byte| *byte == 0).unwrap();
+            let source = std::str::from_utf8(&input[..split]).unwrap();
+            json!(layout::warnings(&input[split + 1..], source))
+        }
         _ => panic!("unknown function {function}"),
     }
+}
+
+/// The first numbers are the processors and the memory at the start, each pair
+/// after them the active workers and the free memory.
+fn workers(samples: &[[u64; 2]]) -> Value {
+    let known = |bytes: u64| Some(bytes).filter(|bytes| *bytes > 0);
+    let [cpus, free] = samples[0];
+    let workers = Workers::new(|_| None, cpus as usize, known(free));
+    let mut limit = workers.initial();
+    let mut limits = vec![limit];
+    for &[active, free] in &samples[1..] {
+        let next = workers.observe(limit, active as usize, known(free));
+        limit = next.unwrap_or(limit);
+        limits.push(limit);
+    }
+    json!([limits, workers.report(limit)])
+}
+
+fn key(index: usize) -> [u8; 32] {
+    [index as u8; 32]
+}
+
+/// Steps are `[0, key, size]` to put a value and `[1, key, _]` to look it up.
+fn pdf_cache(steps: &[[usize; 3]]) -> Value {
+    let cache = PdfCache::default();
+    let mut report = Vec::new();
+    for &[step, index, size] in steps {
+        let found = if step == 0 {
+            let (pdf, layout) = (vec![0; size].into(), size.to_string());
+            cache.put(key(index), Compiled { pdf, layout });
+            String::new()
+        } else {
+            let found = cache.get(&key(index));
+            found.map_or("-".into(), |found| {
+                assert_eq!(found.pdf.len().to_string(), found.layout);
+                cache.hit();
+                found.layout
+            })
+        };
+        let stats = cache.stats();
+        report.push(json!([found, stats.bytes, stats.entries, stats.hits]));
+    }
+    json!(report)
+}
+
+fn seed_store(steps: &[[usize; 3]]) -> Value {
+    let store = Seeds::default();
+    let mut report = Vec::new();
+    for &[step, index, size] in steps {
+        let mut found = String::new();
+        match step {
+            0 => {
+                let files = [("document.aux".to_string(), vec![0; size])].into();
+                let bibliography = size.to_string();
+                let seed = Seed {
+                    files,
+                    bibliography,
+                };
+                store.put(key(index), seed);
+            }
+            1 => {
+                let seed = store.get(&key(index));
+                found = seed.map_or("-".into(), |seed| seed.bibliography.clone());
+            }
+            _ => store.forget(&key(index)),
+        }
+        let (entries, reused) = store.stats();
+        report.push(json!([found, entries, reused]));
+    }
+    json!(report)
+}
+
+fn position_store(steps: &[[usize; 3]]) -> Value {
+    let store = Positions::default();
+    let mut report = Vec::new();
+    for &[step, index, size] in steps {
+        if step == 0 {
+            store.put(index.to_string(), vec![0; size]);
+        } else {
+            assert_eq!(store.get(&index.to_string()), None);
+        }
+        report.push(store.stats());
+    }
+    json!(report)
 }
 
 /// The variables of a JSON object, and nothing else.

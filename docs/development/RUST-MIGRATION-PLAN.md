@@ -1,6 +1,6 @@
 # Kế hoạch chuyển hệ thống sang Rust
 
-Ngày lập: 25/12/2026, trên commit `f670eac`. Nghiên cứu bổ sung cùng ngày trên commit `429c921`. Trạng thái ngày 26/12/2026: **đang ở giai đoạn 0 và 1**. Phần đầu của backend (giao thức HTTP, hàng đợi, quản lý tiến trình) đã có trong `rust/` và khớp bản Go; số liệu và chỗ chưa kiểm ở [danh sách test](RUST-TEST-PLAN.md). Bản thử Tauri chưa làm. App không gọi tới mã này.
+Ngày lập: 25/12/2026, trên commit `f670eac`. Nghiên cứu bổ sung cùng ngày trên commit `429c921`. Trạng thái ngày 26/12/2026: **đang ở giai đoạn 0 và 1**. Phần đầu của backend (giao thức HTTP, hàng đợi, quản lý tiến trình, bộ nhớ đệm, vị trí dòng) đã có trong `rust/` và khớp bản Go; số liệu và chỗ chưa kiểm ở [danh sách test](RUST-TEST-PLAN.md). Bản thử Tauri chưa làm. App không gọi tới mã này.
 
 Chủ dự án đã yêu cầu (25/12/2026): làm trên nhánh `nghiên-cứu-rust`, tách từng phần kèm test thật kỹ rồi đưa dần lên `main`, còn app đang dùng vẫn chạy Go. Danh sách test từng function: [RUST-TEST-PLAN](RUST-TEST-PLAN.md).
 

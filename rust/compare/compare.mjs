@@ -7,13 +7,14 @@
 import { Buffer } from 'node:buffer'
 import { spawn, spawnSync } from 'node:child_process'
 import console from 'node:console'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { delimiter, join, resolve } from 'node:path'
 import process from 'node:process'
 import { createInterface } from 'node:readline'
 import { isDeepStrictEqual } from 'node:util'
+import { gzipSync } from 'node:zlib'
 
 const root = resolve(import.meta.dirname, '../..')
 const option = (name, fallback) => Number(process.argv.find((item) => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback)
@@ -101,12 +102,88 @@ function questions() {
     ask('error-body', Array.from({ length: 1 + random(20) }, () => String.fromCodePoint(pick([random(0x100), random(0xd800), 0x2028, 0x2029, 0x1f600, 60, 62, 38]))).join(''))
     ask('durations', JSON.stringify(Array.from({ length: pick([0, 1, 2, 3, 19, 20, 21, 255, 256, 257, 600]) }, () => random(5e9))))
     ask('queue', JSON.stringify(steps()))
+    ask('workers', JSON.stringify(memorySamples()))
+    ask('seed-key', JSON.stringify(seedQuestion()))
+    ask('positions', synctex())
+    ask('positions', synctex())
+    ask('layout', layoutQuestion())
+    ask('layout', layoutQuestion())
   }
+  const MiB = 1 << 20
+  for (let index = 0; index < 40; index += 1) {
+    ask('pdf-cache', JSON.stringify(storeSteps([0, 1], 45, index % 2 ? [1, 2] : [1, MiB, 5 * MiB, 11 * MiB, 32 * MiB - 1, 32 * MiB])))
+    ask('seed-store', JSON.stringify(storeSteps([0, 0, 1, 1, 2], 12, [0, 1, 4 * MiB - 1, 4 * MiB, 4 * MiB + 1])))
+    ask('position-store', JSON.stringify(storeSteps([0, 1], 45, index % 2 ? [0, 1, 2] : [1, MiB, 5 * MiB, 11 * MiB, 32 * MiB - 1, 32 * MiB])))
+  }
+  for (const count of ['', ' 3 ', '+2', '0', '-1', '9', '2.5', 'x', '99999999999999999999']) for (const adaptive of ['', '0', '1']) ask('worker-setting', JSON.stringify({ VIETLATEX_COMPILE_WORKERS: count, VIETLATEX_ADAPTIVE_WORKERS: adaptive }))
+  for (const folder of workFolders()) ask('auxiliary', folder)
   for (const question of commands()) ask('command', JSON.stringify(question))
   // Go lists the places of macOS inside searchXeLatex, together with the search.
   if (process.platform === 'win32') for (const question of environments()) ask('candidates', JSON.stringify(question))
   for (const question of lookups()) ask('look-up', JSON.stringify(question))
   return list
+}
+
+const storeSteps = (kinds, keys, sizes) => Array.from({ length: 80 }, () => [pick(kinds), random(keys), pick(sizes)])
+
+function memorySamples() {
+  const MiB = 2 ** 20
+  const free = () => pick([0, 1, 255 * MiB, 256 * MiB - 1, 256 * MiB, 750 * MiB, 1000 * MiB - 1, 1000 * MiB, 1500 * MiB, 2500 * MiB, 4000 * MiB, random(5000) * MiB])
+  let sample = [random(9), free()]
+  // Memory mostly stays where it is, so the limit really moves.
+  return [[random(20), free()], ...Array.from({ length: 40 }, () => (sample = random(4) ? sample : [random(9), free()]))]
+}
+
+function seedQuestion() {
+  const name = () => many(3, () => pick(['a', 'b/', 'ế', '.', 'x.sty', 'y.CLS', 'z.bst', '.png', '\\'])).join('')
+  return { Latex: many(5, () => pick(['\\begin{document}', '\\begin{document', 'x', 'ế\n', '\\usepackage{a}'])).join(''), Files: [...new Set(many(5, name))].map((file) => [file, pick(['', '1', 'ế'])]) }
+}
+
+/** SyncTeX data with records that are almost right, sometimes cut short. */
+function synctex() {
+  const end = pick(['\n', '\n', '\r\n'])
+  const number = () => pick([0, 1, 2, 3, 7, 40, random(60_000), '007'])
+  const height = () => pick(['=', 0, -5, 6_578_176, 7_364_608, 789_382, 1_578_762, 1_578_763, random(60) * 789_381, `-${random(9e6)}`])
+  const record = () => `${pick(['x', 'x', 'k', 'g', '$', '[', '(', 'v', 'h', 'r', ')', ' '])}${pick([1, 1, 1, 1, 2, '01', ''])}${pick([',', ',', ',', ',', ',', ';'])}${number()}${pick(['', '', ',3', ',-1', ','])}:${pick([0, -9, 55, '', '-'].slice(0, random(9) ? 3 : 5))},${height()}${pick(['', '', ':1,2', ' ', 'x'])}`
+  const line = () => pick([record, record, record, record, record, record, record, record, record, record, () => pick(['', '!55', ']', ')', '\xff', 'Unit:2', 'Unit:0.5', 'Unit:-1', 'Unit:x', 'Y Offset:0', 'Y Offset:-9000000', 'Y Offset:', '}', `{${pick([1, 2, '-3', '+4', 'x', ''])}`, 'Input:2:document.tex', 'Input:9'])])()
+  const input = pick(['Input:1:document.tex', 'Input:1:C:\\a b\\document.tex', 'Input:1:/tmp/ế/document.tex', 'Input:1:a\\b/document.tex', 'Input:1:document.texx', 'Input:01:document.tex'].slice(0, random(9) ? 4 : 6))
+  const pages = Array.from({ length: 1 + random(4) }, (_, index) => [`{${index + 1}`, ...many(40, line), `}${index + 1}`].join(end)).join(end)
+  const text = Buffer.from([`SyncTeX Version:1`, input, pages].join(end) + pick(['', end]))
+  const split = random(text.length)
+  const whole = random(4) ? gzipSync(text, { level: 1 }) : Buffer.concat([gzipSync(text.subarray(0, split)), gzipSync(text.subarray(split))])
+  if (!random(12)) return Buffer.concat([whole, Buffer.from('rubbish after the end')])
+  return random(12) ? whole : whole.subarray(0, random(whole.length))
+}
+
+/** A document and a log that names its lines, separated with a zero byte. */
+function layoutQuestion() {
+  const names = ['tabular', 'tabular*', 'tabularx', 'longtable', 'longtable*', 'table', 'table*', 'equation', 'align*', 'gather', 'figure', 'figure*', 'quote']
+  const source = many(14, () => many(4, () => pick([`\\begin{${pick(names)}}`, `\\end{${pick(names)}}`, '\\includegraphics{a}', '\\[', '\\]', '$$', 'chữ', '漢', ' ', '\u2003', '→'])).join('')).join('\n')
+  const lines = () => `${pick(['in paragraph at lines ', 'detected at line ', 'at line', 'outline ', ''])}${random(16)}${pick(['', '', `--${random(20)}`, `--${random(400)}`, '--', '-3', '00000009'])}`
+  const size = () => pick(['1.5', '23.55', '10', '0', '0.0', '.', '1.2.3', '5.', '.5', '123456789012345678', '1234567890123456789', ''])
+  const glyph = () => pick(['漢', 'ế', '→', '😀', 'a', '\u0301', '\u200b', '\ufe0f', '\u00a0', '\u2028', '\ue000', '\ufffd', '漢字', String.fromCodePoint(0x80 + random(0xd000))])
+  const log = many(12, () => pick([
+    () => `Overfull \\${pick(['h', 'h', 'v', 'x'])}box (${size()}pt too ${pick(['wide', 'high', 'long'])})${pick([' ', '', 'ế'.repeat(165 + random(12))])}${lines()}`,
+    () => `Missing character: There is no ${glyph()}${pick([' ', ' ', ''])}(U+0) in font x!`,
+    () => pick(['Underfull \\hbox', 'Overfull \\hbox (1.', 'chữ']),
+  ])() + pick(['\n', '\n', '\n', '\r\n', ' '])).join('')
+  return Buffer.concat([Buffer.from(source), Buffer.from([0]), damage(log)])
+}
+
+function workFolders() {
+  const outside = join(work, 'outside')
+  mkdirSync(outside)
+  writeFileSync(join(outside, 'secret.aux'), 'x')
+  const folders = Array.from({ length: 30 }, (_, index) => {
+    const folder = join(work, 'aux', `mục ${index}`)
+    for (const inner of ['', 'a', 'a/b.aux', 'chương']) {
+      mkdirSync(join(folder, inner), { recursive: true })
+      for (const name of ['document.aux', 'x.TOC', '.out', 'a.b.bbl', 'a.log', 'aux', 'ế.lof', 'z.aux.txt', 'trang ~1.nav']) if (random(2)) writeFileSync(join(folder, inner, name), `${name}${random(9)}`)
+    }
+    if (random(2)) symlinkSync(outside, join(folder, 'link'), 'junction')
+    return folder
+  })
+  return [...folders, join(work, 'missing')]
 }
 
 /** Commands that end in every way there is, some with a helper left behind. */

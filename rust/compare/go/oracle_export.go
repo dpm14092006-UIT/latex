@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"slices"
 	"time"
 )
 
@@ -68,8 +70,122 @@ func Oracle(function string, input []byte) any {
 		}
 		return path
 	}
+	return oracleStores(function, input)
+}
+
+// oracleStores covers what the service remembers between compiles.
+func oracleStores(function string, input []byte) any {
+	decode := func(value any) {
+		if err := json.Unmarshal(input, value); err != nil {
+			panic(err)
+		}
+	}
+	var steps [][3]int
+	report := [][]any{}
+	switch function {
+	case "workers":
+		var samples [][2]uint64
+		decode(&samples)
+		cpus := int(samples[0][0])
+		initial := defaultCompileWorkerCount(cpus, samples[0][1])
+		workers := &workerController{cpus: cpus, initial: initial, lastTarget: initial, adaptive: true}
+		limits, limit := []int{initial}, initial
+		for _, sample := range samples[1:] {
+			limit, _ = workers.observe(limit, int(sample[0]), sample[1])
+			limits = append(limits, limit)
+		}
+		return []any{limits, workers.stats(limit)}
+	case "worker-setting":
+		defer oracleEnvironment(input)()
+		workers := newWorkerController()
+		if workers.adaptive || os.Getenv("VIETLATEX_ADAPTIVE_WORKERS") == "0" {
+			if _, fixed := compileWorkerOverride(); !fixed {
+				workers.initial = 8 // the Rust side is told of 16 processors
+			}
+		}
+		return []any{workers.initial, workers.adaptive}
+	case "pdf-cache":
+		decode(&steps)
+		cache := newPDFCache()
+		for _, step := range steps {
+			key, found := fmt.Sprint(step[1]), ""
+			if step[0] == 0 {
+				cache.putLayout(key, oracleBytes[:step[2]], fmt.Sprint(step[2]))
+			} else if cache.getLayout(key, &found) == nil {
+				found = "-"
+			} else {
+				cache.hit()
+			}
+			bytes, entries, hits := cache.stats()
+			report = append(report, []any{found, bytes, entries, hits})
+		}
+		return report
+	case "seed-store":
+		decode(&steps)
+		store := newAuxSeedStore()
+		for _, step := range steps {
+			key, found := fmt.Sprint(step[1]), ""
+			switch step[0] {
+			case 0:
+				store.put(key, &auxSeed{files: auxiliaryFiles{"document.aux": oracleBytes[:step[2]]}, bibliography: fmt.Sprint(step[2])})
+			case 1:
+				found = "-"
+				if seed := store.get(key); seed != nil {
+					found = seed.bibliography
+				}
+			default:
+				store.put(key, nil)
+			}
+			entries, reused := store.stats()
+			report = append(report, []any{found, entries, reused})
+		}
+		return report
+	case "position-store":
+		decode(&steps)
+		store := newPositionStore()
+		for _, step := range steps {
+			if step[0] == 0 {
+				store.put(fmt.Sprint(step[1]), oracleBytes[:step[2]])
+			} else if store.get(fmt.Sprint(step[1])) != nil {
+				panic("zeros are not SyncTeX data")
+			}
+			report = append(report, []any{store.order.Len(), store.bytes})
+		}
+		return report
+	case "seed-key":
+		var question struct {
+			Latex string
+			Files [][2]string
+		}
+		decode(&question)
+		var files []fileAsset
+		for _, file := range question.Files {
+			files = append(files, fileAsset{file[0], []byte(file[1])})
+		}
+		return hexed(auxSeedKey(question.Latex, files))
+	case "auxiliary":
+		files, err := readAuxiliaryFiles(string(input))
+		if err != nil {
+			return nil
+		}
+		found := [][2]string{}
+		for _, name := range slices.Sorted(maps.Keys(files)) {
+			found = append(found, [2]string{name, pdfDigest(files[name])})
+		}
+		return found
+	case "positions":
+		if data := positionsJSON(input); data != nil {
+			return string(data)
+		}
+		return nil
+	case "layout":
+		source, log, _ := bytes.Cut(input, []byte{0})
+		return layoutWarnings(log, string(source))
+	}
 	panic("unknown function " + function)
 }
+
+var oracleBytes = make([]byte, 32<<20)
 
 type readCloser struct{ *bytes.Reader }
 
