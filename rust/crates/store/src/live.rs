@@ -17,6 +17,7 @@ use crate::profile::{
     Copy, DATABASE_NAME, ProfileReport, Source, WORKSPACE_NAME, import_profile, is_missing,
     newer_journal, remove_database, saved_at,
 };
+use crate::salvage::salvage;
 use crate::store::Store;
 
 /// The hash of the main file as this version last wrote or read it.
@@ -98,10 +99,12 @@ pub fn open_folder(folder: &Path, check: bool, now: i64) -> Result<(Store, Event
             if let Some((mut store, copy)) = restore_copy(folder)? {
                 let time = store.saved_at()?;
                 adopt_newer(&mut store, folder, time, now)?;
+                salvage(&mut store, &folder.join(&aside), now)?;
                 return Ok((store, Event::Restored(copy, aside)));
             }
             let report = import_profile(folder, now)?;
-            let store = remember(Store::open(&path)?, folder)?;
+            let mut store = remember(Store::open(&path)?, folder)?;
+            salvage(&mut store, &folder.join(&aside), now)?;
             Ok((store, Event::Rebuilt(report, aside)))
         }
         Err(error) => Err(error),

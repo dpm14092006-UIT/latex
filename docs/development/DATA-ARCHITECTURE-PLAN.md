@@ -478,7 +478,9 @@ Bài [damage.rs](../../rust/crates/store/tests/damage.rs) làm hỏng ngẫu nhi
 
 Sau khi sửa: 19.500 lượt hỏng một bit, rồi 7.000 lượt trộn cả hai kiểu, không lượt nào nội dung tài liệu sai mà không báo. CI chạy 150 lượt; `VIETLATEX_DAMAGE_ROUNDS` đổi con số này. Lần kiểm hằng ngày giờ so cả chỉ mục và định nghĩa bảng: 209–276 ms với kho 162 MB; lần mở khác 42–48 ms; một lần lưu vẫn khoảng 1 ms.
 
-Còn lại: tên tài liệu và các trường ngắn không có mã kiểm, vì quay về bản sao để sửa một chữ trong tên sẽ mất nhiều hơn được. Quay về bản sao có thể mất phần gõ từ bản sao gần nhất; tệp hỏng được giữ lại với tên `studio.db.damaged-…`.
+Còn lại: tên tài liệu và các trường ngắn không có mã kiểm, vì quay về bản sao để sửa một chữ trong tên sẽ mất nhiều hơn được.
+
+Khi phải quay về bản sao, app còn lấy lại từ tệp hỏng những tài liệu còn nguyên và mới hơn bản sao ([salvage.rs](../../rust/crates/store/src/salvage.rs)), kèm ảnh của chúng. Chỉ tài liệu thật sự hỏng mới lùi về bản sao. Thử 5.000 lượt với bản sao cũ hơn kho: 1.532 lượt phải quay về bản sao, trong đó 807 lượt giữ được bản mới nhất của ít nhất 11 trên 12 tài liệu; mọi tài liệu ở mọi lượt đều là bản mới nhất hoặc bản trong bản sao. Tài liệu đã xóa sau bản sao gần nhất có thể hiện lại. Tệp hỏng được giữ lại với tên `studio.db.damaged-…`.
 
 ### Ổ đĩa đầy
 
@@ -490,7 +492,7 @@ Vite theo dõi cả 12.000 tệp trong `rust/**/target`, nên trang phát triể
 
 ### Đã kiểm tra tới đâu
 
-Trên Windows ngày 26/12/2026: 447 bài kiểm thử trang, 161 bài Electron và công cụ, 36 bài giao diện, toàn bộ kiểm thử Rust và Go, so khớp Go–Rust, 10 bài desktop, bài nâng cấp từ bản cũ, 200 lần tắt đột ngột. Gói Windows dựng được và qua bước xác minh. Bài chính tả đạt trên bản đóng gói, gồm lưu, đóng và mở lại từ kho.
+Trên Windows ngày 26/12/2026: 447 bài kiểm thử trang, 163 bài Electron và công cụ, 36 bài giao diện, toàn bộ kiểm thử Rust và Go, so khớp Go–Rust, 10 bài desktop, bài nâng cấp từ bản cũ, 200 lần tắt đột ngột. Gói Windows dựng được và qua bước xác minh. Bài chính tả đạt trên bản đóng gói, gồm lưu, đóng và mở lại từ kho.
 
 Chưa kiểm: macOS (nhánh chưa đẩy nên CI chưa chạy); chèn và xuất ảnh trên bản Windows **đã đóng gói**, vì bản đó khóa tham số gỡ lỗi mà bài kiểm dùng để điều khiển app; cùng bài này đạt trên bản dựng chưa đóng gói.
 

@@ -106,7 +106,7 @@ fn valid(raw: String) -> Result<String> {
     Ok(raw)
 }
 
-fn document(db: &Connection, id: &str) -> Result<String> {
+pub(crate) fn document(db: &Connection, id: &str) -> Result<String> {
     let mut query = db.prepare_cached(
         "SELECT title, updated_at, cv_master_id, template_id, uses_source, has_source_backup, source_trusted, in_compilation,
            page_break_before, is_placeholder, extra FROM document WHERE id = ?1",

@@ -12,6 +12,7 @@ mod live;
 mod profile;
 mod retention;
 mod rows;
+mod salvage;
 mod save;
 mod service;
 mod store;
