@@ -44,6 +44,10 @@ impl Store {
 
     fn prepare(mut db: Connection) -> Result<Self> {
         db.busy_timeout(Duration::from_secs(5))?;
+        // Before anything is read: the log then needs no memory shared through a
+        // -shm file, which does not work on a network drive. It also keeps a
+        // second program, or a second computer, away from the file.
+        db.execute_batch("PRAGMA locking_mode = EXCLUSIVE;")?;
         let number = |name: &str| db.pragma_query_value(None, name, |row| row.get::<_, i64>(0));
         let version = number("user_version")?;
         let empty = version == 0 && number("schema_version")? == 0;
@@ -221,6 +225,24 @@ mod tests {
         // Older versions can damage a file in WAL mode.
         assert!(rusqlite::version_number() >= 3_051_003);
         store.check().unwrap();
+    }
+
+    #[test]
+    fn one_program_at_a_time_and_no_shared_memory() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("studio.db");
+        let store = Store::open(&path).unwrap();
+        assert!(!folder.path().join("studio.db-shm").exists());
+        let second = Connection::open(&path).unwrap();
+        let answer = second.query_row("SELECT count(*) FROM document", [], |row| {
+            row.get::<_, i64>(0)
+        });
+        assert!(matches!(
+            StoreError::from(answer.unwrap_err()),
+            StoreError::Locked(_)
+        ));
+        store.close().unwrap();
+        Store::open(&path).unwrap();
     }
 
     #[test]

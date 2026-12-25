@@ -142,7 +142,7 @@ Khác bản nháp ngày 25/12:
 - `media_type` đọc từ chính các byte, không theo lời khai. Một ảnh vừa nằm trong trang vừa là tệp kèm theo vì vậy vẫn chỉ có một hàng.
 - Thêm chỉ mục cho mọi khóa ngoại, để xóa một tài liệu không phải quét cả bảng.
 
-Mỗi kết nối đặt `foreign_keys=ON`, `synchronous=FULL`, `busy_timeout=5000`, `fullfsync=ON`, `checkpoint_fullfsync=ON` (hai mục cuối chỉ có tác dụng trên macOS), `cache_size=-256`, `wal_autocheckpoint=256`, `journal_size_limit=4 MiB`. `page_size` và `auto_vacuum` phải đặt trước mọi lệnh khác khi tạo tệp, nếu không SQLite bỏ qua mà không báo.
+Mỗi kết nối đặt `locking_mode=EXCLUSIVE`, `foreign_keys=ON`, `synchronous=FULL`, `busy_timeout=5000`, `fullfsync=ON`, `checkpoint_fullfsync=ON` (hai mục cuối chỉ có tác dụng trên macOS), `cache_size=-256`, `wal_autocheckpoint=256`, `journal_size_limit=4 MiB`. `page_size` và `auto_vacuum` phải đặt trước mọi lệnh khác khi tạo tệp, nếu không SQLite bỏ qua mà không báo.
 
 ### Vì sao như vậy
 
@@ -270,7 +270,7 @@ Lớp vỏ: Electron hôm nay (gọi tiến trình kho Rust), Tauri sau này (g�
 - CSDL hỏng thì lấy bản sao mới nhất còn tốt, cùng cả lịch sử trong đó, rồi lấy tiếp phần mới hơn từ `workspace-v1.json` nếu có. Trường hợp xấu nhất mất tối đa 10 phút gõ;
 - bản sao chỉ được coi là có khi đã đồng bộ xuống đĩa và đổi tên xong, như cách làm hiện nay.
 
-**Thư mục mạng và thư mục đồng bộ đám mây.** `user-data-location.json` cho phép đặt dữ liệu ở bất kỳ đâu. WAL không chạy đúng trên ổ mạng, nên khi phát hiện ổ mạng phải dùng `journal_mode=TRUNCATE`. Với thư mục OneDrive hoặc iCloud thì cảnh báo. Cả hai trường hợp chưa thử.
+**Thư mục mạng và thư mục đồng bộ đám mây.** `user-data-location.json` cho phép đặt dữ liệu ở bất kỳ đâu. WAL không chạy đúng trên ổ mạng vì cần tệp `-shm` dùng chung bộ nhớ. Kho đặt `locking_mode=EXCLUSIVE` trước lần đọc đầu tiên, nên SQLite không tạo tệp đó nữa; không cần dò loại ổ. Máy thứ hai mở cùng thư mục được báo tệp đang bị khóa và dừng, thay vì cùng ghi. Đã thử qua SMB (`\\\\localhost`) trên Windows: trọn bộ kiểm thử kho đạt, gồm 60 lần tắt đột ngột; một lần lưu mất 1,7 ms so với 1,3 ms trên ổ trong máy. Chưa thử với một máy chủ khác thật sự, và chưa thử OneDrive hay iCloud.
 
 ## Chuyển dữ liệu cũ và quay lui
 
@@ -311,7 +311,7 @@ Mã nằm ở [rust/crates/store](../../rust/crates/store/). Kiểm ngày 26/12/
 - **Lịch sử:** liệt kê 36 phiên bản mất 0,9 ms.
 - **18 kiểm thử đạt:** tệp cắt ở 59 vị trí, tệp hỏng, tệp đang bị khóa, chọn giữa tệp chính, bản sao lưu và nhật ký, 96 mẫu ngẫu nhiên, câu truy vấn phải dùng chỉ mục. `clippy -D warnings` sạch.
 
-Còn lại: chưa chạy trên macOS, nên chi phí `F_FULLFSYNC` chưa biết. Ổ mạng và thư mục đồng bộ đám mây chưa thử.
+Còn lại: chưa chạy trên macOS, nên chi phí `F_FULLFSYNC` chưa biết. Ổ mạng đã thử sau đó, xem [An toàn dữ liệu](#an-toàn-dữ-liệu); thư mục đồng bộ đám mây thì chưa.
 
 ### Kết quả D2
 
