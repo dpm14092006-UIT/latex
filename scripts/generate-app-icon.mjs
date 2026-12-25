@@ -1,36 +1,34 @@
 // Draws the app icon and writes every file the installers use:
 //   packaging/assets/app-icon.svg, app-icon.png, packaging/win/resources/app-icon.ico, packaging/mac/resources/app-icon.icns
-// The V is Computer Modern Bold, LaTeX's own typeface (KaTeX_Main-Bold, SIL OFL).
+// A dark sheet of LaTeX source (the brace) behind the printed page with its text and data.
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const LETTER = 'M592 686Q613 683 724 683Q823 683 835 686H843V624H744L611 315Q503 66 488 33Q473 0 465 -5L460 -7H409L403 -5Q395 0 380 33Q365 66 257 315L124 624H25V686H36Q55 683 190 683Q346 683 364 686H377V624H289L384 403L480 185L492 212Q504 240 529 298Q554 356 575 405L670 624H582V686Z'
-const letter = (centerX, centerY, scale) => `<path fill="#fff" transform="translate(${centerX - 434 * scale} ${centerY + 339.5 * scale}) scale(${scale} ${-scale})" d="${LETTER}"/>`
-const line = (x, y, width, height, color) => `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${height / 2}" fill="${color}"/>`
-const gradient = (id, top, bottom) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient>`
+const gradient = (id, from, to, vertical = false) => `<linearGradient id="${id}" x1="0" y1="0" x2="${vertical ? 0 : 1}" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>`
+const line = (x, y, width, height, opacity = 1) => `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${height / 2}" fill="#fff" opacity="${opacity}"/>`
+const column = (x, top, width, bottom, opacity = 1) => `<rect x="${x}" y="${top}" width="${width}" height="${bottom - top}" rx="14" fill="#fff" opacity="${opacity}"/>`
+const brace = (path, width) => `<path d="${path}" fill="none" stroke="#fff" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`
 const svg = (defs, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs>${defs}</defs>${body}</svg>\n`
 
-const block = gradient('block', '#14757d', '#0b4f56')
-const page = gradient('page', '#e2eff0', '#bcd8da')
+const colors = gradient('source', '#3a4be8', '#111a80') + gradient('page', '#6cd8ff', '#2a6cff')
+const shadow = '<filter id="shadow" x="-40%" y="-40%" width="180%" height="190%"><feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#0b1260" flood-opacity=".35"/></filter>'
 
-// Windows: a page with the letter block in front.
-const windowsIcon = svg(block + page, `<rect x="146" y="24" width="342" height="464" rx="40" fill="url(#page)"/>
-${line(330, 92, 110, 24, '#4f979c')}${[156, 216, 276, 336].map(y => line(330, y, 110, 22, '#7fb3b7')).join('')}${line(194, 408, 246, 22, '#7fb3b7')}
-<rect x="24" y="126" width="270" height="250" rx="44" fill="url(#block)"/>${letter(159, 251, 0.235)}`)
+const sheets = `<rect x="24" y="24" width="318" height="392" rx="72" fill="url(#source)"/>${brace('M142 122C108 122 114 150 114 172C114 194 106 208 82 208C106 208 114 222 114 244C114 266 108 294 142 294', 28)}
+<rect x="184" y="100" width="304" height="388" rx="72" fill="url(#page)" filter="url(#shadow)"/>${line(244, 178, 184, 32)}${line(244, 240, 124, 32, 0.75)}
+${column(244, 382, 48, 426, 0.7)}${column(312, 348, 48, 426, 0.85)}${column(380, 306, 48, 426)}`
+const windowsIcon = svg(colors + shadow, `<g transform="translate(256 256) scale(.96) translate(-256 -256)">${sheets}</g>`)
 
-// 16 to 32 px: a larger block and three thick lines, so nothing turns to grey mush.
-const smallIcon = svg(block + page, `<rect x="160" y="16" width="336" height="480" rx="48" fill="url(#page)"/>
-${[88, 232, 376].map(y => line(y === 376 ? 208 : 376, y + (y === 376 ? 28 : 0), y === 376 ? 240 : 80, 40, '#6fabaf')).join('')}
-<rect x="16" y="96" width="320" height="288" rx="52" fill="url(#block)"/>${letter(176, 240, 0.32)}`)
+// 16 to 32 px: one line of text, thicker strokes and no shadow, so nothing turns to grey mush.
+const smallIcon = svg(colors, `<rect x="20" y="20" width="330" height="400" rx="76" fill="url(#source)"/>${brace('M142 116C104 116 112 150 112 172C112 194 102 208 78 208C102 208 112 222 112 244C112 266 104 300 142 300', 38)}
+<rect x="186" y="104" width="306" height="388" rx="76" fill="url(#page)"/>${line(248, 190, 182, 46)}
+${column(248, 366, 50, 422)}${column(314, 328, 50, 422)}${column(380, 286, 50, 422)}`)
 
 // macOS 26 puts a grey plate behind any icon that does not fill the standard shape.
-const macIcon = svg(gradient('plate', '#ffffff', '#dfe9ea') + block + page, `<rect x="50" y="50" width="412" height="412" rx="93" fill="url(#plate)"/>
-<g transform="translate(256 256) scale(.66) translate(-256 -256)"><rect x="146" y="24" width="342" height="464" rx="40" fill="#fff" stroke="#b9d3d5" stroke-width="7"/>
-${line(330, 92, 110, 24, '#4f979c')}${[156, 216, 276, 336].map(y => line(330, y, 110, 22, '#7fb3b7')).join('')}${line(194, 408, 246, 22, '#7fb3b7')}
-<rect x="24" y="126" width="270" height="250" rx="44" fill="url(#block)"/>${letter(159, 251, 0.235)}</g>`)
+const macIcon = svg(gradient('plate', '#ffffff', '#e3e9f6', true) + colors + shadow, `<rect x="50" y="50" width="412" height="412" rx="93" fill="url(#plate)"/>
+<g transform="translate(256 256) scale(.66) translate(-256 -256)">${sheets}</g>`)
 
 function ico(images) {
   const header = Buffer.alloc(6 + 16 * images.length)
