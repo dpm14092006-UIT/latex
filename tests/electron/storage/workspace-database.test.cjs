@@ -145,6 +145,23 @@ test('files are named by hash, and a save the database cannot take keeps the mai
   await opened.database.close()
 })
 
+test('text that turns out damaged on loading comes back from the newest copy', built, async t => {
+  t.mock.method(console, 'error', () => {})
+  const path = await folder(t), file = join(path, 'studio.db')
+  let { database } = open(path)
+  await database.load()
+  await database.save(JSON.stringify(workspace(1, [task('a', '1')])), true)
+  await database.close()
+  const bytes = await readFile(file), frame = Buffer.from('28b52ffd', 'hex')
+  for (let at = bytes.indexOf(frame); at >= 0; at = bytes.indexOf(frame, at + 1)) bytes.fill(0, at, at + 4)
+  await writeFile(file, bytes)
+  ;({ database } = open(path))
+  const loaded = await database.load()
+  assert.deepEqual(texts(loaded), ['1'])
+  assert.match(loaded.recoveryMessage, /bị hỏng/)
+  await database.close()
+})
+
 test('a save that was confirmed survives the program being killed', { ...built, timeout: 120_000 }, async t => {
   const path = await folder(t)
   t.mock.method(console, 'error', () => {})

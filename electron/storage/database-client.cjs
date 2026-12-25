@@ -48,10 +48,12 @@ function createDatabaseClient({ executable, folder, spawnProcess = spawn }) {
   }
 
   // The answer to opening tells what was found; it is given once per process.
-  function open() {
+  // `check` opens again and reads every page, after a read that found damage.
+  function open(check = false) {
     session ??= start()
     const current = session
-    current.open ??= send(current, { action: 'open', folder }, Buffer.alloc(0)).catch(error => {
+    if (check) current.open = null
+    current.open ??= send(current, { action: 'open', folder, check }, Buffer.alloc(0)).catch(error => {
       current.open = null // The next request tries again.
       throw error
     })

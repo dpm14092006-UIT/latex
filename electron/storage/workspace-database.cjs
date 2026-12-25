@@ -27,8 +27,8 @@ function createWorkspaceDatabase({ client, files, journal }) {
     return journal.recover(workspace)
   }
 
-  async function read() {
-    const found = await client.open()
+  async function read(check) {
+    const found = await client.open(check)
     return { found, ...await client.request({ action: 'load' }) }
   }
 
@@ -37,6 +37,7 @@ function createWorkspaceDatabase({ client, files, journal }) {
       const { found, value, body } = await read().catch(error => {
         // A program that just died says nothing about the database.
         if (error.kind === 'stopped') return read()
+        if (error.kind === 'damaged') return read(true)
         throw error
       })
       if (!active) importing = importBackups()

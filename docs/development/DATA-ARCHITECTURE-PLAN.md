@@ -156,7 +156,7 @@ Mỗi kết nối đặt `locking_mode=EXCLUSIVE`, `foreign_keys=ON`, `synchrono
 
 ### Dọn dữ liệu thừa
 
-- Ảnh không còn nơi nào nhắc tới được xóa **lúc mở app, trước khi trang nhận dữ liệu**, và chỉ khi đã hơn 24 giờ. Làm lúc khác có thể xóa ảnh mà Ctrl+Z còn cần.
+- Ảnh không còn nơi nào nhắc tới được xóa **lúc mở app, trước khi trang nhận dữ liệu**, mỗi ngày một lần, và chỉ khi đã hơn 24 giờ. Làm lúc khác có thể xóa ảnh mà Ctrl+Z còn cần.
 - Tìm ảnh còn dùng bằng cách quét nội dung thay vì đếm tham chiếu. Bộ đếm sai một lần là mất ảnh; quét thì luôn đúng, và toàn bộ văn bản của 71 phiên bản chưa tới 1 MB khi nén.
 - `PRAGMA incremental_vacuum` chạy khi rảnh để trả dung lượng.
 
@@ -266,7 +266,7 @@ Lớp vỏ: Electron hôm nay (gọi tiến trình kho Rust), Tauri sau này (g�
 **Một tệp duy nhất là điểm yếu mới.** Trước đây hỏng một tệp còn 41 tệp khác. Vì vậy:
 
 - mỗi ngày một bản sao đầy đủ bằng `VACUUM INTO` vào `backups/studio-<ngày>.db`, giữ 7 bản; bản của hôm nay được làm mới sau mỗi 10 phút có lưu (84 ms cho 11 MB);
-- `quick_check` lúc mở app (11 ms cho 11 MB), và kiểm bản sao ngay sau khi tạo;
+- `quick_check` lúc mở app, mỗi ngày một lần, sau phiên không đóng sạch, hoặc khi nạp thấy dữ liệu hỏng; và kiểm bản sao ngay sau khi tạo;
 - CSDL hỏng thì lấy bản sao mới nhất còn tốt, cùng cả lịch sử trong đó, rồi lấy tiếp phần mới hơn từ `workspace-v1.json` nếu có. Trường hợp xấu nhất mất tối đa 10 phút gõ;
 - bản sao chỉ được coi là có khi đã đồng bộ xuống đĩa và đổi tên xong, như cách làm hiện nay.
 
@@ -434,6 +434,12 @@ Dữ liệu đi từ kho tới trang ở dạng byte JSON và chỉ được ph�
 | RAM riêng: trang | 179 MB | 164–166 MB |
 
 Với 10 tài liệu thì không đổi đáng kể (17 ms). Trang vẫn nạp nội dung của mọi tài liệu. Nạp khi cần sẽ bớt thêm khoảng 100 MB ở mức 300 tài liệu, nhưng 30 tệp trong `src/` đang đọc `task.document` của tài liệu không mở (tham chiếu chéo, rà soát dự án, ghép PDF); chưa làm vì dữ liệu thật mới có khoảng 1.000 khối.
+
+### Mở kho lớn
+
+Kho 162 MB (100 tài liệu, 400 ảnh, 40 bản lưu): bước mở kho giảm từ 424–436 ms xuống 36–41 ms, lần đầu trong ngày 188 ms. Trước đó mỗi lần mở đều đọc mọi trang của tệp, quét toàn bộ lịch sử để tìm ảnh thừa và băm lại `workspace-v1.json`. Tệp JSON giờ được nhận ra bằng dung lượng và giờ sửa; hai giá trị đó khác mới phải băm.
+
+Đổi lại, một trang hỏng mà việc mở và nạp không đụng tới có thể một ngày sau mới bị phát hiện. Hỏng ở phần được nạp thì vẫn phát hiện ngay, và kho tự lấy lại từ bản sao gần nhất.
 
 ### Cần sửa trong kế hoạch Rust
 

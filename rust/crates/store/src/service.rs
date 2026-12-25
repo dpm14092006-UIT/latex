@@ -29,8 +29,11 @@ const MAX_BODY_BYTES: u32 = 160 * 1024 * 1024;
 #[serde(tag = "action", rename_all = "lowercase")]
 enum Request {
     /// Opens the data folder, moving older files in when needed.
+    /// `check` reads every page first, for when a read found damage.
     Open {
         folder: PathBuf,
+        #[serde(default)]
+        check: bool,
     },
     /// Answers the workspace with pictures and files as hashes, and a list of
     /// `[hash, size, media type, width, height]`; nothing before the first save.
@@ -135,10 +138,10 @@ fn answer(
         .duration_since(UNIX_EPOCH)
         .map_or(0, |time| time.as_millis() as i64);
     let request = serde_json::from_slice(header)?;
-    if let Request::Open { folder } = request {
+    if let Request::Open { folder, check } = request {
         // Closed first: one file never has two writers.
         *open = None;
-        let (store, event) = open_folder(&folder, now)?;
+        let (store, event) = open_folder(&folder, check, now)?;
         store.release_memory()?;
         *open = Some(Open {
             store,

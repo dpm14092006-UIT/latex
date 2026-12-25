@@ -6,7 +6,7 @@ use std::fs::{self, File};
 use std::io::{self, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
@@ -21,6 +21,11 @@ use crate::store::Store;
 
 /// The hash of the main file as this version last wrote or read it.
 const KNOWN_FILE: &str = "older.workspace";
+/// Its size and time, which say without reading it that nothing changed.
+const KNOWN_STAMP: &str = "older.workspace.stamp";
+/// When every page was last read, in milliseconds.
+const CHECKED: &str = "store.checked";
+const CHECK_EVERY_MS: i64 = 24 * 60 * 60 * 1000;
 const KEEP_COPIES: usize = 7;
 
 /// What opening the folder found.
@@ -40,7 +45,10 @@ pub enum Event {
 }
 
 /// Opens the database in `folder`, creating it from the older files if needed.
-pub fn open_folder(folder: &Path, now: i64) -> Result<(Store, Event)> {
+/// Reading every page takes longer the more pictures there are, so that happens
+/// once a day, after a session that did not end well, and when `check` asks,
+/// which also reads every document.
+pub fn open_folder(folder: &Path, check: bool, now: i64) -> Result<(Store, Event)> {
     fs::create_dir_all(folder)?;
     let path = folder.join(DATABASE_NAME);
     if !path.try_exists()? {
@@ -48,14 +56,28 @@ pub fn open_folder(folder: &Path, now: i64) -> Result<(Store, Event)> {
         let store = remember(Store::open(&path)?, folder)?;
         return Ok((store, report.map_or(Event::Empty, Event::Moved)));
     }
+    let log = folder.join(format!("{DATABASE_NAME}-wal"));
+    let interrupted = fs::metadata(log).is_ok_and(|file| file.len() > 0);
     let opened = Store::open(&path).and_then(|store| {
-        store.quick_check()?;
-        store.saved_at().map(|time| (store, time))
+        let checked = store.setting(CHECKED)?.and_then(|time| time.parse().ok());
+        let recent = checked.is_some_and(|time: i64| (0..CHECK_EVERY_MS).contains(&(now - time)));
+        let due = check || interrupted || !recent;
+        if due {
+            store.quick_check()?;
+        }
+        if check {
+            // Text can be damaged inside a page that is whole.
+            store.light_workspace()?;
+        }
+        store.saved_at().map(|time| (store, time, due))
     });
     match opened {
-        Ok((mut store, time)) => {
+        Ok((mut store, time, due)) => {
             let source = adopt_newer(&mut store, folder, time, now)?;
-            store.remove_unused_blobs(now)?;
+            if due {
+                store.remove_unused_blobs(now)?;
+                store.set(CHECKED, &now.to_string())?;
+            }
             Ok((store, source.map_or(Event::Ready, Event::Updated)))
         }
         Err(StoreError::Damaged(_)) => {
@@ -151,7 +173,8 @@ fn restore_copy(folder: &Path) -> Result<Option<(Store, String)>> {
 }
 
 fn remember(store: Store, folder: &Path) -> Result<Store> {
-    store.remember(hash_file(&folder.join(WORKSPACE_NAME))?)?;
+    let main = folder.join(WORKSPACE_NAME);
+    store.remember(&main, hash_file(&main)?)?;
     Ok(store)
 }
 
@@ -164,7 +187,11 @@ fn adopt_newer(
     now: i64,
 ) -> Result<Option<Source>> {
     let main = folder.join(WORKSPACE_NAME);
-    let file = hash_file(&main)?;
+    let file = if store.setting(KNOWN_STAMP)? == Some(stamp(&main)?) {
+        None
+    } else {
+        hash_file(&main)?
+    };
     let known = store.setting(KNOWN_FILE)?;
     let changed = file.is_some_and(|hash| known != Some(json::quote(&hash.to_string())));
     let time = time.unwrap_or(0);
@@ -208,8 +235,8 @@ fn adopt_newer(
         }
         None => None,
     };
-    if changed {
-        store.remember(hash_file(&main)?)?;
+    if file.is_some() {
+        store.remember(&main, hash_file(&main)?)?;
     }
     Ok(source)
 }
@@ -228,12 +255,27 @@ fn backup(
     rename(&new, &folder.join(name))
 }
 
+/// Size and time of a file, as JSON.
+fn stamp(path: &Path) -> Result<String> {
+    let file = match fs::metadata(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok("null".into()),
+        file => file?,
+    };
+    let time = (file.modified()?.duration_since(UNIX_EPOCH)).map_or(0, |time| time.as_nanos());
+    Ok(json::quote(&format!("{} {time}", file.len())))
+}
+
 impl Store {
-    fn remember(&self, file: Option<Hash>) -> Result<()> {
-        let value = file.map_or("null".into(), |hash| json::quote(&hash.to_string()));
+    fn remember(&self, path: &Path, hash: Option<Hash>) -> Result<()> {
+        let hash = hash.map_or("null".into(), |hash| json::quote(&hash.to_string()));
+        self.set(KNOWN_FILE, &hash)?;
+        self.set(KNOWN_STAMP, &stamp(path)?)
+    }
+
+    fn set(&self, key: &str, value: &str) -> Result<()> {
         self.db
             .prepare_cached("INSERT OR REPLACE INTO setting (key, value) VALUES (?1, ?2)")?
-            .execute((KNOWN_FILE, value))?;
+            .execute((key, value))?;
         Ok(())
     }
 
@@ -256,8 +298,9 @@ impl Store {
         if self.is_empty()? {
             return Ok(());
         }
-        let hash = self.export_named(&folder.join(WORKSPACE_NAME))?;
-        self.remember(Some(hash))
+        let main = folder.join(WORKSPACE_NAME);
+        let hash = self.export_named(&main)?;
+        self.remember(&main, Some(hash))
     }
 }
 

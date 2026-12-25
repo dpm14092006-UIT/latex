@@ -46,7 +46,7 @@ fn read(path: &Path) -> Value {
 #[test]
 fn a_partial_save_equals_a_whole_one() {
     let folder = tempfile::tempdir().unwrap();
-    let (mut store, event) = open_folder(folder.path(), NOW).unwrap();
+    let (mut store, event) = open_folder(folder.path(), false, NOW).unwrap();
     assert_eq!(event, Event::Empty);
     let whole = workspace(
         "01:00",
@@ -85,7 +85,7 @@ fn a_partial_save_equals_a_whole_one() {
 #[test]
 fn a_page_can_work_with_names_alone() {
     let folder = tempfile::tempdir().unwrap();
-    let (mut store, _) = open_folder(folder.path(), NOW).unwrap();
+    let (mut store, _) = open_folder(folder.path(), false, NOW).unwrap();
     let mut first = task("a", "1");
     first["assets"] = json!([{"filename": "số liệu.csv", "data": "YSxi"}]);
     let first = workspace("01:00", json!([first]));
@@ -125,7 +125,7 @@ fn an_older_app_can_take_turns_with_the_database() {
     let backups = || fs::read_dir(folder.join("backups")).map_or(0, Iterator::count);
     let first = workspace("01:00", json!([task("a", "1")]));
     fs::write(&main, first.to_string()).unwrap();
-    let (mut store, event) = open_folder(folder, NOW).unwrap();
+    let (mut store, event) = open_folder(folder, false, NOW).unwrap();
     assert!(matches!(event, Event::Moved(_)));
 
     // Closed properly: the older app finds the newest state.
@@ -134,28 +134,28 @@ fn an_older_app_can_take_turns_with_the_database() {
     store.export_for_older(folder).unwrap();
     store.close().unwrap();
     assert_eq!(read(&main), second);
-    let (store, event) = open_folder(folder, NOW).unwrap();
+    let (store, event) = open_folder(folder, false, NOW).unwrap();
     assert_eq!((event, backups()), (Event::Ready, 0));
     drop(store);
 
     // The older app saved something newer.
     let third = workspace("03:00", json!([task("a", "3"), task("b", "3")]));
     fs::write(&main, third.to_string()).unwrap();
-    let (store, event) = open_folder(folder, NOW).unwrap();
+    let (store, event) = open_folder(folder, false, NOW).unwrap();
     assert_eq!((event, backups()), (Event::Updated(Source::Workspace), 1));
     assert_eq!(exported(&store), third);
     drop(store);
 
     // Someone put an old file back: the database wins, the file is kept.
     fs::write(&main, first.to_string()).unwrap();
-    let (store, event) = open_folder(folder, NOW).unwrap();
+    let (store, event) = open_folder(folder, false, NOW).unwrap();
     assert_eq!((event, backups()), (Event::Ready, 2));
     assert_eq!(exported(&store), third);
     drop(store);
 
     // A damaged database is set aside and built again from the newest copy.
     fs::write(folder.join("studio.db"), "hỏng".repeat(5000)).unwrap();
-    let (store, event) = open_folder(folder, NOW).unwrap();
+    let (store, event) = open_folder(folder, false, NOW).unwrap();
     assert!(matches!(event, Event::Rebuilt(Some(_), _)));
     assert_eq!(exported(&store), second);
 }
@@ -163,7 +163,7 @@ fn an_older_app_can_take_turns_with_the_database() {
 #[test]
 fn snapshots_keep_what_the_workspace_lost() {
     let folder = tempfile::tempdir().unwrap();
-    let (mut store, _) = open_folder(folder.path(), NOW).unwrap();
+    let (mut store, _) = open_folder(folder.path(), false, NOW).unwrap();
     assert_eq!(store.snapshot(Reason::Manual, NOW).unwrap(), None);
     let minute = 60_000;
     save(
@@ -233,7 +233,7 @@ fn snapshots_keep_what_the_workspace_lost() {
 fn a_damaged_database_comes_back_with_its_history() {
     let folder = tempfile::tempdir().unwrap();
     let folder = folder.path();
-    let (mut store, _) = open_folder(folder, NOW).unwrap();
+    let (mut store, _) = open_folder(folder, false, NOW).unwrap();
     let first = workspace("01:00", json!([task("a", "1")]));
     save(&mut store, &first).unwrap();
     store.snapshot(Reason::Manual, NOW).unwrap();
@@ -249,7 +249,7 @@ fn a_damaged_database_comes_back_with_its_history() {
     fs::write(folder.join("backups/studio-29990101.db"), "hỏng").unwrap();
     fs::write(folder.join("studio.db"), "hỏng".repeat(5000)).unwrap();
 
-    let (mut store, event) = open_folder(folder, NOW).unwrap();
+    let (mut store, event) = open_folder(folder, false, NOW).unwrap();
     assert!(matches!(event, Event::Restored(copy, _) if copy == copies[0]));
     assert_eq!(exported(&store), first);
     assert_eq!(store.snapshots().unwrap().len(), 1);
@@ -260,10 +260,55 @@ fn a_damaged_database_comes_back_with_its_history() {
     store.export_for_older(folder).unwrap();
     drop(store);
     fs::write(folder.join("studio.db"), "hỏng".repeat(5000)).unwrap();
-    let (store, _) = open_folder(folder, NOW + 1).unwrap();
+    let (store, _) = open_folder(folder, false, NOW + 1).unwrap();
     assert_eq!(exported(&store), second);
     assert_eq!(store.snapshots().unwrap().len(), 1);
     store.check().unwrap();
+}
+
+#[test]
+fn every_page_is_read_once_a_day_after_a_crash_and_when_asked() {
+    const DAY: i64 = 24 * 60 * 60 * 1000;
+    let folder = tempfile::tempdir().unwrap();
+    let folder = folder.path();
+    let path = folder.join("studio.db");
+    let (mut store, _) = open_folder(folder, false, NOW).unwrap();
+    save(&mut store, &workspace("01:00", json!([task("a", "1")]))).unwrap();
+    store.snapshot(Reason::Manual, NOW).unwrap();
+    copy_database(&store, folder).unwrap();
+    store.close().unwrap();
+    open_folder(folder, false, NOW).unwrap().0.close().unwrap();
+    let good = fs::read(&path).unwrap();
+    // Damage where opening and loading do not look.
+    let page: u32 = rusqlite::Connection::open(&path)
+        .unwrap()
+        .query_row(
+            "SELECT rootpage FROM sqlite_schema WHERE name = 'version'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let mut damaged = good.clone();
+    let end = page as usize * 8192;
+    damaged[end - 8192..end].fill(0xAA);
+    let open = |bytes: &[u8], log: &[u8], check, now| {
+        fs::write(&path, bytes).unwrap();
+        fs::write(folder.join("studio.db-wal"), log).unwrap();
+        open_folder(folder, check, now).unwrap().1
+    };
+    assert_eq!(open(&damaged, b"", false, NOW + 1), Event::Ready);
+    for (log, check, now) in [
+        (&b""[..], true, NOW + 1),
+        (b"", false, NOW + DAY),
+        (b"", false, NOW - 1),
+        (b"left by a crash", false, NOW + 1),
+    ] {
+        assert!(matches!(
+            open(&damaged, log, check, now),
+            Event::Restored(..)
+        ));
+        assert_eq!(open(&good, b"", check, now), Event::Ready);
+    }
 }
 
 #[test]
@@ -279,7 +324,7 @@ fn older_backup_files_move_in_one_by_one() {
     }
     fs::write(backups.join(name(2)), "{").unwrap();
     fs::write(backups.join(name(1) + ".pin"), "").unwrap();
-    let (mut store, _) = open_folder(folder, NOW).unwrap();
+    let (mut store, _) = open_folder(folder, false, NOW).unwrap();
     let mut skipped = HashSet::new();
     for time in [3, 2, 1] {
         assert_eq!(
@@ -303,7 +348,7 @@ fn older_backup_files_move_in_one_by_one() {
 #[test]
 fn a_document_can_be_saved_by_its_edits() {
     let folder = tempfile::tempdir().unwrap();
-    let (mut store, _) = open_folder(folder.path(), NOW).unwrap();
+    let (mut store, _) = open_folder(folder.path(), false, NOW).unwrap();
     let block = |text: usize| json!({"type": "paragraph", "content": [{"type": "text", "text": text.to_string()}]});
     let mut blocks: Vec<_> = (0..30).map(block).collect();
     let whole = |blocks: &[Value]| {
@@ -348,7 +393,7 @@ fn a_document_can_be_saved_by_its_edits() {
         ));
     }
     store.close().unwrap();
-    let (mut store, _) = open_folder(folder.path(), NOW).unwrap();
+    let (mut store, _) = open_folder(folder.path(), false, NOW).unwrap();
     assert_eq!(exported(&store), whole(&blocks));
     // Sent whole again, it forgets the edits.
     blocks.truncate(3);
