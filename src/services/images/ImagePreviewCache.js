@@ -1,3 +1,5 @@
+import { imageAddress, storedFile } from '../workspace/StoredFiles.js'
+
 const MAX_PREVIEW_EDGE = 640
 const MAX_FALLBACK_DECODE_EDGE = 1800
 const MAX_CACHE_BYTES = 8 * 1024 * 1024
@@ -75,7 +77,9 @@ function dimensionsFromBytes(mime, bytes) {
   return null
 }
 
-export function imageDimensionsFromDataUrl(src) {
+export function imageDimensions(src) {
+  const file = storedFile(src)
+  if (file) return file.width && file.height ? { width: file.width, height: file.height } : null
   try {
     const parts = dataUrlParts(src)
     return parts ? dimensionsFromBytes(parts.mime, parts.bytes) : null
@@ -119,15 +123,17 @@ function lease(entry) {
   }
 }
 
+async function sourceBlob(src, type) {
+  if (storedFile(src)) return (await fetch(imageAddress(src))).blob()
+  return new Blob([Uint8Array.from(atob(src.slice(src.indexOf(',') + 1)), char => char.charCodeAt(0))], { type })
+}
+
 async function createPreview(src) {
   if (typeof globalThis.createImageBitmap !== 'function' || typeof globalThis.URL?.createObjectURL !== 'function') return null
-  const parts = dataUrlParts(src)
-  if (!parts) return null
-  const dimensions = dimensionsFromBytes(parts.mime, parts.bytes)
+  const dimensions = imageDimensions(src)
   if (!dimensions) return null
-  const payload = src.slice(src.indexOf(',') + 1)
-  const bytes = Uint8Array.from(atob(payload), char => char.charCodeAt(0))
-  const source = new Blob([bytes], { type: parts.mime })
+  const type = storedFile(src)?.mediaType || dataUrlParts(src).mime
+  const source = await sourceBlob(src, type)
   const scale = Math.min(1, MAX_PREVIEW_EDGE / Math.max(dimensions.width, dimensions.height))
   const options = {
     resizeWidth: Math.max(1, Math.round(dimensions.width * scale)),
@@ -149,7 +155,7 @@ async function createPreview(src) {
     const context = canvas.getContext('2d')
     if (!context) return null
     context.drawImage(bitmap, 0, 0, outputWidth, outputHeight)
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, parts.mime, parts.mime === 'image/jpeg' ? 0.84 : undefined))
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, type, type === 'image/jpeg' ? 0.84 : undefined))
     if (!blob) return null
     const url = URL.createObjectURL(blob)
     return { url, bytes: blob.size, refs: 0, cached: false }

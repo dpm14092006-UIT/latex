@@ -154,10 +154,12 @@ pub fn extract(db: &Connection, input: impl BufRead, now: i64) -> Result<Vec<u8>
 }
 
 /// Like [`extract`], for a page that already names some pictures by hash. Also
-/// answers which hash each value that came with its bytes now has, in order.
+/// answers which hash each value that came with its bytes now has, in order. A
+/// name nobody knows is refused, unless the page has nothing better to send.
 pub fn receive(
     db: &Connection,
     input: impl BufRead,
+    whole: bool,
     now: i64,
 ) -> Result<(Vec<u8>, Vec<Option<Hash>>)> {
     let mut light = Vec::new();
@@ -165,7 +167,7 @@ pub fn receive(
     let mut stored = Vec::new();
     rewrite(input, &mut light, |field, value, output| {
         if let Some(hash) = field.reference(value) {
-            if !blob::exists(db, hash)? {
+            if !whole && !blob::exists(db, hash)? {
                 return Err(StoreError::Incomplete(format!("tệp {hash}")));
             }
             return Ok(false);
@@ -230,19 +232,19 @@ fn split_data_address(value: &[u8]) -> Option<(&[u8], &[u8])> {
     Some((rest[..comma].strip_suffix(b";base64")?, &rest[comma + 1..]))
 }
 
-/// The reverse of [`extract`].
+/// The reverse of [`extract`]. A lost file keeps its name, so that the rest can
+/// still be read.
 pub fn restore(db: &Connection, light: &[u8], output: &mut impl Write) -> Result<()> {
     rewrite(light, output, |field, value, output| {
         let Some(hash) = field.reference(value) else {
             return Ok(false);
         };
+        let Some(media) = blob::stored_media_type(db, hash)? else {
+            return Ok(false);
+        };
         output.write_all(b"\"")?;
         if field == Field::Src {
-            write!(
-                output,
-                "data:{};base64,",
-                blob::stored_media_type(db, hash)?
-            )?;
+            write!(output, "data:{media};base64,")?;
         }
         let mut encoder = EncoderWriter::new(&mut *output, &STANDARD);
         blob::copy(db, hash, &mut encoder)?;

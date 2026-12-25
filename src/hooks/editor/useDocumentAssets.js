@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { ImageEncoder } from '../../services/images/ImageEncoder.js'
 import { base64ByteLength, bytesToBase64, validateAssetFileBatch, validateAssets } from '../../services/workspace/ProjectAssets.js'
+import { imageSource, storeFiles } from '../../services/workspace/StoredFiles.js'
 import { MAX_DOCUMENT_IMAGES, MAX_TOTAL_DOCUMENT_IMAGE_BYTES } from '../../services/document/DocumentLimits.js'
 import { imageStats } from '../../services/document/DocumentHeadings.js'
 import { editorSnapshot } from '../workspace/useWorkspacePersistence.js'
@@ -32,7 +33,8 @@ export function useDocumentAssets({
     if (imageCountRef.current >= MAX_DOCUMENT_IMAGES) { setImageError(`Mỗi tài liệu có thể lưu tối đa ${MAX_DOCUMENT_IMAGES} ảnh.`); return }
     const taskId = editorTaskIdRef.current
     try {
-      const src = await imageEncoderRef.current.encode(file)
+      const encoded = await imageEncoderRef.current.encode(file)
+      const { src } = await storeFiles({ src: encoded })
       // Encoding is async: the saved position belongs to the document that was open when the image was chosen.
       if (editor.isDestroyed || summaryModeRef.current || editorTaskIdRef.current !== taskId) {
         imageInsertPositionRef.current = null
@@ -41,11 +43,10 @@ export function useDocumentAssets({
       }
       const latest = imageStats(editorSnapshot(editor))
       if (latest.count >= MAX_DOCUMENT_IMAGES) { setImageError(`Mỗi tài liệu có thể lưu tối đa ${MAX_DOCUMENT_IMAGES} ảnh.`); return }
-      const encodedImage = src.slice(src.indexOf(',') + 1)
-      if (latest.storedBytes + base64ByteLength(encodedImage) > MAX_TOTAL_DOCUMENT_IMAGE_BYTES) { setImageError('Ảnh vượt quá dung lượng lưu trên máy. Hãy xóa bớt ảnh trong tài liệu.'); return }
+      const image = imageSource(src)
+      if (!image) throw new Error('Định dạng ảnh sau khi chuyển đổi không được hỗ trợ.')
+      if (latest.storedBytes + base64ByteLength(image.data) > MAX_TOTAL_DOCUMENT_IMAGE_BYTES) { setImageError('Ảnh vượt quá dung lượng lưu trên máy. Hãy xóa bớt ảnh trong tài liệu.'); return }
       const position = Math.min(imageInsertPositionRef.current ?? editor.state.selection.to, editor.state.doc.content.size)
-      const mime = src.match(/^data:image\/(png|jpeg)/)?.[1]
-      if (!mime || !['png', 'jpeg'].includes(mime)) throw new Error('Định dạng ảnh sau khi chuyển đổi không được hỗ trợ.')
       const inserted = editor.chain().focus().insertContentAt(position, { type: 'imageBlock', attrs: { src, alt: file.name, filename: file.name } }).run()
       if (!inserted) throw new Error('Không thể chèn ảnh vào vị trí hiện tại.')
       setImageFocusVersion(version => version + 1)
@@ -62,7 +63,8 @@ export function useDocumentAssets({
     validateAssetFileBatch(budgetIncoming, compileAssetsRef.current)
     const incoming = []
     for (const file of value) incoming.push({ filename: file.name, data: bytesToBase64(new Uint8Array(await file.arrayBuffer())) })
-    setAssets(validateAssets([...assetsRef.current, ...incoming]))
+    const stored = await storeFiles(incoming)
+    setAssets(validateAssets([...assetsRef.current, ...stored]))
     setSourceTrusted(false)
     return `Đã thêm ${incoming.length} tệp. Xác nhận tin cậy trước khi biên dịch tài nguyên mới.`
   }

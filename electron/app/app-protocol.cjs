@@ -23,9 +23,22 @@ function resolveRendererAssetPath(distDir, rawUrl) {
   }
 }
 
-function createRendererProtocolHandler({ distDir, fetchFile, ResponseClass = Response }) {
+// Pictures of documents, by the hash of their bytes. `readPicture` answers
+// { mediaType, bytes } or null.
+const PICTURE_PATH = /^\/picture\/([0-9a-f]{64})$/
+const PICTURE_TYPES = new Set(['image/png', 'image/jpeg'])
+
+function createRendererProtocolHandler({ distDir, fetchFile, readPicture = async () => null, ResponseClass = Response }) {
   return async function handleRendererRequest(request) {
     if (request.method !== 'GET') return new ResponseClass('Method not allowed', { status: 405 })
+
+    const url = new URL(request.url)
+    const hash = url.host === APP_HOST && PICTURE_PATH.exec(url.pathname)?.[1]
+    if (hash) {
+      const picture = await readPicture(hash)
+      if (!picture || !PICTURE_TYPES.has(picture.mediaType)) return new ResponseClass('Not found', { status: 404 })
+      return new ResponseClass(picture.bytes, { headers: { 'Content-Type': picture.mediaType, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=31536000, immutable' } })
+    }
 
     const assetPath = resolveRendererAssetPath(distDir, request.url)
     if (!assetPath) return new ResponseClass('Not found', { status: 404 })

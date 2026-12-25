@@ -1,7 +1,8 @@
 import { ImageEncoder } from '../images/ImageEncoder.js'
 import { isCitationKey } from '../citations/Bibliography.js'
 import { isValidDocument } from '../document/DocumentData.js'
-import { MAX_DOCUMENT_IMAGES, MAX_WORD_DOCUMENT_BYTES } from '../document/DocumentLimits.js'
+import { storedFile, withFiles } from '../workspace/StoredFiles.js'
+import { MAX_DOCUMENT_IMAGE_BYTES, MAX_DOCUMENT_IMAGES, MAX_WORD_DOCUMENT_BYTES } from '../document/DocumentLimits.js'
 import { tableCaptionParts } from '../tables/TableCaptions.js'
 import { HIGHLIGHT_LINK } from '../latex/LatexReadback.js'
 import { WORD_PAGE_BREAK, PANDOC_ALIGNMENTS, wordMarks, paragraph, plain, plainWithMath, dataUrlToBlob, MAX_FOOTNOTE_CHARS } from './PandocAst.js'
@@ -51,8 +52,9 @@ export async function importWordAst(ast, { deduplicateTableHeader = true } = {})
       else if (item.t === 'Image') {
         if (!item.c[2][0]) { warnings.add('Một ảnh có định dạng chưa hỗ trợ đã được thay bằng mô tả.'); text(`[Ảnh: ${plain(item.c[1])}]`); continue }
         if (++imageCount > MAX_DOCUMENT_IMAGES) throw new Error(`Tài liệu Word có hơn ${MAX_DOCUMENT_IMAGES} ảnh. Hãy tách tài liệu trước khi nhập.`)
-        const blob = dataUrlToBlob(item.c[2][0])
-        const src = await encoder.encode(blob)
+        // A picture of this document, read back from its LaTeX, is kept as it is.
+        let src = item.c[2][0]
+        if (!(storedFile(src)?.bytes <= MAX_DOCUMENT_IMAGE_BYTES)) src = await encoder.encode(dataUrlToBlob((await withFiles({ src })).src))
         result.push({ type: 'imageBlock', attrs: { src, alt: plain(item.c[1]), filename: '' } })
       } else if (item.t === 'Note') {
         const note = item.c.map(block => plainWithMath([block])).join(' ')

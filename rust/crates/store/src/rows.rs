@@ -7,7 +7,7 @@ use rusqlite::Connection;
 
 use crate::error::Result;
 use crate::json::{self, Fields, Writer, compress};
-use crate::{Hash, light};
+use crate::{Hash, blob, light};
 
 /// The fields of a document that are stored as parts, with their old names.
 pub const PARTS: [(&str, &str); 4] = [
@@ -167,7 +167,7 @@ pub fn write_document(
         )
     });
     let files = match fields.get("assets") {
-        Some(raw) => read_files(raw).unwrap_or_else(|| {
+        Some(raw) => read_files(db, raw).unwrap_or_else(|| {
             extra.keep("assets", raw);
             Vec::new()
         }),
@@ -251,7 +251,7 @@ pub fn stored_files(db: &Connection, document: &str) -> Result<Vec<(String, Hash
 }
 
 /// Attached files, when the list has exactly the shape the table can hold.
-fn read_files(raw: &str) -> Option<Vec<(String, Hash)>> {
+fn read_files(db: &Connection, raw: &str) -> Option<Vec<(String, Hash)>> {
     let mut names = HashSet::new();
     json::array(raw)?
         .into_iter()
@@ -261,10 +261,12 @@ fn read_files(raw: &str) -> Option<Vec<(String, Hash)>> {
                 return None;
             };
             let name = json::text(filename.get())?;
+            let hash = light::file_hash(data.get())?;
             let plain =
                 first == "filename" && second == "data" && json::quote(&name) == filename.get();
-            (plain && names.insert(name.to_ascii_lowercase()))
-                .then_some((name, light::file_hash(data.get())?))
+            // The table refuses a file without its bytes.
+            (plain && names.insert(name.to_ascii_lowercase()) && blob::exists(db, hash).ok()?)
+                .then_some((name, hash))
         })
         .collect()
 }

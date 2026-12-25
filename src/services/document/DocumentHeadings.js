@@ -1,4 +1,5 @@
 import { base64ByteLength } from '../workspace/ProjectAssets.js'
+import { imageSource } from '../workspace/StoredFiles.js'
 export function textIn(node) {
   if (typeof node?.textContent === 'string') return node.textContent
   const content = Array.isArray(node?.content) ? node.content : []
@@ -141,9 +142,7 @@ export function imageStats(doc) {
   const visit = node => {
     if (node?.type === 'imageBlock') {
       count += 1
-      const src = String(node.attrs?.src || '')
-      const separator = src.indexOf(',')
-      if (separator >= 0) storedBytes += base64ByteLength(src.slice(separator + 1))
+      storedBytes += base64ByteLength(imageSource(node.attrs?.src)?.data)
     }
     for (const child of node?.content || []) visit(child)
   }

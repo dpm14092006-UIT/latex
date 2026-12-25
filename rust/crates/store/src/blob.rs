@@ -54,13 +54,14 @@ pub fn media_type(bytes: &[u8]) -> &'static str {
     }
 }
 
-/// Width and height from the header, without decoding the picture.
+/// Width and height as shown, from the header, without decoding the picture.
 fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     let short = |at: usize| {
         Some(u32::from(u16::from_be_bytes(
             bytes.get(at..at + 2)?.try_into().ok()?,
         )))
     };
+    let mut turned = false;
     match media_type(bytes) {
         "image/png" => {
             let long =
@@ -77,15 +78,81 @@ fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
                     0xff => at += 1,
                     // A start-of-frame segment; C4, C8 and CC are other tables.
                     0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf => {
-                        return Some((short(at + 7)?, short(at + 5)?));
+                        let (width, height) = (short(at + 7)?, short(at + 5)?);
+                        return Some(if turned {
+                            (height, width)
+                        } else {
+                            (width, height)
+                        });
                     }
                     0x01 | 0xd0..=0xd9 => at += 2,
-                    _ => at += 2 + short(at + 2)? as usize,
+                    marker => {
+                        let end = at + 2 + short(at + 2)? as usize;
+                        if marker == 0xe1 {
+                            turned = bytes.get(at + 4..end).is_some_and(is_turned);
+                        }
+                        at = end;
+                    }
                 }
             }
         }
         _ => None,
     }
+}
+
+/// Whether an Exif segment says the camera was held on its side.
+fn is_turned(segment: &[u8]) -> bool {
+    let read = || {
+        let tiff = segment.strip_prefix(b"Exif\0\0")?;
+        let little = match tiff.get(..2)? {
+            b"II" => true,
+            b"MM" => false,
+            _ => return None,
+        };
+        let number = |at: usize, length: usize| {
+            let bytes = tiff.get(at..at.checked_add(length)?)?;
+            let join = |sum: usize, byte: &u8| sum << 8 | usize::from(*byte);
+            Some(if little {
+                bytes.iter().rev().fold(0, join)
+            } else {
+                bytes.iter().fold(0, join)
+            })
+        };
+        let list = number(4, 4)?;
+        (0..number(list, 2)?).find_map(|index| {
+            let entry = list + 2 + index * 12;
+            (number(entry, 2)? == 0x0112).then(|| number(entry + 8, 2))?
+        })
+    };
+    matches!(read(), Some(5..=8))
+}
+
+/// What a page has to know about a file it holds only by hash.
+#[derive(Debug, PartialEq, Eq)]
+pub struct FileInfo {
+    pub hash: Hash,
+    pub size: i64,
+    pub media_type: String,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+}
+
+pub fn info(db: &Connection, hash: Hash) -> Result<Option<FileInfo>> {
+    // length() of a blob comes from the row's header, not from its bytes.
+    Ok(db
+        .prepare_cached(
+            "SELECT length(bytes), media_type, width, height FROM blob WHERE hash = ?1",
+        )?
+        .query_row([hash.0], |row| {
+            Ok(FileInfo {
+                hash,
+                size: row.get(0)?,
+                media_type: row.get(1)?,
+                width: row.get(2)?,
+                height: row.get(3)?,
+            })
+        })
+        .optional()?)
 }
 
 pub fn exists(db: &Connection, hash: Hash) -> Result<bool> {
@@ -111,11 +178,11 @@ fn missing(hash: Hash) -> StoreError {
     StoreError::Damaged(format!("thiếu tệp {hash}"))
 }
 
-pub fn stored_media_type(db: &Connection, hash: Hash) -> Result<String> {
-    db.prepare_cached("SELECT media_type FROM blob WHERE hash = ?1")?
+pub fn stored_media_type(db: &Connection, hash: Hash) -> Result<Option<String>> {
+    Ok(db
+        .prepare_cached("SELECT media_type FROM blob WHERE hash = ?1")?
         .query_row([hash.0], |row| row.get(0))
-        .optional()?
-        .ok_or_else(|| missing(hash))
+        .optional()?)
 }
 
 /// Copies the bytes in small pieces, checking them against the hash.
@@ -168,6 +235,11 @@ mod tests {
             0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 1, 0xff, 0xc0, 0, 11, 8, 0, 5, 0, 3,
         ];
         assert_eq!(dimensions(&jpeg), Some((3, 5)));
+        // The same frame after an Exif segment with orientation 6.
+        let mut turned = b"\xff\xd8\xff\xe1\0\x22Exif\0\0MM\0*\0\0\0\x08\0\x01".to_vec();
+        turned.extend([1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0]);
+        turned.extend(&jpeg[8..]);
+        assert_eq!(dimensions(&turned), Some((5, 3)));
         assert_eq!(dimensions(&[0xff, 0xd8, 0xff, 0xe0, 0, 0]), None);
         assert_eq!(dimensions(b"%PDF-1.7"), None);
     }

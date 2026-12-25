@@ -1,9 +1,12 @@
 import { MAX_DOCUMENT_IMAGE_BYTES, MAX_DOCUMENT_IMAGES, MAX_TOTAL_DOCUMENT_IMAGE_BYTES } from '../document/DocumentLimits.js'
+import { storedFile } from './StoredFiles.js'
 
 export const MAX_ASSET_BYTES = 10 * 1024 * 1024
 export const MAX_TOTAL_ASSET_BYTES = 24 * 1024 * 1024
 export const MAX_ASSETS = 100
+// The next three also take the name of a stored file in place of base64.
 export function isValidBase64(value) {
+  if (storedFile(value)) return true
   if (typeof value !== 'string' || value.length % 4 !== 0) return false
   const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0
   const payloadLength = value.length - padding
@@ -19,6 +22,8 @@ export function isValidBase64(value) {
 }
 
 export function base64ByteLength(value) {
+  const file = storedFile(value)
+  if (file) return file.bytes
   if (typeof value !== 'string' || value.length % 4 !== 0) return 0
   const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0
   return Math.max(0, value.length / 4 * 3 - padding)
@@ -26,6 +31,8 @@ export function base64ByteLength(value) {
 
 export function matchesImageSignature(mime, value) {
   if (typeof value === 'string') {
+    const file = storedFile(value)
+    if (file) return file.mediaType === `image/${mime}`
     if (mime === 'png') return value.startsWith('iVBORw0KGgo')
     if (mime === 'jpeg') return value.startsWith('/9j/')
     return false

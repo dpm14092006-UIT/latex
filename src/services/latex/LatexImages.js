@@ -1,11 +1,11 @@
 import { latexEscape, ensureLatexPackage } from './LatexPrimitives.js'
 import { figureCaptionParts } from '../document/References.js'
 import { foldSearchText } from '../editing/TextSearch.js'
+import { imageSource } from '../workspace/StoredFiles.js'
 const editorImageStart = '%<vietlatex:editor-image:start>'
 const editorImageEnd = '%<vietlatex:editor-image:end>'
 const legacyEditorImagesStart = '%<vietlatex:editor-images:start>'
 const legacyEditorImagesEnd = '%<vietlatex:editor-images:end>'
-const validImageData = /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/=]+$/u
 const blockNodeTypes = new Set(['paragraph', 'heading', 'listItem', 'blockquote', 'tableCell', 'tableHeader'])
 
 /** A picture and its caption. A label stands for the number its author wrote in the caption, as it does for tables. */
@@ -20,7 +20,7 @@ export function imageLatex({ filename, caption, label }) {
 function collectImageTextSegments(node, segments) {
   if (!node) return
   if (node.type === 'imageBlock') {
-    if (validImageData.test(String(node.attrs?.src || ''))) segments.push({ type: 'image' })
+    if (imageSource(node.attrs?.src)) segments.push({ type: 'image' })
     return
   }
   if (node.type === 'text') {

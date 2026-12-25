@@ -5,6 +5,7 @@ use std::io::Write;
 
 use rusqlite::{Connection, OptionalExtension};
 
+use crate::blob::{self, FileInfo};
 use crate::error::{Result, StoreError};
 use crate::import::{identified, tasks};
 use crate::json::{self, Fields, Writer, decompress, quote};
@@ -16,6 +17,19 @@ impl Store {
     /// Writes the complete JSON, pictures included, without holding it in memory.
     pub fn export_workspace(&self, output: &mut impl Write) -> Result<()> {
         light::restore(&self.db, workspace(&self.db)?.as_bytes(), output)
+    }
+
+    /// The same JSON with hashes in place of pictures and files, and what a page
+    /// has to know about each of them.
+    pub fn light_workspace(&self) -> Result<(String, Vec<FileInfo>)> {
+        let text = workspace(&self.db)?;
+        let mut hashes = HashSet::new();
+        light::references(text.as_bytes(), &mut hashes);
+        let mut files = Vec::with_capacity(hashes.len());
+        for hash in hashes {
+            files.extend(blob::info(&self.db, hash)?);
+        }
+        Ok((text, files))
     }
 }
 

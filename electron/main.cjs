@@ -138,6 +138,7 @@ function registerRendererProtocol() {
   protocol.handle(APP_SCHEME.slice(0, -1), createRendererProtocolHandler({
     distDir: DESKTOP_DIST,
     fetchFile: filePath => net.fetch(pathToFileURL(filePath).href),
+    readPicture: async hash => workspaceDatabase?.readFile(hash),
   }))
 }
 
@@ -264,6 +265,16 @@ function registerNativeActions() {
     followTheme({ theme })
     return workspaceDatabase.save(text, whole === true)
   })
+  ipcMain.handle('files:read', async (event, hash) => {
+    assertTrustedSender(event)
+    const file = await workspaceDatabase.readFile(String(hash))
+    return file && { mediaType: file.mediaType, data: file.bytes.toString('base64') }
+  })
+  ipcMain.handle('files:store', (event, bytes) => {
+    assertTrustedSender(event)
+    if (!(bytes instanceof Uint8Array)) throw new Error('Dữ liệu tệp không hợp lệ.')
+    return workspaceDatabase.storeFile(bytes)
+  })
   // ipcMain.on listeners have no caller to reject to: throwing here would be an
   // uncaught exception in the main process, so untrusted messages are ignored.
   ipcMain.on('workspace:close-ready', event => {
@@ -284,7 +295,8 @@ function registerNativeActions() {
     compileControllers.set(id, controller)
     const traceStarted = startupTrace ? performance.now() : 0
     try {
-      const pdf = await (await getBackend()).compileLatex(latex, images, id, assets, fresh === true, controller.signal)
+      const [imageFiles, assetFiles] = await Promise.all([images, assets].map(workspaceDatabase.withBytes))
+      const pdf = await (await getBackend()).compileLatex(latex, imageFiles, id, assetFiles, fresh === true, controller.signal)
       if (startupTrace) console.log(`[compile] at=${Math.round(process.uptime() * 1000)}ms took=${Math.round(performance.now() - traceStarted)}ms latex=${latex?.length || 0} pdf=${pdf?.byteLength || pdf?.length || 0} fresh=${fresh === true}`)
       return { ok: true, pdf, layout: pdf.layout }
     } catch (error) {

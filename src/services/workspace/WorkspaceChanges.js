@@ -1,6 +1,8 @@
 // Writes the workspace as JSON for the store, leaving out what it already has:
 // a document that is still the same object goes as its id, a picture or
 // attached file the store has named goes as that name (rust/crates/store).
+import { storedFile } from './StoredFiles.js'
+
 export function createWorkspaceChanges() {
   let stored = null
   // By the object that holds the text: ProseMirror reuses the attributes of an
@@ -14,7 +16,7 @@ export function createWorkspaceChanges() {
       ? workspace.projects.map(project => ({ ...project, tasks: project.tasks.map(task => stored.has(task) ? task.id : task) }))
       : workspace.projects
     const text = JSON.stringify({ ...workspace, projects }, function (key, value) {
-      if ((key !== 'src' && key !== 'data') || typeof value !== 'string') return value
+      if ((key !== 'src' && key !== 'data') || typeof value !== 'string' || storedFile(value)) return value
       const known = partial && names.get(this)
       if (known && known.key === key && known.value === value) return known.name
       sent.push({ holder: this, key, value })

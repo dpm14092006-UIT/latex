@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
   }),
   loadWorkspace: () => ipcRenderer.invoke('workspace:load'),
   saveWorkspace: (text, options) => ipcRenderer.invoke('workspace:save', text, options),
+  readFile: hash => ipcRenderer.invoke('files:read', hash),
+  storeFile: bytes => ipcRenderer.invoke('files:store', bytes),
   updates: Object.freeze({
     status: () => ipcRenderer.invoke('update:status'),
     check: () => ipcRenderer.invoke('update:check'),

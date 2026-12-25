@@ -6,7 +6,7 @@ use std::io::BufRead;
 
 use rusqlite::{Connection, OptionalExtension};
 
-use crate::blob::Hash;
+use crate::blob::{self, FileInfo, Hash};
 use crate::error::{Result, StoreError};
 use crate::import::{as_projects, entry, milliseconds};
 use crate::json::{self, Fields};
@@ -19,12 +19,25 @@ const KEEP_UNUSED_MS: i64 = 24 * 60 * 60 * 1000;
 impl Store {
     /// Makes the store equal to `input` in one step: all of it or nothing.
     /// Answers the hash of each picture and file that came with its bytes.
-    pub fn save(&mut self, input: impl BufRead, now: i64) -> Result<Vec<Option<Hash>>> {
+    /// `whole` says that the page sent all it has.
+    pub fn save(
+        &mut self,
+        input: impl BufRead,
+        whole: bool,
+        now: i64,
+    ) -> Result<Vec<Option<Hash>>> {
         let step = self.db.transaction()?;
-        let (light, stored) = light::receive(&step, input, now)?;
+        let (light, stored) = light::receive(&step, input, whole, now)?;
         write(&step, &light)?;
         step.commit()?;
         Ok(stored)
+    }
+
+    /// Keeps one picture or file for a page that is about to name it.
+    pub fn put_file(&self, bytes: &[u8], now: i64) -> Result<FileInfo> {
+        let hash = blob::put(&self.db, bytes, now)?;
+        blob::info(&self.db, hash)?
+            .ok_or_else(|| StoreError::Damaged(format!("không ghi được tệp {hash}")))
     }
 
     /// Makes the store equal to a file of an older version.

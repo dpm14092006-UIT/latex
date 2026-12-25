@@ -14,7 +14,7 @@ mod save;
 mod service;
 mod store;
 
-pub use blob::Hash;
+pub use blob::{FileInfo, Hash};
 pub use error::{Result, StoreError};
 pub use history::{HistoryEntry, SnapshotEntry};
 pub use import::Imported;

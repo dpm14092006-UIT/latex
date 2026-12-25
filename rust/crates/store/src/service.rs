@@ -12,6 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::blob::{self, FileInfo, Hash};
 use crate::error::{Result, StoreError};
 use crate::live::{Event, open_folder};
 use crate::profile::{ProfileReport, Source};
@@ -27,10 +28,15 @@ const MAX_BODY_BYTES: u32 = 160 * 1024 * 1024;
 enum Request {
     /// Opens the data folder, moving older files in when needed.
     Open { folder: PathBuf },
-    /// Answers the whole workspace, or nothing before the first save.
+    /// Answers the workspace with pictures and files as hashes, and a list of
+    /// `[hash, size, media type, width, height]`; nothing before the first save.
     Load,
     /// The body is the workspace, see [`Store::save`].
-    Save,
+    Save { whole: bool },
+    /// Answers the bytes of one picture or file.
+    Read { hash: String },
+    /// The body is one picture or file. Answers what `Load` lists of it.
+    Put,
     /// Writes the whole workspace to a file.
     Export { path: PathBuf },
     /// Leaves the workspace for an older app and closes the database.
@@ -101,17 +107,30 @@ fn answer(
     match request {
         Request::Open { .. } => unreachable!("answered above"),
         Request::Load => {
-            let empty = store.is_empty()?;
-            if !empty {
-                let mut output = BufWriter::with_capacity(PIECE, output);
-                store.export_workspace(&mut output)?;
-                output.flush()?;
-                store.release_memory()?;
+            if store.is_empty()? {
+                return Ok(json!({"empty": true}));
             }
-            Ok(json!({"empty": empty}))
+            let (text, files) = store.light_workspace()?;
+            output.write_all(text.as_bytes())?;
+            store.release_memory()?;
+            let files: Vec<_> = files.iter().map(describe_file).collect();
+            Ok(json!({"empty": false, "files": files}))
         }
-        Request::Save => {
-            let stored = store.save(BufReader::with_capacity(PIECE, body), now)?;
+        Request::Read { hash } => {
+            let hash = Hash::parse(hash.as_bytes())
+                .ok_or_else(|| StoreError::Mismatch("mã băm không hợp lệ".into()))?;
+            let info = blob::info(&store.db, hash)?
+                .ok_or_else(|| StoreError::Incomplete(format!("tệp {hash}")))?;
+            store.copy_blob(hash, output)?;
+            Ok(json!({"mediaType": info.media_type}))
+        }
+        Request::Put => {
+            let mut bytes = Vec::new();
+            body.read_to_end(&mut bytes)?;
+            Ok(json!({"file": describe_file(&store.put_file(&bytes, now)?)}))
+        }
+        Request::Save { whole } => {
+            let stored = store.save(BufReader::with_capacity(PIECE, body), whole, now)?;
             let stored: Vec<_> = stored
                 .iter()
                 .map(|hash| hash.map(|hash| hash.to_string()))
@@ -135,6 +154,16 @@ fn answer(
             result.map(|()| json!({}))
         }
     }
+}
+
+fn describe_file(file: &FileInfo) -> Value {
+    json!([
+        file.hash.to_string(),
+        file.size,
+        file.media_type,
+        file.width,
+        file.height
+    ])
 }
 
 fn describe(event: &Event) -> Value {

@@ -2,6 +2,7 @@ import { sanitizeWorkspace } from './WorkspaceData.js'
 import { workspaceNotes } from '../document/DraftNotes.js'
 import { clampHeadingLevels, isValidDocument, sanitizeFormulaTemplates, sanitizeDocumentTemplates } from '../document/DocumentData.js'
 import { validateAssets, validateDocumentImages, safeAssetPath, bytesToBase64, base64ToBytes, base64ByteLength, MAX_ASSET_BYTES, MAX_TOTAL_ASSET_BYTES, MAX_ASSETS } from './ProjectAssets.js'
+import { withFiles } from './StoredFiles.js'
 
 const MAX_ARCHIVE = 128 * 1024 * 1024
 const CRC32_TABLE = Uint32Array.from({ length: 256 }, (_, index) => {
@@ -97,7 +98,7 @@ export async function workspaceArchive(snapshot) {
   return new Blob([archive], { type: 'application/zip' })
 }
 export async function exportWorkspace(snapshot) {
-  downloadBlob(await workspaceArchive(snapshot), `VietLaTeX-${localDate()}.vls`)
+  downloadBlob(await workspaceArchive(await withFiles(snapshot)), `VietLaTeX-${localDate()}.vls`)
 }
 export async function importWorkspace(file) {
   const files = await readZip(file, MAX_ARCHIVE)
@@ -163,8 +164,8 @@ export async function exportLatexProject(latex, images, assets, title) {
   if (typeof latex !== 'string') throw new Error('Mã LaTeX không hợp lệ.')
   const source = strToU8(latex)
   if (source.length > 800 * 1024) throw new Error('Mã LaTeX vượt 800 KB.')
-  const validatedAssets = validateAssets(assets)
-  const validatedImages = validateDocumentImages(images)
+  const validatedAssets = validateAssets(await withFiles(assets))
+  const validatedImages = validateDocumentImages(await withFiles(images))
   if (validatedAssets.length + validatedImages.length > MAX_ASSETS) throw new Error(`Gói ZIP LaTeX tối đa ${MAX_ASSETS} tệp tài nguyên và ảnh.`)
   const resourceBytes = validatedAssets.reduce((sum, asset) => sum + base64ByteLength(asset.data), 0)
     + validatedImages.reduce((sum, image) => sum + image.bytes.length, 0)

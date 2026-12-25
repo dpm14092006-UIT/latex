@@ -1,6 +1,7 @@
 import { downloadBlob, safeFileName } from '../workspace/ArchiveService.js'
 import { MAX_DOCUMENT_IMAGE_BYTES } from '../document/DocumentLimits.js'
 import { base64ByteLength, isValidBase64, matchesImageSignature } from '../workspace/ProjectAssets.js'
+import { imageSource, withFiles } from '../workspace/StoredFiles.js'
 import { normalizeLinkInput } from '../document/RichTextFormats.js'
 import { importWordAst, toWordAst } from './WordDocument.js'
 
@@ -10,10 +11,8 @@ function converter() {
 }
 
 function embeddedImage(src) {
-  const match = /^data:image\/(png|jpeg);base64,/.exec(src)
-  if (!match) return false
-  const data = src.slice(match[0].length)
-  return base64ByteLength(data) <= MAX_DOCUMENT_IMAGE_BYTES && isValidBase64(data) && matchesImageSignature(match[1], data)
+  const image = imageSource(src)
+  return Boolean(image) && base64ByteLength(image.data) <= MAX_DOCUMENT_IMAGE_BYTES && isValidBase64(image.data) && matchesImageSignature(image.mime, image.data)
 }
 
 // Pandoc returns a fresh object. Never follow links to resolve an image, even
@@ -90,7 +89,7 @@ export function markdownAst(doc, title, settings, template) {
 }
 
 export async function writeMarkdown(doc, title, settings, template, fileName = title) {
-  const { bytes } = await converter()('markdown-export', markdownAst(doc, title, settings, template))
+  const { bytes } = await converter()('markdown-export', markdownAst(await withFiles(doc), title, settings, template))
   if (!bytes?.length) throw new Error('Không có nội dung để xuất Markdown.')
   const body = new TextDecoder().decode(bytes).replace(/\r\n/gu, '\n')
   downloadBlob(new Blob([frontMatter(title, settings) + body], { type: 'text/markdown;charset=utf-8' }), safeFileName(fileName) + '.md')

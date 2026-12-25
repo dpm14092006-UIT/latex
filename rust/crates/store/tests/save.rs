@@ -25,7 +25,7 @@ fn workspace(time: &str, tasks: Value) -> Value {
 
 fn save(store: &mut Store, value: &Value) -> Result<usize, StoreError> {
     store
-        .save(value.to_string().as_bytes(), NOW)
+        .save(value.to_string().as_bytes(), false, NOW)
         .map(|stored| stored.len())
 }
 
@@ -74,6 +74,42 @@ fn a_partial_save_equals_a_whole_one() {
         Err(StoreError::Incomplete(_))
     ));
     assert_eq!(exported(&store), expected);
+    store.check().unwrap();
+}
+
+/// A page that never had the bytes sends every picture and file by name.
+#[test]
+fn a_page_can_work_with_names_alone() {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut store, _) = open_folder(folder.path(), NOW).unwrap();
+    let mut first = task("a", "1");
+    first["assets"] = json!([{"filename": "số liệu.csv", "data": "YSxi"}]);
+    let first = workspace("01:00", json!([first]));
+    save(&mut store, &first).unwrap();
+
+    let (text, files) = store.light_workspace().unwrap();
+    assert!(!text.contains("base64"));
+    let mut sizes: Vec<_> = files
+        .iter()
+        .map(|file| (file.size, &*file.media_type))
+        .collect();
+    sizes.sort_unstable();
+    assert_eq!(sizes, [(3, "application/octet-stream"), (8, "image/png")]);
+    store.save(text.as_bytes(), true, NOW).unwrap();
+    assert_eq!(exported(&store), first);
+
+    let added = store.put_file(b"\xff\xd8\xff\xe0", NOW).unwrap();
+    let mut bytes = Vec::new();
+    store.copy_blob(added.hash, &mut bytes).unwrap();
+    assert_eq!(bytes, b"\xff\xd8\xff\xe0");
+
+    // Names of files that are gone stay, and do not keep the rest from saving.
+    let mut lost = task("a", "2");
+    lost["document"]["content"][0]["attrs"]["src"] = json!(format!("picture:{}", "0".repeat(64)));
+    lost["assets"] = json!([{"filename": "a.csv", "data": format!("file:{}", "1".repeat(64))}]);
+    let lost = workspace("01:01", json!([lost]));
+    store.save(lost.to_string().as_bytes(), true, NOW).unwrap();
+    assert_eq!(exported(&store), lost);
     store.check().unwrap();
 }
 
