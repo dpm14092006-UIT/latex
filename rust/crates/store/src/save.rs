@@ -16,21 +16,23 @@ use crate::{light, rows};
 /// Pictures nobody uses stay this long, for an undo or an older window.
 const KEEP_UNUSED_MS: i64 = 24 * 60 * 60 * 1000;
 
+pub struct Saved {
+    /// The hash of each picture and file that came with its bytes, in order.
+    pub stored: Vec<Option<Hash>>,
+    /// The new revision of each document that was not only named. The next save
+    /// may send edits on top of it.
+    pub revisions: Vec<(String, i64)>,
+}
+
 impl Store {
     /// Makes the store equal to `input` in one step: all of it or nothing.
-    /// Answers the hash of each picture and file that came with its bytes.
     /// `whole` says that the page sent all it has.
-    pub fn save(
-        &mut self,
-        input: impl BufRead,
-        whole: bool,
-        now: i64,
-    ) -> Result<Vec<Option<Hash>>> {
+    pub fn save(&mut self, input: impl BufRead, whole: bool, now: i64) -> Result<Saved> {
         let step = self.db.transaction()?;
         let (light, stored) = light::receive(&step, input, whole, now)?;
-        write(&step, &light)?;
+        let revisions = write(&step, &light)?;
         step.commit()?;
-        Ok(stored)
+        Ok(Saved { stored, revisions })
     }
 
     /// Keeps one picture or file for a page that is about to name it.
@@ -142,7 +144,7 @@ enum Entry<'a> {
     Changed(Fields<'a>),
 }
 
-fn write(db: &Connection, light: &[u8]) -> Result<()> {
+fn write(db: &Connection, light: &[u8]) -> Result<Vec<(String, i64)>> {
     let root = Fields::parse(light)?;
     let projects = root
         .get("projects")
@@ -155,6 +157,7 @@ fn write(db: &Connection, light: &[u8]) -> Result<()> {
     let mut old_folders = ids(db, "SELECT id FROM folder")?;
     let mut seen = HashSet::new();
     let mut unchanged = HashSet::new();
+    let mut revisions = Vec::new();
     for (position, raw) in (0_i64..).zip(projects) {
         let (folder, project) = json::object(raw.get())
             .and_then(|fields| Some((new_id(fields.text("id")?, &mut seen)?, fields)))
@@ -189,7 +192,8 @@ fn write(db: &Connection, light: &[u8]) -> Result<()> {
         for (position, (id, entry)) in (0_i64..).zip(&documents) {
             match entry {
                 Entry::Changed(fields) => {
-                    rows::write_document(db, &folder, position, id, fields, &known)?;
+                    let revision = rows::write_document(db, &folder, position, id, fields, &known)?;
+                    revisions.push((id.clone(), revision));
                 }
                 Entry::Unchanged => {
                     db.prepare_cached(
@@ -216,7 +220,7 @@ fn write(db: &Connection, light: &[u8]) -> Result<()> {
         db.prepare_cached("DELETE FROM folder WHERE id = ?1")?
             .execute([id])?;
     }
-    Ok(())
+    Ok(revisions)
 }
 
 fn write_settings(db: &Connection, root: &Fields) -> Result<()> {

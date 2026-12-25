@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { editorSnapshot } from '../../../src/hooks/workspace/useWorkspacePersistence.js'
+import { Schema } from '@tiptap/pm/model'
+import { EditorState } from '@tiptap/pm/state'
+import { documentJson, editorSnapshot } from '../../../src/hooks/workspace/useWorkspacePersistence.js'
 import { createSerializer } from '../../../src/hooks/pdf/useCompileInput.js'
 import { reconcileSource } from '../../../src/hooks/editor/useSourceConversion.js'
 
@@ -33,4 +35,26 @@ test('fast source path preserves unmanaged images but removes obsolete editor ma
     const managed = '%<vietlatex:' + marker + ':start>\nobsolete\n%<vietlatex:' + marker + ':end>\n'
     assert.equal(reconcileSource(managed + manual, [], []).source,manual)
   }
+})
+
+test('a new snapshot equals the whole JSON and keeps the objects of untouched blocks', () => {
+  const schema = new Schema({ nodes: { doc: { content: 'paragraph+', attrs: { lang: { default: 'vi' } } }, paragraph: { content: 'text*' }, text: {} } })
+  const paragraph = text => schema.node('paragraph', null, text ? [schema.text(text)] : [])
+  let state = EditorState.create({ doc: schema.node('doc', null, Array.from({ length: 30 }, (_, index) => paragraph(`Đoạn ${index}`))) })
+  let earlier = { doc: state.doc, json: state.doc.toJSON() }
+  const change = make => {
+    state = state.apply(make(state.tr))
+    const json = documentJson(state.doc, earlier)
+    assert.deepEqual(json, state.doc.toJSON())
+    assert.equal(JSON.stringify(json), JSON.stringify(state.doc.toJSON()))
+    const kept = json.content.filter(block => earlier.json.content.includes(block)).length
+    earlier = { doc: state.doc, json }
+    return kept
+  }
+  assert.equal(change(tr => tr.insertText('gõ', 3)), 29)
+  assert.equal(change(tr => tr.split(5)), 29)
+  assert.equal(change(tr => tr.delete(0, state.doc.child(0).nodeSize)), 30)
+  assert.equal(change(tr => tr.insert(tr.doc.content.size, paragraph('Cuối'))), 30)
+  assert.equal(change(tr => tr.insert(0, [paragraph('a'), paragraph('')])), 31)
+  assert.equal(change(tr => tr.replaceWith(0, tr.doc.content.size, paragraph('Còn một'))), 0)
 })

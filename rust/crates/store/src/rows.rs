@@ -7,7 +7,7 @@ use rusqlite::Connection;
 
 use crate::error::Result;
 use crate::json::{self, Fields, Writer, compress};
-use crate::{Hash, blob, light};
+use crate::{Hash, blob, edits, light};
 
 /// The fields of a document that are stored as parts, with their old names.
 pub const PARTS: [(&str, &str); 4] = [
@@ -16,6 +16,8 @@ pub const PARTS: [(&str, &str); 4] = [
     ("settings", "settings"),
     ("notes", "notes"),
 ];
+/// What the page sends instead of `document` when it only changed some blocks.
+pub const EDIT: &str = "documentEdit";
 /// Old name, column, and what a missing field means.
 pub const FLAGS: [(&str, &str, bool); 6] = [
     ("sourceEdited", "uses_source", false),
@@ -137,7 +139,8 @@ pub fn write_folder(
     Ok(())
 }
 
-/// Adds or updates one document. Parts that did not change are not written.
+/// Adds or updates one document and answers its revision. Parts that did not
+/// change are not written.
 pub fn write_document(
     db: &Connection,
     folder: &str,
@@ -145,7 +148,7 @@ pub fn write_document(
     id: &str,
     fields: &Fields,
     known: &HashSet<String>,
-) -> Result<()> {
+) -> Result<i64> {
     let mut extra = Extra::default();
     let title = extra.text(fields, "title", "Chưa đặt tên");
     let updated_at = extra.read(
@@ -181,6 +184,7 @@ pub fn write_document(
             "cvBase",
             "activeDocumentTemplateId",
             "assets",
+            EDIT,
         ]
         .contains(&name)
             || PARTS.iter().any(|(_, field)| *field == name)
@@ -210,7 +214,14 @@ pub fn write_document(
             ),
             |row| row.get(0),
         )?;
+    match fields.get(EDIT) {
+        Some(edit) => edits::add(db, id, revision, edit)?,
+        None => edits::clear(db, id)?,
+    }
     for (kind, name) in PARTS {
+        if kind == "body" && fields.get(EDIT).is_some() {
+            continue;
+        }
         // An empty source is the default, so it needs no row.
         match fields
             .get(name)
@@ -238,7 +249,7 @@ pub fn write_document(
             .execute((id, filename, position, hash.0))?;
         }
     }
-    Ok(())
+    Ok(revision)
 }
 
 /// The names and hashes of the files attached to a document, in order.

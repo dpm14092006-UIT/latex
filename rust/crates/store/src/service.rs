@@ -181,12 +181,12 @@ fn answer(
             Ok(json!({"file": describe_file(&store.put_file(&bytes, now)?)}))
         }
         Request::Save { whole } => {
-            let stored = store.save(BufReader::with_capacity(PIECE, body), whole, now)?;
-            let stored: Vec<_> = stored
+            let saved = store.save(BufReader::with_capacity(PIECE, body), whole, now)?;
+            let stored: Vec<_> = (saved.stored)
                 .iter()
                 .map(|hash| hash.map(|hash| hash.to_string()))
                 .collect();
-            Ok(json!({"stored": stored}))
+            Ok(json!({"stored": stored, "revisions": saved.revisions}))
         }
         Request::Snapshot { reason } => {
             let snapshot = store.snapshot(reason, now)?;

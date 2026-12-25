@@ -7,6 +7,7 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 
 use crate::blob::{self, Hash};
+use crate::edits;
 use crate::error::{Result, StoreError};
 use crate::json::decompress;
 
@@ -124,7 +125,8 @@ impl Store {
     }
 
     /// Folds the log into the file, so that one file holds everything.
-    pub fn close(self) -> Result<()> {
+    pub fn close(mut self) -> Result<()> {
+        edits::merge_all(&mut self.db)?;
         self.db
             .execute_batch("PRAGMA optimize; PRAGMA wal_checkpoint(TRUNCATE);")?;
         self.db.close().map_err(|(_, error)| error.into())
@@ -146,6 +148,9 @@ impl Store {
 
     /// The JSON of one part of a document: `body`, `source`, `settings` or `notes`.
     pub fn part(&self, document: &str, kind: &str) -> Result<Option<String>> {
+        if kind == "body" {
+            return edits::body(&self.db, document);
+        }
         let content = self
             .db
             .prepare_cached(sql::PART)?
@@ -175,6 +180,7 @@ pub(crate) mod sql {
     pub const DOCUMENTS: &str = "SELECT d.id, d.folder_id, d.title, d.revision, d.updated_at \
         FROM folder f CROSS JOIN document d ON d.folder_id = f.id ORDER BY f.position, f.id, d.position";
     pub const PART: &str = "SELECT content FROM part WHERE document_id = ?1 AND kind = ?2";
+    pub const EDITS: &str = "SELECT patch FROM edit WHERE document_id = ?1 ORDER BY revision";
     pub const HISTORY: &str = "SELECT v.id, v.title, v.updated_at, max(s.created_at) \
         FROM version v JOIN snapshot_version sv ON sv.version_id = v.id JOIN snapshot s ON s.id = sv.snapshot_id \
         WHERE v.document_id = ?1 GROUP BY v.id ORDER BY 4 DESC";
@@ -248,6 +254,7 @@ mod tests {
         let store = Store::in_memory();
         for query in [
             sql::PART,
+            sql::EDITS,
             sql::HISTORY,
             sql::VERSION,
             sql::SNAPSHOTS,

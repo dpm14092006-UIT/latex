@@ -1,6 +1,6 @@
 # Kiến trúc dữ liệu và hệ thống mới
 
-Ngày lập: 25/12/2026, trên commit `219a3b0`. Trạng thái: **đã duyệt ngày 26/12/2026; đã chọn engine bằng số đo; D1, D2, D2b và D3 xong trên Windows, chưa chạy trên macOS**. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md); bản mới nhất của kế hoạch đó và `RUST-TEST-PLAN.md` nằm trên nhánh `nghiên-cứu-rust` (`8d97081`).
+Ngày lập: 25/12/2026, trên commit `219a3b0`. Trạng thái: **đã duyệt ngày 26/12/2026; đã chọn engine bằng số đo; D1 đến D4 xong trên Windows, chưa chạy trên macOS**. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md); bản mới nhất của kế hoạch đó và `RUST-TEST-PLAN.md` nằm trên nhánh `nghiên-cứu-rust` (`8d97081`).
 
 ## Kết luận
 
@@ -296,7 +296,7 @@ Mỗi bước dùng được riêng, quay lại được, và phải đạt trê
 | D2 | App lưu từng tài liệu vào CSDL qua tiến trình kho Rust; ảnh đã lưu gửi bằng mã băm; ghi JSON kiểu cũ khi đóng | **Xong trên Windows**, còn macOS | Lưu với 15 MB ghi dưới 0,2 MB; tắt đột ngột 200 lần không mất lần lưu đã báo xong; kho không chạy được thì app vẫn dùng JSON | Trước giai đoạn 2 |
 | D2b | Trang giữ ảnh bằng mã băm và tải khi cần, thay vì giữ `data:` trong RAM | **Xong trên Windows**, còn macOS | Mở với 15 MB không chép ảnh vào trang; dán ra Word, `.vls`, xuất Word vẫn có ảnh | Trước giai đoạn 2 |
 | D3 | Lịch sử theo phiên bản, nhập bản sao lưu cũ, nhãn và ghim | **Xong trên Windows**, còn macOS | Khôi phục được tài liệu đã xóa; mở lịch sử 41 bản dưới 200 ms | Trước giai đoạn 2 |
-| D4 | Bản vá khối, bỏ `recovery-journal/` | Đang làm | Gõ ngẫu nhiên 100.000 lần sửa, gộp lại giống hệt tài liệu trong trang | Trước giai đoạn 3 |
+| D4 | Bản vá khối, bỏ `recovery-journal/` | **Xong trên Windows**, còn macOS | Gõ ngẫu nhiên 100.000 lần sửa, gộp lại giống hệt tài liệu trong trang | Trước giai đoạn 3 |
 | D5 | Tauri gọi thẳng `crates/store`, bỏ tiến trình riêng | Chờ duyệt | Cùng bộ kiểm thử của kho đạt khi gọi từ Tauri; mở được tệp do bản Electron ghi | Giai đoạn 2 |
 | D6 | Biên dịch nhận mã băm, bỏ HTTP | Chờ duyệt | Yêu cầu trúng bộ nhớ đệm có 20 MB tệp dưới 10 ms, so với 807 ms | Giai đoạn 3 |
 | D7 | Sinh LaTeX theo khối, giữ kết quả của khối không đổi | Chờ duyệt | Giống từng ký tự với bản hiện nay trên mọi mẫu; dưới 10 ms với 3.000 khối | Giai đoạn 5 |
@@ -386,6 +386,24 @@ Bản lưu nằm trong CSDL thay cho tệp JSON 15–20 MB ghi mỗi hai phút. 
 - Tài liệu đã xóa còn trong mọi bản lưu trước đó; tài liệu nhập lại với mã mới được tìm theo tên.
 
 Giới hạn: danh sách bản lưu không còn ghi dung lượng từng bản, vì chúng dùng chung dữ liệu. Bản app cũ không thấy các bản lưu tạo sau khi nâng cấp.
+
+### Kết quả D4
+
+Trang gửi `documentEdit: { base, from, remove, size, insert }` thay cho cả thân bài khi ít hơn nửa số khối đổi. Đo ngày 26/12/2026, trung vị 55 lần sửa một đoạn, qua tiến trình kho thật:
+
+| Số khối | Trang chuẩn bị | Kho ghi | Gửi đi |
+|---:|---:|---:|---:|
+| 300 | 0,9 → 0,07 ms | 3,4 → 1,2 ms | 96 KB → 0,5 KB |
+| 3.000 | 8,5 → 0,17 ms | 18,8 → 1,2 ms | 960 KB → 0,5 KB |
+| 10.000 | 30,2 → 0,48 ms | 60,2 → 1,3 ms | 3,2 MB → 0,5 KB |
+
+Trong app thật, mỗi lần lưu ghi ra 93 → 35 KB với tài liệu 120 khối, và 39 KB với tài liệu 3.000 khối.
+
+- Ảnh chụp JSON của trình soạn thảo dùng lại đối tượng của khối không đổi, nên phần tìm khối đổi chỉ là so địa chỉ. Biên dịch và các chỗ khác đọc ảnh chụp này cũng được lợi.
+- Kho kiểm số phiên bản gốc, vị trí và số khối sau khi sửa **trước khi ghi**. Sai bất kỳ mục nào thì từ chối, trang gửi lại cả tài liệu.
+- Gộp vào thân bài khi đủ 200 bản vá hoặc 256 KB, và khi đóng app. Không gộp lúc chuyển tài liệu vì đọc lại vẫn nhanh.
+- 100.000 lần sửa ngẫu nhiên: phía kho so từng ký tự với mẫu ở mỗi lần gộp, phía trang so từng khối. Thêm 250 lần sửa qua CSDL thật, có đóng và mở lại.
+- `recovery-journal/` không còn được ghi khi kho chạy. Mã vẫn giữ cho đường lui dùng tệp JSON và để nhận chỉnh sửa của bản app cũ.
 
 ### Cần sửa trong kế hoạch Rust
 

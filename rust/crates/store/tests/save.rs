@@ -30,7 +30,7 @@ fn workspace(time: &str, tasks: Value) -> Value {
 fn save(store: &mut Store, value: &Value) -> Result<usize, StoreError> {
     store
         .save(value.to_string().as_bytes(), false, NOW)
-        .map(|stored| stored.len())
+        .map(|saved| saved.stored.len())
 }
 
 fn exported(store: &Store) -> Value {
@@ -298,4 +298,61 @@ fn older_backup_files_move_in_one_by_one() {
     assert!(backups.join(name(2)).exists());
     remove_backup_files(folder, &[name(3)]);
     assert!(!backups.join(name(3)).exists());
+}
+
+#[test]
+fn a_document_can_be_saved_by_its_edits() {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut store, _) = open_folder(folder.path(), NOW).unwrap();
+    let block = |text: usize| json!({"type": "paragraph", "content": [{"type": "text", "text": text.to_string()}]});
+    let mut blocks: Vec<_> = (0..30).map(block).collect();
+    let whole = |blocks: &[Value]| {
+        let mut task = task("a", "");
+        task["document"] = json!({"type": "doc", "content": blocks});
+        workspace("01:00", json!([task]))
+    };
+    let edit = |edit: Value| {
+        let mut task = task("a", "");
+        task.as_object_mut().unwrap().remove("document");
+        task["documentEdit"] = edit;
+        workspace("01:00", json!([task])).to_string()
+    };
+    let saved = store
+        .save(whole(&blocks).to_string().as_bytes(), true, NOW)
+        .unwrap();
+    let mut base = saved.revisions[0].1;
+    // Past one merge.
+    for index in 0..250 {
+        let from = index * 7 % blocks.len();
+        blocks.splice(from..=from, [block(1000 + index), block(index)]);
+        let sent = edit(
+            json!({"base": base, "from": from, "remove": 1, "size": blocks.len(), "insert": blocks[from..from + 2]}),
+        );
+        base = store.save(sent.as_bytes(), false, NOW).unwrap().revisions[0].1;
+        if index % 60 == 0 {
+            assert_eq!(exported(&store), whole(&blocks));
+        }
+    }
+    store.snapshot(Reason::Manual, NOW).unwrap();
+    // Edits of another state, or that do not fit, change nothing.
+    for (base, from, size) in [
+        (base - 1, 0, blocks.len()),
+        (base, blocks.len() + 1, blocks.len()),
+        (base, 0, blocks.len() + 5),
+    ] {
+        let sent =
+            edit(json!({"base": base, "from": from, "remove": 0, "size": size, "insert": []}));
+        assert!(matches!(
+            store.save(sent.as_bytes(), false, NOW),
+            Err(StoreError::Incomplete(_))
+        ));
+    }
+    store.close().unwrap();
+    let (mut store, _) = open_folder(folder.path(), NOW).unwrap();
+    assert_eq!(exported(&store), whole(&blocks));
+    // Sent whole again, it forgets the edits.
+    blocks.truncate(3);
+    save(&mut store, &whole(&blocks)).unwrap();
+    assert_eq!(exported(&store), whole(&blocks));
+    store.check().unwrap();
 }

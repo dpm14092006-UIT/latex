@@ -1,6 +1,7 @@
 //! Keeps the workspace, its pictures and its history in one SQLite file.
 
 mod blob;
+mod edits;
 mod error;
 mod export;
 mod history;
@@ -24,5 +25,6 @@ pub use profile::{
     BackupReport, DATABASE_NAME, ProfileReport, Source, import_backups, import_next_backup,
     import_profile, remove_backup_files,
 };
+pub use save::Saved;
 pub use service::serve;
 pub use store::{DocumentRow, Store};

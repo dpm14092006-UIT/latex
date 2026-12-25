@@ -80,7 +80,7 @@ function createWorkspaceDatabase({ client, files, journal }) {
         const { value } = await client.request({ action: 'save', whole }, Buffer.from(text, 'utf8'))
         const copy = async () => { lastCopy = await keep({ action: 'copy' }, COPY_INTERVAL_MS, lastCopy) }
         void copy()
-        return { saved: true, stored: value.stored }
+        return { saved: true, stored: value.stored, revisions: value.revisions }
       } catch (error) {
         if (!whole) {
           if (error.kind !== 'incomplete') console.error('Lưu phần thay đổi không được, sẽ gửi cả không gian làm việc:', error)

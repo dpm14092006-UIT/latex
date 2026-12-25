@@ -47,7 +47,7 @@ test('the workspace lives in the database and closing leaves a file for older ap
   await writeFile(file, JSON.stringify(workspace(1, [task('a', '1'), task('b', '1')])))
   let { database } = open(path)
   assert.deepEqual(texts(await database.load()), ['1', '1'])
-  assert.deepEqual(await database.save(JSON.stringify(workspace(2, ['b', task('a', '2')])), false), { saved: true, stored: [] })
+  assert.deepEqual(await database.save(JSON.stringify(workspace(2, ['b', task('a', '2')])), false), { saved: true, stored: [], revisions: [['a', 1]] })
   const { id } = await database.backup()
   assert.deepEqual(texts(await database.readBackup(id)), ['1', '2'])
   assert.deepEqual(texts(JSON.parse(await readFile(file, 'utf8'))), ['1', '1'], 'written on closing only')

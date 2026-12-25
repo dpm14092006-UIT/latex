@@ -9,9 +9,9 @@ use crate::blob::{self, FileInfo};
 use crate::error::{Result, StoreError};
 use crate::import::{identified, tasks};
 use crate::json::{self, Fields, Writer, decompress, quote};
-use crate::light;
 use crate::rows::{self, FLAGS, PARTS};
 use crate::store::{Store, sql};
+use crate::{edits, light};
 
 impl Store {
     /// Writes the complete JSON, pictures included, without holding it in memory.
@@ -107,12 +107,16 @@ fn document(db: &Connection, id: &str) -> Result<String> {
         }
     }
     for (kind, name) in PARTS {
-        let content = db
-            .prepare_cached(sql::PART)?
-            .query_row([id, kind], |row| Ok(decompress(row.get_ref(0)?.as_blob()?)))
-            .optional()?;
+        let content = if kind == "body" {
+            edits::body(db, id)?
+        } else {
+            db.prepare_cached(sql::PART)?
+                .query_row([id, kind], |row| Ok(decompress(row.get_ref(0)?.as_blob()?)))
+                .optional()?
+                .transpose()?
+        };
         match content {
-            Some(content) => task.field(name, &content?),
+            Some(content) => task.field(name, &content),
             None if kind == "source" => task.field(name, "\"\""),
             None => {}
         }
