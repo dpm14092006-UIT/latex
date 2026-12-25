@@ -1,6 +1,6 @@
 # Kế hoạch kiểm thử bản Rust
 
-Ngày lập: 25/12/2026. Trạng thái: **danh sách test, chưa có test Rust nào được viết hay chạy**. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md).
+Ngày lập: 25/12/2026. Cập nhật 26/12/2026. Trạng thái: **P1 và phần hàng đợi của P3 đã viết, đạt trên Windows; chưa chạy test trên macOS**. Các phần khác chưa bắt đầu. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md).
 
 ## Cách đưa từng phần lên `main`
 
@@ -13,6 +13,43 @@ Ngày lập: 25/12/2026. Trạng thái: **danh sách test, chưa có test Rust n
    - không function nào của phần đó có độ phủ 0%; nhánh lỗi chưa phủ phải được liệt kê;
    - toàn bộ kiểm thử Go, Electron và giao diện hiện có vẫn qua.
 4. Chủ dự án duyệt trước mỗi lần đưa lên `main`. Đổi app sang dùng bản Rust là một quyết định khác, không đi kèm các lần này.
+
+## Kết quả đã có
+
+Chạy ngày 26/12/2026 trên Windows 11, Rust 1.101.0, Go 1.26.12.
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `cargo test` | 45 test đạt. Bộ 32 test của `compile` chạy lặp 12 lần đều đạt |
+| So từng function với mã Go thật | 0 khác biệt trong khoảng 315.000 trường hợp, 3 bộ dữ liệu ngẫu nhiên. Riêng yêu cầu biên dịch: 100.018 trường hợp, trong đó 46.878 hợp lệ |
+| So 121 yêu cầu HTTP với tệp Go thật | 0 khác biệt về mã, header và thân |
+| `cargo fmt`, `clippy -D warnings` | Đạt trên Windows; `clippy` cũng đạt khi dịch cho macOS Intel và Apple Silicon |
+| `cargo audit` | 83 thư viện, không có lỗ hổng đã biết |
+| Độ phủ | 96,3% dòng, đo trước khi thêm 2 test kết nối cuối. Nhánh chưa phủ: không tạo được runtime, không ghi được stdout, hết handle khi nhận kết nối, dừng quá 10 giây, không có quyền mở tiến trình cha |
+| Chạy test trên macOS | **Chưa chạy.** Đã có `.github/workflows/rust.yml` cho Windows và macOS, chỉ chạy khi nhánh được đẩy lên GitHub |
+
+Vì thiếu lượt chạy macOS, P1 **chưa đủ điều kiện** đưa lên `main`.
+
+**P1 đang có gì:** đọc và từ chối yêu cầu, giới hạn dung lượng, hàng đợi, khởi động, dừng, theo dõi app cha. Việc nằm phía sau (biên dịch, Word, Markdown, DOI, thông tin TeX và Pandoc) trả mã 501 cho tới khi phần tương ứng được viết. `/api/health` chưa có số liệu bộ nhớ, cache và XeLaTeX chờ sẵn. Vì vậy chưa thể dùng tệp này thay bản Go.
+
+**Chuyển sang phần khác:** `runCommand`, `runCommandWithLimit`, `Write`, `joinOutput` làm cùng P2 vì cần Job Object và process group.
+
+**Chỗ cố ý khác bản Go:**
+
+- Gửi trùng khóa `images` hoặc `assets`: Go để dữ liệu của danh sách trước lọt vào danh sách sau; Rust thì không. App không gửi như vậy.
+- Từ chối sớm khi client còn đang gửi và yêu cầu đóng kết nối: Go có thể làm rơi câu trả lời trên Windows; Rust chờ tối đa 0,5 giây để client nhận được.
+- Khi dừng, yêu cầu còn đang gửi thân nhận 503 ngay, không chờ gửi xong.
+- Kết nối rảnh đóng sau 10 giây thay vì 30 giây.
+- Đường dẫn viết bằng mã phần trăm hoặc có `//` không được chuẩn hóa như Go. App không dùng.
+
+Chạy lại:
+
+```powershell
+cd rust
+cargo test
+cargo build --release --bins --examples
+node compare/compare.mjs --cases=40000 --seed=1
+```
 
 ## Mức test hiện có của bản gốc
 

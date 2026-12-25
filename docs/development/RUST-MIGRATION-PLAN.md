@@ -1,6 +1,6 @@
 # Kế hoạch chuyển hệ thống sang Rust
 
-Ngày lập: 25/12/2026, trên commit `f670eac`. Nghiên cứu bổ sung cùng ngày trên commit `429c921`. Trạng thái: **đang ở giai đoạn 0**, chưa có mã Rust nào trong dự án.
+Ngày lập: 25/12/2026, trên commit `f670eac`. Nghiên cứu bổ sung cùng ngày trên commit `429c921`. Trạng thái ngày 26/12/2026: **đang ở giai đoạn 0 và 1**. Phần đầu của backend (giao thức HTTP, hàng đợi) đã có trong `rust/`, khớp bản Go trên Windows, chưa chạy test trên macOS. Bản thử Tauri chưa làm. App không gọi tới mã này.
 
 Chủ dự án đã yêu cầu (25/12/2026): làm trên nhánh `nghiên-cứu-rust`, tách từng phần kèm test thật kỹ rồi đưa dần lên `main`, còn app đang dùng vẫn chạy Go. Danh sách test từng function: [RUST-TEST-PLAN](RUST-TEST-PLAN.md).
 
@@ -116,7 +116,7 @@ Giao diện chỉ gọi máy qua `window.desktopAPI`. Giữ nguyên lớp này t
 | Việc | Hiện nay | Rust |
 |---|---|---|
 | Khung cửa sổ | Electron 45 | Tauri 2.13 |
-| HTTP giai đoạn 1 | `net/http` | `axum`, `tokio` |
+| HTTP giai đoạn 1 | `net/http` | `hyper`, `tokio`. Không dùng `axum`: chỉ có 11 đường dẫn, và cần tự đặt thời hạn đọc header, thứ tự kiểm tra trước khi đọc thân |
 | Dừng cả cây tiến trình | Job Object, process group trong Go | crate `windows`, `nix` |
 | Khóa Gemini | `safeStorage` | DPAPI và Keychain qua `keyring` |
 | Chính tả | `nspell` trong Worker | `spellbook` 0.4 (còn alpha), chỉ đổi nếu kết quả khớp và nhanh hơn |
@@ -132,7 +132,7 @@ Giao diện chỉ gọi máy qua `window.desktopAPI`. Giữ nguyên lớp này t
 | `parent_*.go` | `platform::parent` | Windows giữ handle từ đầu để không nhầm mã tiến trình dùng lại; macOS hỏi lại mỗi 2 giây |
 | `memory_*.go` | `platform::memory` | macOS đọc `vm_stat`, trang 4 hoặc 16 KiB |
 | `queue.go`, `adaptive.go` | `compile::queue`, `compile::adaptive` | `tokio::sync::Semaphore` không đủ: cần giảm giới hạn mà không ngắt việc đang chạy, trả lại chỗ khi hủy đúng lúc vừa được cấp, và đóng thì đánh thức mọi người chờ |
-| `compile.go` | `compile::service`, `compile::validate`, `compile::latex_error` | Gộp yêu cầu trùng: chỉ dừng TeX khi người chờ cuối cùng rời đi. axum hủy hàm xử lý khi client ngắt, nên lượt biên dịch phải chạy ở task riêng. Base64 chặt, tên tệp an toàn cho Windows |
+| `compile.go` | `compile::service`, `compile::validate`, `compile::latex_error` | Gộp yêu cầu trùng: chỉ dừng TeX khi người chờ cuối cùng rời đi. hyper hủy hàm xử lý khi client ngắt, nên lượt biên dịch phải chạy ở task riêng. Base64 chặt, tên tệp an toàn cho Windows |
 | `passes.go`, `aux_seed.go`, `pdf_cache.go` | `compile::passes`, `compile::cache` | Tối đa 4 lượt; tệp phụ trợ cũ gây lỗi thì làm lại sạch đúng một lần |
 | `warm.go` | `compile::warm` | Tối đa 2 XeLaTeX chờ sẵn ở dấu nhắc, mỗi bản một thư mục mà lượt biên dịch nhận luôn. Việc dừng và việc nhận mã thoát phải loại trừ nhau, nếu không có thể dừng nhầm tiến trình khác. Trên Windows phải dừng xong mới xóa được thư mục |
 | `tex_safety.go` | `compile::tex_env` | Go đặt biến môi trường cho cả tiến trình. Khi mã nằm trong app Tauri phải đặt riêng cho từng lệnh con |
@@ -174,8 +174,9 @@ Mỗi giai đoạn phát hành được riêng và quay lại được. Mọi gi
 ### 0. Chuẩn bị
 
 - CI xanh trên cả năm job.
-- Cài Rust; ghim phiên bản bằng `rust-toolchain.toml`. Bản ổn định hiện nay là 1.101.0. Máy phát triển này chưa có Rust. Visual Studio Community 2026 đã cài nhưng **thiếu** công cụ C++ và Windows SDK; Tauri [cần cả hai phần này](https://v2.tauri.app/start/prerequisites/). Ổ C còn 18 GB, nên đặt Rust và thư viện của nó ở ổ D.
-- Thêm `cargo fmt`, `clippy`, `cargo test`, `cargo audit` vào CI.
+- Cài Rust; ghim phiên bản bằng `rust-toolchain.toml`. Bản ổn định hiện nay là 1.101.0. Đã xong trên máy phát triển ngày 26/12/2026: Rust ở `D:\Rust`, công cụ C++ 14.52 và Windows SDK 26100 trong Visual Studio 2026. Lệnh `cargo` cần `RUSTUP_HOME=D:\Rust\rustup`, `CARGO_HOME=D:\Rust\cargo` và `D:\Rust\cargo\bin` trong PATH; các biến này chưa được ghi vào hệ thống.
+- Thêm `cargo fmt`, `clippy`, `cargo test`, `cargo audit` và phần đối chiếu với Go vào CI. Đã viết `.github/workflows/rust.yml`, chưa chạy vì nhánh chưa đẩy lên GitHub.
+- **Môi trường tách riêng để thử cài đặt và đăng xuất.** Máy này là Windows 11 Home nên không có Hyper-V hay Windows Sandbox. Docker Desktop và WSL2 đã có nhưng chỉ chạy Linux. Máy ảo Windows cần thêm phần mềm như VirtualBox, bộ cài Windows, và nhiều RAM hơn mức 1,3–2,6 GB còn trống lúc đo (máy có 15 GB). Chưa cài.
 - Lưu số đo gốc của bản Electron: mở app, gõ, RAM, biên dịch, dung lượng, trên cả hai hệ.
 - **Thử nhanh Tauri trước khi viết gì nhiều:** mở `dist` hiện có trong Tauri trên hai hệ, gõ tiếng Việt bằng Telex và VNI (UniKey, EVKey, bộ gõ macOS), mở tài liệu 1.000 đoạn, công thức MathLive, PDF.
 
@@ -263,8 +264,8 @@ Chưa lên lịch. Chỉ mở lại khi một khung soạn thảo Rust chứng m
 
 ## Cần quyết định
 
-1. Cho phép cài Rust, công cụ C++ và Windows SDK trên máy này để viết và chạy test, rồi thử giai đoạn 0.
-2. Có sửa chỗ đứng khi lưu trong Electron trước hay không. Khuyến nghị: có.
+1. Cho đẩy nhánh `nghiên-cứu-rust` lên GitHub để chạy test trên macOS.
+2. Có dựng máy ảo Windows để thử bản Tauri hay không, và dùng phần mềm nào.
 3. Có máy Mac để gõ thử tiếng Việt thật. CI chỉ có máy Intel ảo và không thay được việc này.
 
 ## Nguồn

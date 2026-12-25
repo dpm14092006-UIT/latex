@@ -1,0 +1,39 @@
+name: Rust checks
+
+# The app does not use this code yet, so a failure here does not hold a release.
+on:
+  push:
+    paths: ['rust/**', 'backend/**', '.github/workflows/rust.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      # rust-toolchain.toml names the version and its components.
+      - run: rustup toolchain install
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --release --bins --examples --locked
+      - name: Compare with the Go code
+        run: node compare/compare.mjs --seed=${{ github.run_number }}
+      - run: cargo install --locked cargo-audit
+      - run: cargo audit
