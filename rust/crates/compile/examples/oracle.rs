@@ -11,6 +11,8 @@ use base64::prelude::BASE64_STANDARD as BASE64;
 use hyper::StatusCode;
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
+use vietlatex_compile::assets;
+use vietlatex_compile::diagnosis;
 use vietlatex_compile::error::{ServiceError, encode};
 use vietlatex_compile::http::allowed_origin;
 use vietlatex_compile::json;
@@ -21,6 +23,7 @@ use vietlatex_compile::queue::{Admission, Durations, Permit, Queue};
 use vietlatex_compile::request::{CompileRequest, EncodedFile};
 use vietlatex_compile::seeds::{self, FileAsset, Seed, Seeds};
 use vietlatex_compile::workers::Workers;
+use vietlatex_platform::date;
 use vietlatex_platform::find;
 use vietlatex_platform::process::{self, Failure};
 
@@ -120,6 +123,34 @@ async fn answer(function: &str, input: &[u8]) -> Value {
             Some(json) => json!(String::from_utf8(json.to_vec()).unwrap()),
             None => Value::Null,
         },
+        "safe-path" => json!(assets::safe_path(std::str::from_utf8(input).unwrap())),
+        "validate" => {
+            let request = CompileRequest::parse(input).unwrap();
+            match assets::validate(&request) {
+                Ok(files) => json!(
+                    files
+                        .iter()
+                        .map(|file| [file.filename.clone(), positions::digest(&file.data)])
+                        .collect::<Vec<_>>()
+                ),
+                Err(error) => json!([error.status.as_u16(), error.message]),
+            }
+        }
+        "compile-key" => {
+            let request = CompileRequest::parse(input).unwrap();
+            json!(BASE64.encode(assets::compile_key(&request, &date::today())))
+        }
+        "latex-error" => {
+            let error = diagnosis::latex_error(input);
+            let unresolved = diagnosis::unresolved_citations(input).is_some();
+            json!([
+                error.status.as_u16(),
+                error.message,
+                error.log,
+                error.line,
+                unresolved
+            ])
+        }
         "layout" => {
             let split = input.iter().position(|byte| *byte == 0).unwrap();
             let source = std::str::from_utf8(&input[..split]).unwrap();

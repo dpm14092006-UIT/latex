@@ -8,12 +8,14 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+base64 = "0.23.1"
 bytes = "1.12.2"
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["server", "http1"] }
 hyper-util = { version = "0.1.22", default-features = false, features = ["tokio"] }
 memchr = "2"
+regex = "1.13.2"
 serde_json = "1.0.157"
 sha2 = "0.11.3"
 subtle = "2.6.1"
@@ -22,7 +24,6 @@ tokio-util = { version = "0.7.20", default-features = false, features = ["rt"] }
 unicode-properties = { version = "0.1.5", default-features = false, features = ["general-category"] }
 
 [dev-dependencies]
-base64 = "0.23.1"
 tempfile = "3"
 tokio = { version = "1.55.0", features = ["test-util", "rt-multi-thread"] }
 vietlatex-platform = { path = "../platform" }

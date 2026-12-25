@@ -103,6 +103,10 @@ function questions() {
     ask('durations', JSON.stringify(Array.from({ length: pick([0, 1, 2, 3, 19, 20, 21, 255, 256, 257, 600]) }, () => random(5e9))))
     ask('queue', JSON.stringify(steps()))
     ask('workers', JSON.stringify(memorySamples()))
+    ask('safe-path', assetPath())
+    ask('safe-path', assetPath())
+    for (const name of ['validate', 'compile-key']) ask(name, JSON.stringify(assetsQuestion()))
+    ask('latex-error', texOutput())
     ask('seed-key', JSON.stringify(seedQuestion()))
     ask('positions', synctex())
     ask('positions', synctex())
@@ -137,6 +141,25 @@ function memorySamples() {
 function seedQuestion() {
   const name = () => many(3, () => pick(['a', 'b/', 'ế', '.', 'x.sty', 'y.CLS', 'z.bst', '.png', '\\'])).join('')
   return { Latex: many(5, () => pick(['\\begin{document}', '\\begin{document', 'x', 'ế\n', '\\usepackage{a}'])).join(''), Files: [...new Set(many(5, name))].map((file) => [file, pick(['', '1', 'ế'])]) }
+}
+
+const assetPath = () => Array.from({ length: 1 + random(3) }, () => pick(['a', 'hình ế', 'con', 'Aux ', 'com1', 'LPT¹', 'com0', 'conın$', 'nul', 'ſ', 'document', '..', '.', '', 'x~1', 'x~y', 'a\u0001', 'a:b', 'C:', '\\\\s', 'x'.repeat(185 + random(20))])).join(pick(['/', '/', '/', '//', '\\'])) + pick(['.tex', '.tex', '.PNG', '.jpeg', '.pdf', '.bib', '.exe', '', '.', ' ', '.tex ', '/', '.a.csv'])
+
+function assetsQuestion() {
+  const png = '\x89PNG\r\n\x1a\n'
+  const encode = (text) => Buffer.from(text, 'latin1').toString('base64')
+  const data = () => pick([encode(png), encode(png + 'x'), encode('\xff\xd8\xff'), encode('\xff\xd8\xff\xe0x'), encode('a'), encode('ab'), '', 'QUJ=', 'QUI', 'QUI=\n', 'QU-_', 'Q===', encode(png).slice(0, 9)].slice(0, random(3) ? 6 : 13))
+  const images = many(4, () => ({ filename: pick(['image-1.png', 'image-2.png', 'image-3.jpg', 'image-44.jpg', 'image-x.png', 'image-1.PNG'].slice(0, random(4) ? 4 : 6)), data: data() }))
+  // Mostly right, so that more than the first file is looked at.
+  const honest = images.map((image) => (random(4) ? { ...image, data: encode(image.filename.endsWith('png') ? png : '\xff\xd8\xff') } : image))
+  const assets = many(4, () => ({ filename: random(8) ? pick(['a.tex', 'A.TEX', 'b/c.bib', 'ế.png', 'Ế.png', 'image-1.png', 'IMAGE-3.jpg', 'x.csv']) : assetPath(), data: data() }))
+  return { latex: many(3, () => pick(['x', 'ế', '\n'])).join(''), images: honest, assets }
+}
+
+function texOutput() {
+  const line = () => pick(['This is XeTeX, Version 3.14', './document.tex:12: Undefined control sequence.', 'document.tex:x', './chương.tex:3: Lỗi', `l.${random(99)} \\khongco`, 'html.5', 'ếl.7 x', '! LaTeX Error: File `a.sty\' not found.', '! Emergency stop.', ' ! x', 'CANNOT FIND it', 'ſtyle', "I couldn't open database file a.bib", 'I found no \\citation commands---while', 'LaTeX Warning: Citation `x\' on page 1 undefined on input line 3.', 'LaTeX Warning: Citation `dài', "mà' on page 2 undefined", 'LaTeX Warning: There were undefined citations.', 'LaTeX Warning: Reference `y\' undefined', '', 'ế'.repeat(random(40))])
+  const text = Array.from({ length: random(30) }, () => line() + pick(['\n', '\n', '\r\n'])).join('')
+  return damage(random(12) ? text : `${'ế'.repeat(10_600 + random(100))}\n${text}`)
 }
 
 /** SyncTeX data with records that are almost right, sometimes cut short. */

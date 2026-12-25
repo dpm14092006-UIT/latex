@@ -95,7 +95,7 @@ pub fn walk(
 }
 
 /// What follows the last dot of the file name, also when it starts with one.
-fn extension(path: &str) -> &str {
+pub fn extension(path: &str) -> &str {
     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
     name.rsplit_once('.').map_or("", |(_, extension)| extension)
 }

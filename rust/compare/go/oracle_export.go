@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -178,6 +180,41 @@ func oracleStores(function string, input []byte) any {
 			return string(data)
 		}
 		return nil
+	case "safe-path":
+		return safeAssetPath(string(input))
+	case "validate", "compile-key":
+		var request compileRequest
+		decode(&request)
+		if function == "compile-key" {
+			sum, _ := hex.DecodeString(compileHash(request.Latex, request.Images, request.Assets))
+			return hexed(string(sum))
+		}
+		files, err := validateImages(request.Images)
+		names := map[string]bool{}
+		for _, file := range files {
+			names[strings.ToLower(file.filename)] = true
+		}
+		if err == nil {
+			var assets []fileAsset
+			assets, err = validateAssets(request.Assets)
+			for _, asset := range assets {
+				if err == nil && names[strings.ToLower(asset.filename)] {
+					err = appError(http.StatusBadRequest, "Tài nguyên trùng tên ảnh: "+asset.filename)
+				}
+			}
+			files = append(files, assets...)
+		}
+		if err != nil {
+			return []any{asServiceError(err).status, err.Error()}
+		}
+		found := [][2]string{}
+		for _, file := range files {
+			found = append(found, [2]string{file.filename, pdfDigest(file.data)})
+		}
+		return found
+	case "latex-error":
+		known := asServiceError(formatLatexError(string(input)))
+		return []any{known.status, known.message, known.log, known.line, unresolvedCitationsPattern.Match(input)}
 	case "layout":
 		source, log, _ := bytes.Cut(input, []byte{0})
 		return layoutWarnings(log, string(source))
