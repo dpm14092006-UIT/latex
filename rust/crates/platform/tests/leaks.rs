@@ -38,6 +38,7 @@ async fn commands(rounds: usize) {
                         env!("CARGO_BIN_EXE_process-helper").as_ref(),
                         &arguments,
                         None,
+                        &[],
                         Duration::from_millis(limit),
                         1024,
                     );

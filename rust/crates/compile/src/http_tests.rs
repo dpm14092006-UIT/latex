@@ -70,7 +70,10 @@ fn request(method: Method, path: &str, body: Source) -> Request<Source> {
 }
 
 fn service() -> Service {
-    Service::new(TOKEN.to_string(), Workers::new(|_| None, 16, Some(8 << 30)))
+    let workers = Workers::new(|_| None, 16, Some(8 << 30));
+    // No TeX is found here; `tests/compile.rs` has one.
+    let tex = Tex::new(|name| (name == "SystemDrive").then(|| "none".into()));
+    Service::new(TOKEN.to_string(), workers, tex)
 }
 
 async fn answer(service: &Service, request: Request<Source>) -> (StatusCode, String) {
@@ -93,7 +96,7 @@ fn assert_idle(service: &Service) {
     let inner = &service.0;
     assert_eq!(inner.bodies.used(), 0);
     for queue in [
-        &inner.compile_queue,
+        inner.latex.queue(),
         &inner.word_queue,
         &inner.doi_queue,
         &inner.diagnostics_queue,
@@ -109,13 +112,13 @@ const POSTS: [(&str, u64); 7] = [
     ("/api/word/export", MAX_JSON_BYTES),
     ("/api/markdown/import", MAX_WORD_AST_BYTES),
     ("/api/markdown/export", MAX_WORD_AST_BYTES),
-    ("/api/latex/parse", MAX_LATEX_BYTES),
+    ("/api/latex/parse", MAX_LATEX_BYTES as u64),
     ("/api/doi", MAX_DOI_BODY_BYTES),
 ];
 
 fn queue_of<'a>(service: &'a Service, path: &str) -> &'a Queue {
     match path {
-        "/api/compile" => &service.0.compile_queue,
+        "/api/compile" => service.0.latex.queue(),
         "/api/doi" => &service.0.doi_queue,
         "/api/environment" => &service.0.diagnostics_queue,
         _ => &service.0.word_queue,
@@ -412,7 +415,7 @@ async fn a_body_that_never_ends_is_given_up_after_a_minute() {
 async fn compile_checks_its_source() {
     let service = service();
     let source = |length: usize| Source::sized(format!("{{\"latex\":\"{}\"}}", "x".repeat(length)));
-    let limit = MAX_LATEX_BYTES as usize;
+    let limit = MAX_LATEX_BYTES;
     for body in ["null", "{}", r#"{"latex":" \t\u00a0\u2003\n"}"#] {
         let (status, text) = post(&service, "/api/compile", Source::sized(body)).await;
         assert_eq!(
@@ -431,7 +434,7 @@ async fn compile_checks_its_source() {
     }
     assert_eq!(
         post(&service, "/api/compile", source(limit)).await.0,
-        StatusCode::NOT_IMPLEMENTED
+        StatusCode::SERVICE_UNAVAILABLE
     );
     let (status, text) = post(&service, "/api/compile", source(limit + 1)).await;
     assert_eq!(
@@ -462,7 +465,7 @@ async fn stopping_answers_requests_that_wait() {
         tokio::spawn(async move { post(&service, "/api/compile", body).await })
     };
     while service.0.diagnostics_queue.stats().queued == 0
-        || service.0.compile_queue.stats().admitted == 0
+        || service.0.latex.queue().stats().admitted == 0
     {
         tokio::task::yield_now().await;
     }
@@ -528,8 +531,8 @@ async fn positions_of_a_known_pdf_are_answered() {
             .unwrap();
         encoder.finish().unwrap()
     };
-    service.0.positions.put("abc".into(), compressed);
-    service.0.positions.put("damaged".into(), vec![1]);
+    service.0.latex.positions().put("abc".into(), compressed);
+    service.0.latex.positions().put("damaged".into(), vec![1]);
     let get = |path: &str| request(Method::GET, path, Source::default());
     let reply = service.handle(get("/api/positions/abc")).await;
     assert_eq!(reply.headers()[CONTENT_TYPE], "application/json");
@@ -557,7 +560,7 @@ async fn maintenance_follows_memory_and_rests_while_idle() {
             service.maintain(available).await;
         }
     });
-    let limit = || service.0.compile_queue.stats().concurrency;
+    let limit = || service.0.latex.queue().stats().concurrency;
     let wait = |seconds: u64| tokio::time::sleep(Duration::from_millis(seconds * 1000 + 1));
     wait(0).await;
     assert_eq!(limit(), 8);
@@ -565,7 +568,7 @@ async fn maintenance_follows_memory_and_rests_while_idle() {
     assert_eq!(looks.load(Ordering::Relaxed), 0);
     wait(1).await;
     assert_eq!(looks.load(Ordering::Relaxed), 1);
-    let permit = service.0.compile_queue.acquire().await.unwrap();
+    let permit = service.0.latex.queue().acquire().await.unwrap();
     wait(5).await;
     assert_eq!((looks.load(Ordering::Relaxed), limit()), (2, 1));
     free.store(8 << 30, Ordering::Relaxed);

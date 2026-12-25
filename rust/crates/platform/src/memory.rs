@@ -33,6 +33,7 @@ mod system {
             OsStr::new("/usr/bin/vm_stat"),
             &[],
             None,
+            &[],
             Duration::from_secs(1),
             process::OUTPUT_LIMIT,
         );

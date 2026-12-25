@@ -17,16 +17,17 @@ use tokio_util::sync::CancellationToken;
 use crate::budget::{BodyBudget, Reservation};
 use crate::error::{ServiceError, encode};
 use crate::json::Error as JsonError;
-use crate::positions::Positions;
+use crate::latex::{Latex, MAX_LATEX_BYTES};
+use crate::pdf_cache::Compiled;
 use crate::queue::{Admission, Queue};
 use crate::request::{CompileRequest, parse_doi};
+use crate::tex::Tex;
 use crate::workers::Workers;
 
 /// 12 MiB of images and 24 MiB of assets as base64, plus source and framing.
 pub const MAX_JSON_BYTES: u64 = 56 << 20;
 /// One largest compile body and one smaller request at the same time.
 pub const MAX_BYTES_IN_FLIGHT: u64 = 2 * MAX_JSON_BYTES;
-pub const MAX_LATEX_BYTES: u64 = 800 << 10;
 const MAX_WORD_DOCUMENT_BYTES: u64 = 25 << 20;
 const MAX_WORD_AST_BYTES: u64 = 32 << 20;
 const MAX_DOI_BODY_BYTES: u64 = 4096;
@@ -44,12 +45,11 @@ pub struct Service(Arc<Inner>);
 struct Inner {
     token: String,
     started: Instant,
-    compile_queue: Queue,
+    latex: Latex,
     word_queue: Queue,
     doi_queue: Queue,
     diagnostics_queue: Queue,
     workers: Workers,
-    positions: Positions,
     bodies: BodyBudget,
     stopping: CancellationToken,
     shutdown_requested: CancellationToken,
@@ -65,16 +65,15 @@ struct Heavy {
 }
 
 impl Service {
-    pub fn new(token: String, workers: Workers) -> Self {
+    pub fn new(token: String, workers: Workers, tex: Tex) -> Self {
         Self(Arc::new(Inner {
             token,
             started: Instant::now(),
-            compile_queue: Queue::new(workers.initial(), 8),
+            latex: Latex::new(tex, workers.initial()),
             word_queue: Queue::new(1, 2),
             doi_queue: Queue::new(4, 8),
             diagnostics_queue: Queue::new(1, 2),
             workers,
-            positions: Positions::default(),
             bodies: BodyBudget::new(MAX_BYTES_IN_FLIGHT),
             stopping: CancellationToken::new(),
             shutdown_requested: CancellationToken::new(),
@@ -91,7 +90,7 @@ impl Service {
     where
         F: Future<Output = Option<u64>>,
     {
-        let queue = &self.0.compile_queue;
+        let queue = self.0.latex.queue();
         let mut ticks = tokio::time::interval(MAINTENANCE);
         // A computer that slept needs one look, not all those it missed.
         ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -117,14 +116,19 @@ impl Service {
     /// Refuses new work and answers waiting requests with 503.
     pub fn stop(&self) {
         self.0.stopping.cancel();
+        self.0.latex.stop();
         for queue in [
-            &self.0.compile_queue,
             &self.0.word_queue,
             &self.0.doi_queue,
             &self.0.diagnostics_queue,
         ] {
             queue.close();
         }
+    }
+
+    /// Resolves once stopped compiles have cleaned up after themselves.
+    pub async fn stopped(&self) {
+        self.0.latex.stopped().await;
     }
 
     pub async fn handle<B>(&self, request: Request<B>) -> Reply
@@ -196,11 +200,16 @@ impl Service {
                 self.0.shutdown_requested.cancel();
                 Ok(json!({"stopping": true}))
             }
-            "/api/compile" => self.compile(request).await,
+            "/api/compile" => {
+                return self
+                    .compile(request)
+                    .await
+                    .map_or_else(|error| failure(&error), pdf);
+            }
             "/api/doi" => self.doi(request).await,
             "/api/word/export" => self.word_export(request).await,
             "/api/word/import" => self.other(request, word, MAX_WORD_DOCUMENT_BYTES).await,
-            "/api/latex/parse" => self.other(request, word, MAX_LATEX_BYTES).await,
+            "/api/latex/parse" => self.other(request, word, MAX_LATEX_BYTES as u64).await,
             "/api/markdown/import" | "/api/markdown/export" => {
                 self.other(request, word, MAX_WORD_AST_BYTES).await
             }
@@ -213,7 +222,7 @@ impl Service {
     }
 
     async fn positions(&self, digest: &str) -> Reply {
-        let (positions, digest) = (self.0.positions.clone(), digest.to_owned());
+        let (positions, digest) = (self.0.latex.positions().clone(), digest.to_owned());
         let found = tokio::task::spawn_blocking(move || positions.get(&digest)).await;
         let Some(positions) = found.ok().flatten() else {
             return failure(&ServiceError::new(
@@ -235,10 +244,10 @@ impl Service {
             report["waitMs"] = queue.waits();
             report
         };
-        let mut compiler = with_waits(&inner.compile_queue);
+        let mut compiler = inner.latex.report();
         compiler["workers"] = inner
             .workers
-            .report(inner.compile_queue.stats().concurrency);
+            .report(inner.latex.queue().stats().concurrency);
         json!({
             "status": "ok",
             "backend": "rust",
@@ -258,30 +267,20 @@ impl Service {
     async fn environment(&self) -> Result<Value, ServiceError> {
         let _admission = admit(&self.0.diagnostics_queue)?;
         let _permit = self.0.diagnostics_queue.acquire().await?;
-        Err(not_ported())
+        Ok(self.0.latex.tex().report().await)
     }
 
-    async fn compile<B>(&self, request: Request<B>) -> Result<Value, ServiceError>
+    async fn compile<B>(&self, request: Request<B>) -> Result<Compiled, ServiceError>
     where
         B: Body<Data = Bytes> + Unpin,
     {
-        let heavy = self
-            .receive(request, &self.0.compile_queue, MAX_JSON_BYTES)
+        let mut heavy = self
+            .receive(request, self.0.latex.queue(), MAX_JSON_BYTES)
             .await?;
         let input = heavy.parse(CompileRequest::parse)?;
-        if input.latex.trim().is_empty() {
-            return Err(ServiceError::new(
-                StatusCode::BAD_REQUEST,
-                "Tài liệu LaTeX đang trống.",
-            ));
-        }
-        if input.latex.len() as u64 > MAX_LATEX_BYTES {
-            return Err(ServiceError::new(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "Tài liệu vượt quá 800 KB.",
-            ));
-        }
-        Err(not_ported())
+        // The request keeps its places, but not a second copy of its data.
+        heavy.body = Vec::new();
+        self.0.latex.compile(input).await
     }
 
     async fn doi<B>(&self, request: Request<B>) -> Result<Value, ServiceError>
@@ -457,6 +456,19 @@ fn failure(error: &ServiceError) -> Reply {
         reply
             .headers_mut()
             .insert(RETRY_AFTER, HeaderValue::from_static("3"));
+    }
+    reply
+}
+
+fn pdf(compiled: Compiled) -> Reply {
+    let mut reply = Response::new(Full::from(compiled.pdf));
+    let headers = reply.headers_mut();
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/pdf"));
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    if let Ok(layout) = HeaderValue::from_str(&compiled.layout)
+        && !layout.is_empty()
+    {
+        headers.insert("x-vietlatex-layout", layout);
     }
     reply
 }

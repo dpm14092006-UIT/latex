@@ -56,12 +56,14 @@ impl fmt::Display for Failure {
 impl std::error::Error for Failure {}
 
 /// Returns what the command wrote to stdout, up to `output_limit` bytes. A
-/// bare name is looked up in PATH. Failures carry stdout and stderr.
+/// bare name is looked up in PATH. `variables` are set for the command only.
+/// Failures carry stdout and stderr.
 pub async fn run(
     cancelled: impl Future<Output = ()>,
     executable: &OsStr,
     arguments: &[OsString],
     directory: Option<&Path>,
+    variables: &[(&str, OsString)],
     time_limit: Duration,
     output_limit: usize,
 ) -> Result<Vec<u8>, Failure> {
@@ -71,6 +73,7 @@ pub async fn run(
     let mut command = Command::new(executable);
     command
         .args(arguments)
+        .envs(variables.iter().map(|(name, value)| (name, value)))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

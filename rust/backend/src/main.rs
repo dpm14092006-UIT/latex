@@ -3,12 +3,14 @@
 use std::io::Write;
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::process::ExitCode;
+use std::time::SystemTime;
 
 use serde_json::json;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
+use vietlatex_compile::tex::Tex;
 use vietlatex_compile::workers::Workers;
-use vietlatex_compile::{Service, serve};
+use vietlatex_compile::{Service, latex, serve};
 use vietlatex_platform::{memory, parent};
 
 const TOKEN: &str = "VIETLATEX_API_TOKEN";
@@ -45,7 +47,8 @@ fn run(token: String) -> Result<(), String> {
         let cpus = std::thread::available_parallelism().map_or(1, usize::from);
         let setting = |name: &str| std::env::var(name).ok();
         let workers = Workers::new(setting, cpus, memory::available().await);
-        let service = Service::new(token, workers);
+        let service = Service::new(token, workers, Tex::new(|name| std::env::var_os(name)));
+        tokio::task::spawn_blocking(|| latex::sweep(&std::env::temp_dir(), SystemTime::now()));
         let stop = CancellationToken::new();
         let server = tokio::spawn(serve(listener, service.clone(), stop.clone()));
         tokio::spawn(service.clone().maintain(memory::available));
@@ -68,6 +71,7 @@ fn run(token: String) -> Result<(), String> {
         if !server.await.unwrap_or(false) {
             eprintln!("graceful shutdown timed out");
         }
+        service.stopped().await;
         eprintln!("Rust backend stopped");
         Ok(())
     })

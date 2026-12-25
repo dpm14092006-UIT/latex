@@ -279,6 +279,7 @@ async fn command(question: &Value) -> Value {
         text("Executable").as_ref(),
         &arguments,
         Some(Path::new(text("Directory"))).filter(|folder| !folder.as_os_str().is_empty()),
+        &[],
         Duration::from_millis(number("Timeout")),
         number("Limit") as usize,
     )

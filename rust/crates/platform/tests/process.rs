@@ -25,6 +25,7 @@ async fn helper(
         HELPER.as_ref(),
         &arguments,
         folder,
+        &[],
         time_limit,
         OUTPUT_LIMIT,
     )
@@ -114,6 +115,7 @@ async fn output_past_the_limit_is_dropped_without_blocking() {
             HELPER.as_ref(),
             &arguments,
             None,
+            &[],
             MINUTE,
             limit,
         )
@@ -144,6 +146,7 @@ async fn failures_say_what_went_wrong() {
             program.as_ref(),
             &[],
             None,
+            &[],
             MINUTE,
             0,
         )
@@ -156,7 +159,16 @@ async fn failures_say_what_went_wrong() {
     let root = tempfile::tempdir().unwrap();
     let file = root.path().join("not a program.exe");
     std::fs::write(&file, "text").unwrap();
-    let result = run(std::future::pending(), file.as_ref(), &[], None, MINUTE, 0).await;
+    let result = run(
+        std::future::pending(),
+        file.as_ref(),
+        &[],
+        None,
+        &[],
+        MINUTE,
+        0,
+    )
+    .await;
     assert!(matches!(result, Err(Failure::Failed { .. })), "{result:?}");
 }
 
@@ -328,4 +340,22 @@ async fn groups_work_inside_other_groups() {
             Command::new("kill").args(["-9", &id]).status().unwrap();
         }
     }
+}
+
+#[tokio::test]
+async fn variables_reach_only_the_command() {
+    let variables = [("VIETLATEX_TEST", OsString::from("ế p"))];
+    let arguments = ["variable", "VIETLATEX_TEST"].map(OsString::from);
+    let command = run(
+        std::future::pending(),
+        HELPER.as_ref(),
+        &arguments,
+        None,
+        &variables,
+        MINUTE,
+        OUTPUT_LIMIT,
+    );
+    assert_eq!(command.await.unwrap(), "ế p".as_bytes());
+    assert_eq!(std::env::var_os("VIETLATEX_TEST"), None);
+    assert_eq!(simple(&["variable", "VIETLATEX_TEST"]).await.unwrap(), b"");
 }

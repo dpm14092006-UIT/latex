@@ -33,6 +33,7 @@ fn main() {
                 output.write_all(&[0]).unwrap();
             }
         }
+        "variable" => print!("{}", std::env::var(text(1)).unwrap_or_default()),
         "directory" => print!("{}", std::env::current_dir().unwrap().display()),
         "stdin" => {
             let mut input = Vec::new();
@@ -84,6 +85,7 @@ fn main() {
                 program.as_os_str(),
                 &tree,
                 None,
+                &[],
                 LONG,
                 0,
             );

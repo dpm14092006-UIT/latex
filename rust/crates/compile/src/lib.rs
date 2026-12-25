@@ -7,6 +7,7 @@ pub mod diagnosis;
 pub mod error;
 pub mod http;
 pub mod json;
+pub mod latex;
 pub mod layout;
 pub mod pdf_cache;
 pub mod positions;
@@ -15,6 +16,8 @@ pub mod recent;
 pub mod request;
 pub mod seeds;
 mod server;
+pub mod tex;
+pub mod typeset;
 pub mod workers;
 
 pub use http::Service;
