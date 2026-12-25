@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, BufReader, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use flate2::read::GzDecoder;
 
@@ -14,10 +14,11 @@ use crate::json::Fields;
 use crate::store::Store;
 
 pub const DATABASE_NAME: &str = "studio.db";
+pub(crate) const WORKSPACE_NAME: &str = "workspace-v1.json";
 const MAX_WORKSPACE_BYTES: u64 = 128 * 1024 * 1024;
 
 /// Which file the workspace was read from.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
     Workspace,
     /// Edits recorded after the last complete save.
@@ -81,51 +82,98 @@ fn build(folder: &Path, new: &Path, now: i64) -> Result<Option<ProfileReport>> {
     }))
 }
 
-/// Makes the choice the app makes today: the main file, or the newest readable
-/// backup when it is damaged or gone; then a journal entry if that is newer.
 fn import_newest(folder: &Path, store: &mut Store, now: i64) -> Result<Option<(Source, Imported)>> {
-    let backups = newest_first(&folder.join("backups"), "snapshot-", ".json")?;
-    let backups = backups
-        .into_iter()
-        .map(|(name, _)| (folder.join("backups").join(&name), Source::Backup(name)));
-    let candidates =
-        std::iter::once((folder.join("workspace-v1.json"), Source::Workspace)).chain(backups);
-    let mut chosen = None;
+    let Some(copy) = newest_copy(folder)? else {
+        return Ok(None);
+    };
+    let imported = store.import(copy.read()?, copy.is_journal(), now)?;
+    Ok(Some((copy.source, imported)))
+}
+
+/// One readable copy of the workspace among the files of older versions.
+pub(crate) struct Copy {
+    pub path: PathBuf,
+    pub source: Source,
+    pub time: i64,
+}
+
+impl Copy {
+    pub fn is_journal(&self) -> bool {
+        matches!(self.source, Source::Journal(_))
+    }
+
+    pub fn read(&self) -> Result<BufReader<Box<dyn Read>>> {
+        Ok(BufReader::new(open_json(&self.path, self.is_journal())?))
+    }
+}
+
+/// Makes the choice the app has always made: the main file, or the newest
+/// readable backup when it is damaged or gone; then a journal entry if that is
+/// newer. While a database is in use the main file is only written on closing,
+/// so a newer backup wins over it as well.
+fn newest_copy(folder: &Path) -> Result<Option<Copy>> {
     let mut damaged = None;
-    for (path, source) in candidates {
-        match open_json(&path, false)
-            .and_then(|input| import::saved_at(BufReader::new(input), false))
-        {
+    let mut chosen: Option<Copy> = None;
+    let mut consider = |path: PathBuf, source, stop: bool| -> Result<bool> {
+        match saved_at(&path, false) {
             Ok(time) => {
-                chosen = Some((path, source, time.unwrap_or(0)));
-                break;
+                let time = time.unwrap_or(0);
+                if chosen.as_ref().is_none_or(|copy| time > copy.time) {
+                    chosen = Some(Copy { path, source, time });
+                }
+                Ok(stop)
             }
-            Err(error) if is_missing(&error) => {}
-            Err(error @ StoreError::Damaged(_)) => damaged = damaged.or(Some(error)),
-            Err(error) => return Err(error),
+            Err(error) if is_missing(&error) => Ok(false),
+            Err(error @ StoreError::Damaged(_)) => {
+                damaged.get_or_insert(error);
+                Ok(false)
+            }
+            Err(error) => Err(error),
+        }
+    };
+    consider(folder.join(WORKSPACE_NAME), Source::Workspace, false)?;
+    for (name, _) in newest_first(&folder.join("backups"), "snapshot-", ".json")? {
+        if consider(
+            folder.join("backups").join(&name),
+            Source::Backup(name),
+            true,
+        )? {
+            break;
         }
     }
-    let newest = chosen.as_ref().map_or(0, |(.., time)| *time);
-    for (name, recorded_at) in newest_first(&folder.join("recovery-journal"), "edit-", ".json.gz")?
-    {
-        let path = folder.join("recovery-journal").join(&name);
+    let newest = chosen.as_ref().map_or(0, |copy| copy.time);
+    match newer_journal(folder, newest)?.or(chosen) {
+        Some(copy) => Ok(Some(copy)),
+        None => damaged.map_or(Ok(None), Err),
+    }
+}
+
+/// The newest readable journal entry, if it was saved after `time`.
+pub(crate) fn newer_journal(folder: &Path, time: i64) -> Result<Option<Copy>> {
+    let folder = folder.join("recovery-journal");
+    for (name, recorded_at) in newest_first(&folder, "edit-", ".json.gz")? {
+        // The name tells when it was written, which is after it was saved.
+        if recorded_at <= time {
+            break;
+        }
+        let path = folder.join(&name);
         // A damaged entry is no reason to give up the older ones.
-        let Ok(time) =
-            open_json(&path, true).and_then(|input| import::saved_at(BufReader::new(input), true))
-        else {
+        let Ok(saved) = saved_at(&path, true) else {
             continue;
         };
-        if time.unwrap_or(recorded_at) > newest {
-            chosen = Some((path, Source::Journal(name), 0));
-        }
-        break;
+        let saved = saved.unwrap_or(recorded_at);
+        return Ok((saved > time).then_some(Copy {
+            path,
+            source: Source::Journal(name),
+            time: saved,
+        }));
     }
-    let Some((path, source, _)) = chosen else {
-        return damaged.map_or(Ok(None), Err);
-    };
-    let journal = matches!(source, Source::Journal(_));
-    let input = BufReader::new(open_json(&path, journal)?);
-    Ok(Some((source, store.import(input, journal, now)?)))
+    Ok(None)
+}
+
+/// When the workspace in a file was saved, if the file can be used.
+pub(crate) fn saved_at(path: &Path, journal: bool) -> Result<Option<i64>> {
+    import::saved_at(BufReader::new(open_json(path, journal)?), journal)
 }
 
 /// The files of one kind, by the time in their names, newest first.
@@ -223,7 +271,7 @@ fn import_personal_words(folder: &Path, store: &mut Store) -> Result<usize> {
     Ok(words.len())
 }
 
-fn is_missing(error: &StoreError) -> bool {
+pub(crate) fn is_missing(error: &StoreError) -> bool {
     matches!(error, StoreError::Io(error) if error.kind() == io::ErrorKind::NotFound)
 }
 

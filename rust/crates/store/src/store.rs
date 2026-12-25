@@ -80,6 +80,18 @@ impl Store {
         Ok(Self { db })
     }
 
+    /// Reads every page, but does not compare indexes with their tables.
+    pub fn quick_check(&self) -> Result<()> {
+        let answer: String = self
+            .db
+            .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))?;
+        if answer == "ok" {
+            Ok(())
+        } else {
+            Err(StoreError::Damaged(answer))
+        }
+    }
+
     /// Reads the whole file: every page, index, and link between tables.
     pub fn check(&self) -> Result<()> {
         let answer: String = self

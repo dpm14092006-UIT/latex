@@ -5,11 +5,11 @@ use std::io::Write;
 
 use rusqlite::{Connection, OptionalExtension};
 
-use crate::blob::Hash;
 use crate::error::{Result, StoreError};
-use crate::import::{FLAGS, PARTS, identified, tasks};
+use crate::import::{identified, tasks};
 use crate::json::{self, Fields, Writer, decompress, quote};
 use crate::light;
+use crate::rows::{self, FLAGS, PARTS};
 use crate::store::{Store, sql};
 
 impl Store {
@@ -97,21 +97,12 @@ fn document(db: &Connection, id: &str) -> Result<String> {
             None => {}
         }
     }
-    let mut files = db.prepare_cached(
-        "SELECT filename, blob_hash FROM file WHERE document_id = ?1 ORDER BY position",
-    )?;
-    let files = files.query_map([id], |row| {
-        Ok((row.get::<_, String>(0)?, Hash(row.get(1)?)))
-    })?;
-    let files = files
-        .map(|file| {
-            let (name, hash) = file?;
-            let mut asset = Writer::new();
-            asset.field("filename", &quote(&name));
-            asset.field("data", &light::file_value(hash));
-            Ok(asset.finish())
-        })
-        .collect::<Result<Vec<_>>>()?;
+    let files = rows::stored_files(db, id)?.into_iter().map(|(name, hash)| {
+        let mut asset = Writer::new();
+        asset.field("filename", &quote(&name));
+        asset.field("data", &light::file_value(hash));
+        asset.finish()
+    });
     task.field("assets", &json::list(files));
     Ok(task.finish())
 }

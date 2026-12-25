@@ -18,6 +18,8 @@ pub enum StoreError {
     },
     /// What was stored does not read back as what was given.
     Mismatch(String),
+    /// A save named something the store does not have. Sending everything helps.
+    Incomplete(String),
     Database(rusqlite::Error),
     Io(io::Error),
 }
@@ -33,6 +35,9 @@ impl fmt::Display for StoreError {
                 "Dữ liệu do bản app mới hơn tạo (phiên bản {found}). Hãy cập nhật app."
             ),
             Self::Mismatch(what) => write!(formatter, "Dữ liệu đọc lại không khớp: {what}"),
+            Self::Incomplete(what) => {
+                write!(formatter, "Lần lưu nhắc tới thứ chưa có trong kho: {what}")
+            }
             Self::Database(error) => write!(formatter, "Lỗi cơ sở dữ liệu: {error}"),
             Self::Io(error) => write!(formatter, "Lỗi đọc ghi tệp: {error}"),
         }

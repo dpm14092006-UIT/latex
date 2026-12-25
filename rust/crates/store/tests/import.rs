@@ -408,8 +408,8 @@ fn the_newest_readable_copy_is_chosen() {
             write(folder, "backups/snapshot-5-a.json", &workspace(time));
         }
         if let Some(time) = journal {
-            write_journal(folder, 7, &workspace(time));
-            let broken = write_journal(folder, 9, &workspace(time));
+            write_journal(folder, 1_798_250_400_007, &workspace(time));
+            let broken = write_journal(folder, 1_798_250_400_009, &workspace(time));
             fs::write(folder.join("recovery-journal").join(broken), "hỏng").unwrap();
         }
         let result = import_profile(folder, NOW).map(|report| report.map(|report| report.source));
@@ -423,7 +423,7 @@ fn the_newest_readable_copy_is_chosen() {
     let (early, late) = ("2026-12-26T01:00:00.000Z", "2026-12-26T02:00:00.000Z");
     let backup = || Source::Backup("snapshot-5-a.json".into());
     let journal = || {
-        Source::Journal("edit-0000000000007-00000000-0000-4000-8000-000000000000.json.gz".into())
+        Source::Journal("edit-1798250400007-00000000-0000-4000-8000-000000000000.json.gz".into())
     };
     for (main, saved, recorded, expected) in [
         (Some(late), Some(late), Some(early), Some(Source::Workspace)),

@@ -88,13 +88,16 @@ fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     }
 }
 
+pub fn exists(db: &Connection, hash: Hash) -> Result<bool> {
+    Ok(db
+        .prepare_cached("SELECT 1 FROM blob WHERE hash = ?1")?
+        .exists([hash.0])?)
+}
+
 /// Stores the bytes unless they are already there.
 pub fn put(db: &Connection, bytes: &[u8], now: i64) -> Result<Hash> {
     let hash = Hash::of(bytes);
-    let known = db
-        .prepare_cached("SELECT 1 FROM blob WHERE hash = ?1")?
-        .exists([hash.0])?;
-    if !known {
+    if !exists(db, hash)? {
         let size = dimensions(bytes);
         db.prepare_cached(
             "INSERT INTO blob (hash, media_type, width, height, created_at, bytes) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",

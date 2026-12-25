@@ -4,6 +4,7 @@
 //! by, so memory holds one picture at a time instead of the whole file, and
 //! everything else keeps its exact spelling.
 
+use std::collections::HashSet;
 use std::io::{BufRead, Write};
 
 use base64::Engine;
@@ -24,6 +25,19 @@ enum Field {
     Src,
     /// `"data"` of an attached file: base64 alone.
     Data,
+}
+
+impl Field {
+    fn prefix(self) -> &'static str {
+        match self {
+            Self::Src => PICTURE,
+            Self::Data => FILE,
+        }
+    }
+
+    fn reference(self, value: &[u8]) -> Option<Hash> {
+        Hash::parse(value.strip_prefix(self.prefix().as_bytes())?)
+    }
 }
 
 /// Copies JSON without the spaces between its parts. `convert` sees the raw
@@ -130,26 +144,74 @@ pub fn extract(db: &Connection, input: impl BufRead, now: i64) -> Result<Vec<u8>
     let mut light = Vec::new();
     let mut bytes = Vec::new();
     rewrite(input, &mut light, |field, value, output| {
-        let (declared, encoded) = match field {
-            Field::Data => (None, value),
-            Field::Src => match split_data_address(value) {
-                Some((media, encoded)) => (Some(media), encoded),
-                None => return Ok(false),
-            },
-        };
-        bytes.clear();
-        // STANDARD accepts only the one canonical spelling, so it can be rebuilt.
-        if STANDARD.decode_vec(encoded, &mut bytes).is_err()
-            || declared.is_some_and(|media| media != blob::media_type(&bytes).as_bytes())
-        {
-            return Ok(false);
+        let hash = put(db, field, value, &mut bytes, now)?;
+        if let Some(hash) = hash {
+            write!(output, "\"{}{hash}\"", field.prefix())?;
         }
-        let hash = blob::put(db, &bytes, now)?;
-        let name = if field == Field::Src { PICTURE } else { FILE };
-        write!(output, "\"{name}{hash}\"")?;
-        Ok(true)
+        Ok(hash.is_some())
     })?;
     Ok(light)
+}
+
+/// Like [`extract`], for a page that already names some pictures by hash. Also
+/// answers which hash each value that came with its bytes now has, in order.
+pub fn receive(
+    db: &Connection,
+    input: impl BufRead,
+    now: i64,
+) -> Result<(Vec<u8>, Vec<Option<Hash>>)> {
+    let mut light = Vec::new();
+    let mut bytes = Vec::new();
+    let mut stored = Vec::new();
+    rewrite(input, &mut light, |field, value, output| {
+        if let Some(hash) = field.reference(value) {
+            if !blob::exists(db, hash)? {
+                return Err(StoreError::Incomplete(format!("tệp {hash}")));
+            }
+            return Ok(false);
+        }
+        let hash = put(db, field, value, &mut bytes, now)?;
+        stored.push(hash);
+        if let Some(hash) = hash {
+            write!(output, "\"{}{hash}\"", field.prefix())?;
+        }
+        Ok(hash.is_some())
+    })?;
+    Ok((light, stored))
+}
+
+fn put(
+    db: &Connection,
+    field: Field,
+    value: &[u8],
+    bytes: &mut Vec<u8>,
+    now: i64,
+) -> Result<Option<Hash>> {
+    let (declared, encoded) = match field {
+        Field::Data => (None, value),
+        Field::Src => match split_data_address(value) {
+            Some((media, encoded)) => (Some(media), encoded),
+            None => return Ok(None),
+        },
+    };
+    bytes.clear();
+    // STANDARD accepts only the one canonical spelling, so it can be rebuilt.
+    if STANDARD.decode_vec(encoded, bytes).is_err()
+        || declared.is_some_and(|media| media != blob::media_type(bytes).as_bytes())
+    {
+        return Ok(None);
+    }
+    blob::put(db, bytes, now).map(Some)
+}
+
+/// Adds every hash that `text` names, wherever it stands.
+pub fn references(text: &[u8], found: &mut HashSet<Hash>) {
+    for name in [PICTURE, FILE] {
+        for at in memchr::memmem::find_iter(text, name) {
+            let start = at + name.len();
+            found.extend(text.get(start..start + 64).and_then(Hash::parse));
+        }
+    }
 }
 
 /// The text without any picture or file, for a look at the rest.
@@ -171,8 +233,7 @@ fn split_data_address(value: &[u8]) -> Option<(&[u8], &[u8])> {
 /// The reverse of [`extract`].
 pub fn restore(db: &Connection, light: &[u8], output: &mut impl Write) -> Result<()> {
     rewrite(light, output, |field, value, output| {
-        let name = if field == Field::Src { PICTURE } else { FILE };
-        let Some(hash) = value.strip_prefix(name.as_bytes()).and_then(Hash::parse) else {
+        let Some(hash) = field.reference(value) else {
             return Ok(false);
         };
         output.write_all(b"\"")?;
