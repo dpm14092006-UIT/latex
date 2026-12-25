@@ -37,6 +37,7 @@ export default defineConfig({
         '**/user-data/**',
         '**/artifacts/**',
         '**/build/**',
+        '**/rust/**',
       ],
     },
     proxy: {
