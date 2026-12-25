@@ -47,7 +47,11 @@ jobs:
       - run: npm run test:go
       - run: npm run test:unit
       - name: Build universal DMG
-        run: npm run desktop:build:mac
+        shell: bash
+        run: |
+          # One dropped connection must not cost a platform its installer.
+          for attempt in 1 2 3; do npm run setup:pandoc && npm run setup:tex && break; sleep 20; done
+          npm run desktop:build:mac
         env:
           GITHUB_TOKEN: ${{ github.token }}
           CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
@@ -88,7 +92,10 @@ jobs:
       - run: npm run test:go
       - run: npm run test:updater
       - name: Build Windows installer
-        run: npm run desktop:build:win
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do npm run setup:pandoc:win && break; sleep 20; done
+          npm run desktop:build:win
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - name: Verify installer checksum
@@ -119,6 +126,7 @@ jobs:
           ref: ${{ env.TAG }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: release-*
           path: dist-release
           merge-multiple: true
       - name: Publish GitHub release
@@ -126,6 +134,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${TAG#v}"
+          # Published before with a platform missing: add its files, never replace what people already downloaded.
+          if existing="$(gh release view "$TAG" --json assets --jq '.assets[].name')"; then
+            missing=()
+            for file in dist-release/*; do grep -qxF "$(basename "$file")" <<<"$existing" || missing+=("$file"); done
+            if [ "${#missing[@]}" -gt 0 ]; then gh release upload "$TAG" "${missing[@]}"; fi
+            exit 0
+          fi
           notes="docs/releases/UPGRADE-$version.md"
           if [ -f "$notes" ]; then notes_args=(--notes-file "$notes"); else notes_args=(--generate-notes); fi
           gh release create "$TAG" dist-release/* --title "Viet Latex Studio $version" --verify-tag "${notes_args[@]}"

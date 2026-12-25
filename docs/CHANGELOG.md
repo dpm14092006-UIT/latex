@@ -2,8 +2,9 @@
 
 Mới nhất ở trên. Workspace v1 được giữ qua mọi phiên bản dưới đây; nâng cấp không cần chuyển đổi tệp.
 
-## Chưa phát hành
+## 0.10.0 — lịch sử phiên bản mới, PDF không mất ký tự, logo mới
 
+- **Logo mới.** Tờ mã LaTeX nằm sau trang in có chữ và biểu đồ; vẽ riêng cho cỡ nhỏ và cho macOS. Tạo lại bằng `node scripts/generate-app-icon.mjs`.
 - **Lịch sử phiên bản làm lại.** Bỏ thanh kéo dưới trang. Nút Lịch sử mở một cửa sổ: bên trái là các lần sửa theo ngày, ghi mục đã sửa, số từ thêm và bỏ, vị trí sửa trong tài liệu; bên phải đối chiếu trước và sau theo từng từ, xem hai cột hoặc gộp. Mỗi mục có nút lấy lại như trước, có xem trước và hoàn tác. Bản lưu mà tài liệu không đổi được ẩn khỏi danh sách; bản lưu của toàn bộ không gian làm việc nằm ở “Sao lưu toàn bộ”.
 - **Sửa được tiêu đề ngay trên trang.** Trước đây tiêu đề lớn ở đầu trang chỉ để xem, phải sửa ở cột trái. Nay bấm vào là gõ được, Enter xuống phần nội dung.
 - **PDF không còn mất ký tự mà không báo.** Ký hiệu gõ như chữ thường (≤, ≥, ≠, chữ Hy Lạp, ⇒, ✓, ⅓, Ⅳ, ①…) trước đây rơi khỏi PDF: “p ≤ 0,05” in thành “p 0,05”. Nay chúng in đủ ở mọi mẫu, kể cả tiêu đề, mục lục và danh mục tham khảo. Ký tự phông không có, như emoji hay chữ Hán, được liệt kê ngay trên PDF kèm dòng mã.
