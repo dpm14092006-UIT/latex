@@ -32,7 +32,9 @@ module.exports = {
     contents: [
       { x: 160, y: 180, type: 'file' },
       { x: 440, y: 180, type: 'link', path: '/Applications' },
+      { x: 300, y: 330, type: 'file', path: join(resources, 'Đọc trước khi cài.txt') },
     ],
+    window: { width: 600, height: 440 },
   },
   afterPack: join(__dirname, 'package-tex.cjs'),
   directories: { output: join(__dirname, '../..', 'artifacts', 'mac-package') },
