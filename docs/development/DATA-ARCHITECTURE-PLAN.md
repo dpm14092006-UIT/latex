@@ -467,17 +467,18 @@ Hồ sơ CPU của trang (120 đoạn, nạp lại 7 lượt) cho thấy hơn n�
 
 ### Kho bị hỏng một phần
 
-Bài [damage.rs](../../rust/crates/store/tests/damage.rs) lật một bit ngẫu nhiên trong tệp kho, mở như app mở, rồi so nội dung mọi tài liệu. Nửa số lượt rơi vào lần mở có kiểm hằng ngày, nửa kia là lần mở bình thường. Trước khi sửa, 13 trên 600 lượt nạp chữ sai mà không báo. Các chỗ đã sửa:
+Bài [damage.rs](../../rust/crates/store/tests/damage.rs) làm hỏng ngẫu nhiên một bit hoặc cả một khối 4 KB (toàn số 0 hoặc dữ liệu lạ) trong tệp kho, mở như app mở, rồi so nội dung mọi tài liệu. Nửa số lượt rơi vào lần mở có kiểm hằng ngày, nửa kia là lần mở bình thường. Trước khi sửa, 13 trên 600 lượt hỏng một bit nạp chữ sai mà không báo. Các chỗ đã sửa:
 
 | Hỏng ở đâu | Trước | Giờ |
 |---|---|---|
 | Văn bản đã nén, bản vá | Chữ sai lọt vào tài liệu; `quick_check` của SQLite cũng không thấy | Có mã kiểm zstd 4 byte; bản vá cũng được nén |
 | Chỉ mục | Tài liệu hiện trống, biến mất, hoặc mang nội dung của tài liệu khác | Đếm lại lúc đọc; dựng lại chỉ mục từ bảng, không mất gì |
+| Bảng bản vá | Các sửa đổi gần nhất biến mất, tài liệu lùi về nội dung cũ | Mỗi tài liệu ghi số bản vá đang chờ, đọc thiếu là biết |
 | Định nghĩa bảng, chuỗi không phải UTF-8, thiết lập không phải JSON | Lỗi chung chung, không quay về bản sao | Nhận ra là hỏng và quay về bản sao |
 
-Sau khi sửa: 19.500 lượt, không lượt nào nội dung tài liệu sai mà không báo. CI chạy 150 lượt; `VIETLATEX_DAMAGE_ROUNDS` đổi con số này. Lần kiểm hằng ngày giờ so cả chỉ mục và định nghĩa bảng: 209–276 ms với kho 162 MB; lần mở khác 42–48 ms; một lần lưu vẫn khoảng 1 ms.
+Sau khi sửa: 19.500 lượt hỏng một bit, rồi 7.000 lượt trộn cả hai kiểu, không lượt nào nội dung tài liệu sai mà không báo. CI chạy 150 lượt; `VIETLATEX_DAMAGE_ROUNDS` đổi con số này. Lần kiểm hằng ngày giờ so cả chỉ mục và định nghĩa bảng: 209–276 ms với kho 162 MB; lần mở khác 42–48 ms; một lần lưu vẫn khoảng 1 ms.
 
-Còn lại: tên tài liệu và các trường ngắn không có mã kiểm, vì quay về bản sao để sửa một chữ trong tên sẽ mất nhiều hơn được. Bài này chỉ lật từng bit, chưa thử mất cả một vùng đĩa.
+Còn lại: tên tài liệu và các trường ngắn không có mã kiểm, vì quay về bản sao để sửa một chữ trong tên sẽ mất nhiều hơn được. Quay về bản sao có thể mất phần gõ từ bản sao gần nhất; tệp hỏng được giữ lại với tên `studio.db.damaged-…`.
 
 ### Ổ đĩa đầy
 

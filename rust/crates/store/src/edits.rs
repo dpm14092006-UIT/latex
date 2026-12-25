@@ -68,6 +68,8 @@ pub fn add(db: &Connection, document: &str, revision: i64, raw: &str) -> Result<
     }
     db.prepare_cached("INSERT INTO edit (document_id, revision, patch) VALUES (?1, ?2, ?3)")?
         .execute((document, revision, compress(raw)?))?;
+    db.prepare_cached("UPDATE document SET edits = edits + 1 WHERE id = ?1")?
+        .execute([document])?;
     let (count, bytes): (i64, i64) = db
         .prepare_cached("SELECT count(*), sum(length(patch)) FROM edit WHERE document_id = ?1")?
         .query_row([document], |row| Ok((row.get(0)?, row.get(1)?)))?;
@@ -80,6 +82,8 @@ pub fn add(db: &Connection, document: &str, revision: i64, raw: &str) -> Result<
 /// Forgets the edits, because the whole body was just written.
 pub fn clear(db: &Connection, document: &str) -> Result<()> {
     db.prepare_cached("DELETE FROM edit WHERE document_id = ?1")?
+        .execute([document])?;
+    db.prepare_cached("UPDATE document SET edits = 0 WHERE id = ?1 AND edits > 0")?
         .execute([document])?;
     Ok(())
 }
@@ -99,6 +103,15 @@ pub fn body(db: &Connection, document: &str) -> Result<Option<String>> {
         .prepare_cached(sql::EDITS)?
         .query_map([document], |row| Ok(decompress(row.get_ref(0)?.as_blob()?)))?
         .collect::<std::result::Result<Result<Vec<String>>, _>>()??;
+    let count: Option<i64> = db
+        .prepare_cached("SELECT edits FROM document WHERE id = ?1")?
+        .query_row([document], |row| row.get(0))
+        .optional()?;
+    if count != Some(edits.len() as i64) {
+        return Err(StoreError::Damaged(format!(
+            "thiếu bản vá của tài liệu {document}"
+        )));
+    }
     if edits.is_empty() {
         return Ok(Some(whole));
     }

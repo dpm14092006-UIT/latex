@@ -1,4 +1,4 @@
-//! One damaged bit anywhere in the file: the text of a document is never wrong
+//! One damaged bit or block anywhere in the file: the text of a document is never wrong
 //! without a word. Names and other short fields have no checksum: going back to
 //! a copy for one of them would lose more than it repairs.
 
@@ -71,7 +71,19 @@ fn damaged_text_is_noticed() {
     for round in 0..rounds {
         let mut bytes = bytes.clone();
         let at = random(&mut state) % bytes.len();
-        bytes[at] ^= 1 << (random(&mut state) % 8);
+        if round % 4 < 2 {
+            bytes[at] ^= 1 << (random(&mut state) % 8);
+        } else {
+            // A block of the disk that reads as zeros, or as something else.
+            let block = at / 4096 * 4096;
+            for byte in &mut bytes[block..block + 4096] {
+                *byte = if round % 8 < 4 {
+                    0
+                } else {
+                    random(&mut state) as u8
+                };
+            }
+        }
         fs::write(&path, &bytes).unwrap();
         // As the app does: opened, then read, and checked when reading fails.
         // The daily check is due every second time.

@@ -16,6 +16,7 @@ CREATE TABLE document (
   position          INTEGER NOT NULL,
   title             TEXT NOT NULL,
   revision          INTEGER NOT NULL DEFAULT 0,
+  edits             INTEGER NOT NULL DEFAULT 0,   -- rows in 'edit', so that a lost one is noticed
   updated_at        INTEGER NOT NULL,
   cv_master_id      TEXT REFERENCES document(id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED,
   template_id       TEXT NOT NULL DEFAULT '',
