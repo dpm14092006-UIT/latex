@@ -24,6 +24,22 @@ Vì vậy "toàn bộ hệ thống bằng Rust" ở đây nghĩa là mọi mã c
 
 Nếu mục tiêu chính là gõ nhanh hơn hoặc PDF nhanh hơn, chuyển sang Rust không phải cách đúng.
 
+## Phân tích từng luồng
+
+Đo ngày 25/12/2026 trên máy Windows phát triển, bản build, hồ sơ tạm, tài liệu trống hoặc dữ liệu giả. Chưa đo macOS và chưa có số nào của bản Rust.
+
+| Luồng | Đo được hiện nay | Khi sang Rust |
+|---|---|---|
+| Mở app | Soạn được sau 0,95–1,5 giây. Trong đó Electron sẵn sàng 0,16–0,20 giây, nạp trang 0,31–0,62 giây | Có thể bớt phần khởi động khung; phần nạp trang còn nguyên. Phải đo |
+| Gõ | Chạy hoàn toàn trong trang web | Hòa trên Windows, rủi ro trên macOS |
+| Tạo PDF | 1.390 ms (20 đoạn), 1.831 ms (1.000 đoạn). Yêu cầu trúng cache, không chạy XeLaTeX, mất 2,5 và 4,3 ms | Hòa. Phần Go cộng HTTP chỉ khoảng 0,2% |
+| Lưu dữ liệu | Luồng chính đứng tối đa 16 ms (1 MB), 57 ms (10 MB), 197 ms (40 MB) | Lợi: tuần tự hóa và nén ra khỏi luồng cửa sổ. Phải tránh gửi cả workspace dạng JSON từ trang, vì như vậy chỉ dời chỗ đứng sang luồng gõ |
+| RAM | Khoảng 256 MiB riêng khi rảnh: GPU 112, tiến trình chính 81, trang 52, mạng 12 | Bớt được Node trong tiến trình chính và tiến trình Go. Các phần còn lại WebView2 vẫn có |
+| Nhập, xuất Word | Chưa đo; công việc nằm ở Pandoc và phần chuyển đổi JavaScript | Hòa ở giai đoạn 1–4 |
+| Cập nhật | Tải bộ cài 143,5 MB trên Windows | Lợi: bộ cài nhỏ hơn. Rủi ro ở lần chuyển đầu tiên |
+
+Hai chỗ chậm lớn nhất là XeLaTeX và trang soạn thảo đều nằm ngoài phần được viết lại. Lợi ích lưu dữ liệu cũng có thể đạt được mà không cần Rust, bằng cách chuyển việc tuần tự hóa sang một luồng phụ của Node.
+
 ## Hiện trạng
 
 ### Lịch sử và GitHub
