@@ -1,11 +1,17 @@
 # Kế hoạch chuyển hệ thống sang Rust
 
-Ngày lập: 25/12/2026, trên commit `f670eac`. Trạng thái: **đề xuất, chờ duyệt**. Chưa có mã Rust nào trong dự án.
+Ngày lập: 25/12/2026, trên commit `f670eac`. Nghiên cứu bổ sung cùng ngày trên commit `429c921`. Trạng thái: **đang ở giai đoạn 0**, chưa có mã Rust nào trong dự án.
+
+Chủ dự án đã yêu cầu (25/12/2026): làm trên nhánh `nghiên-cứu-rust`, tách từng phần kèm test thật kỹ rồi đưa dần lên `main`, còn app đang dùng vẫn chạy Go. Danh sách test từng function: [RUST-TEST-PLAN](RUST-TEST-PLAN.md).
 
 ## Kết luận
 
-- **Nên làm:** thay backend Go và toàn bộ phần Electron bằng Rust, dùng Tauri 2 làm khung cửa sổ. Phần này khoảng 7.900 dòng, có kiểm thử sẵn, và cả Windows lẫn macOS cùng chạy một mã.
-- **Làm sau, từng phần:** chuyển phần xử lý tài liệu không phụ thuộc thư viện web (khoảng 10.400 dòng) sang Rust.
+- **Làm ngay:** giai đoạn 0 (bản thử), và giai đoạn 1 (Go sang Rust) dưới dạng mã có test, chạy song song, chưa thay bản Go.
+- **Chỉ làm khi bản thử đạt:** giai đoạn 2 đến 4, tức thay Electron bằng Tauri. Điều kiện là số đo trên Windows không kém và gõ tiếng Việt đúng trên một máy Mac thật.
+- **Dừng ở giai đoạn 4.** Giai đoạn 5 và 6 chưa có lý do đủ mạnh để lên lịch.
+- **Không nên kỳ vọng nhanh hơn:** lợi ích là app nhẹ ổ đĩa hơn, ít tiến trình hơn, một ngôn ngữ phía máy. Chỉ thay Go mà giữ Electron thì người dùng gần như không thấy khác, vì phần Go chỉ mất 3–4 ms trong một lượt PDF 1,4–1,8 giây.
+- **Chỗ đứng khi lưu nên sửa ngay trong Electron,** không chờ Rust. Xem [Luồng lưu dữ liệu](#luồng-lưu-dữ-liệu).
+- **Nếu sau này làm tiếp:** chuyển phần xử lý tài liệu không phụ thuộc thư viện web (khoảng 10.400 dòng) sang Rust.
 - **Chưa nên làm:** viết lại trình soạn thảo bằng Rust. Tiptap, MathLive, KaTeX, CodeMirror và PDF.js chưa có bản Rust đủ chín để thay. Khung soạn thảo Rust gần nhất, `taino-edit` 0.7.0, ra đời tháng 5/2026, có 718 lượt tải và mới tự kiểm tra bộ gõ trên Chromium.
 - **Không thể thành Rust:** XeLaTeX và BibTeX/Biber, Pandoc, bộ đọc PDF MinerU. Đây là chương trình ngoài mà app gọi.
 
@@ -33,12 +39,41 @@ Nếu mục tiêu chính là gõ nhanh hơn hoặc PDF nhanh hơn, chuyển sang
 | Mở app | Soạn được sau 0,95–1,5 giây. Trong đó Electron sẵn sàng 0,16–0,20 giây, nạp trang 0,31–0,62 giây | Có thể bớt phần khởi động khung; phần nạp trang còn nguyên. Phải đo |
 | Gõ | Chạy hoàn toàn trong trang web | Hòa trên Windows, rủi ro trên macOS |
 | Tạo PDF | 1.390 ms (20 đoạn), 1.831 ms (1.000 đoạn). Yêu cầu trúng cache, không chạy XeLaTeX, mất 2,5 và 4,3 ms | Hòa. Phần Go cộng HTTP chỉ khoảng 0,2% |
-| Lưu dữ liệu | Luồng chính đứng tối đa 16 ms (1 MB), 57 ms (10 MB), 197 ms (40 MB) | Lợi: tuần tự hóa và nén ra khỏi luồng cửa sổ. Phải tránh gửi cả workspace dạng JSON từ trang, vì như vậy chỉ dời chỗ đứng sang luồng gõ |
+| Lưu dữ liệu | Luồng chính đứng tối đa 16 ms (1 MB), 57 ms (10 MB), 197 ms (40 MB, chủ yếu là ảnh); tới 596 ms khi 40 MB toàn chữ | Không tự hết: Tauri đổi dữ liệu thành JSON ngay trên luồng gõ. Sửa được trong Electron, xem mục dưới |
 | RAM | Khoảng 256 MiB riêng khi rảnh: GPU 112, tiến trình chính 81, trang 52, mạng 12 | Bớt được Node trong tiến trình chính và tiến trình Go. Các phần còn lại WebView2 vẫn có |
 | Nhập, xuất Word | Chưa đo; công việc nằm ở Pandoc và phần chuyển đổi JavaScript | Hòa ở giai đoạn 1–4 |
 | Cập nhật | Tải bộ cài 143,5 MB trên Windows | Lợi: bộ cài nhỏ hơn. Rủi ro ở lần chuyển đầu tiên |
 
-Hai chỗ chậm lớn nhất là XeLaTeX và trang soạn thảo đều nằm ngoài phần được viết lại. Lợi ích lưu dữ liệu cũng có thể đạt được mà không cần Rust, bằng cách chuyển việc tuần tự hóa sang một luồng phụ của Node.
+Hai chỗ chậm lớn nhất là XeLaTeX và trang soạn thảo đều nằm ngoài phần được viết lại. Lợi ích lưu dữ liệu đạt được mà không cần Rust.
+
+### Luồng lưu dữ liệu
+
+Đo ngày 25/12/2026 bằng Electron 45.8.2 của dự án, chạy đúng `workspace-store.cjs` và `recovery-journal.cjs`, dữ liệu giả, thư mục tạm, cửa sổ ẩn. Mỗi ô là trung vị của 3 lần, phần lớn là lần lưu không kèm bản ghi nhật ký (nhật ký cách nhau ít nhất 5 giây). Khoảng 16 ms là độ phân giải của đồng hồ, coi như không đứng.
+
+| Dữ liệu | Cách làm | Tiến trình chính đứng | Trang (luồng gõ) đứng | Tổng thời gian lưu |
+|---|---|---:|---:|---:|
+| 40 MB, chủ yếu ảnh | Hiện nay | 192 ms | 71 ms | 520 ms |
+| | Tiến trình chính chuyển cho worker thread | 126 ms | 95 ms | 734 ms |
+| | Trang gửi thẳng sang tiến trình phụ | 18 ms | 84 ms | 627 ms |
+| | Tauri, gửi cả đối tượng (ước lượng) | chưa đo | ít nhất 160 ms | chưa đo |
+| 40 MB, toàn chữ | Hiện nay | 596 ms | 854 ms | 1.781 ms |
+| | Tiến trình chính chuyển cho worker thread | 577 ms | 844 ms | 2.197 ms |
+| | Trang gửi thẳng sang tiến trình phụ | 18 ms | 283 ms | 1.260 ms |
+| | Tauri, gửi cả đối tượng (ước lượng) | chưa đo | ít nhất 352 ms | chưa đo |
+| 10 MB, toàn chữ | Hiện nay | 138 ms | 203 ms | 418 ms |
+| | Tiến trình chính chuyển cho worker thread | 137 ms | 185 ms | 479 ms |
+| | Trang gửi thẳng sang tiến trình phụ | 16 ms | 60 ms | 259 ms |
+
+Dòng Tauri chỉ là thời gian `JSON.stringify` đo trong Chromium, vì `invoke` gọi hàm này trong trang trước khi gửi ([mã nguồn](https://github.com/tauri-apps/tauri/blob/dev/crates/tauri/scripts/process-ipc-message-fn.js)). Chưa đo bằng Tauri thật.
+
+Đọc bảng này:
+
+- **Worker thread đơn thuần gần như không giúp.** Tiến trình chính vẫn phải nhận đối tượng từ trang rồi sao chép lần nữa cho worker.
+- **Nên làm trong Electron:** mở `MessagePort` nối thẳng trang với một `utilityProcess` chạy hai kho lưu hiện có. Tiến trình chính hết đứng trên cả hai hệ điều hành, định dạng tệp không đổi.
+- **Chỗ đứng trên luồng gõ chỉ hết khi thôi gửi cả workspace.** Gửi riêng tài liệu vừa đổi là việc cần cho cả Electron lẫn Rust, nên làm trước thì không phí.
+- **Phải giữ khi sửa:** thứ tự lưu, báo lỗi về trang, lưu trước khi đóng và khi đăng xuất, và xử lý khi tiến trình phụ chết giữa lúc ghi.
+
+Chưa đo trên macOS.
 
 ## Hiện trạng
 
@@ -87,6 +122,51 @@ Giao diện chỉ gọi máy qua `window.desktopAPI`. Giữ nguyên lớp này t
 | Chính tả | `nspell` trong Worker | `spellbook` 0.4 (còn alpha), chỉ đổi nếu kết quả khớp và nhanh hơn |
 | Trích dẫn | Mã riêng | Giữ quy tắc riêng; `biblatex` có thể thay phần phân tích BibTeX |
 
+### Ánh xạ tệp sang crate và module
+
+| Tệp hiện nay | Crate, module | Hành vi khó giữ |
+|---|---|---|
+| `main.go` | `app::backend_main`, chỉ dùng ở giai đoạn 1 | Đúng một dòng sẵn sàng trên stdout; xóa token trước khi tạo tiến trình con; vẫn dọn dẹp khi máy chủ lỗi |
+| `http.go`, `errors.go`, `request_body_budget.go` | `compile::http`, chỉ dùng ở giai đoạn 1 | Origin, token, trạng thái dừng, rồi mới tới hàng chờ, tất cả trước khi đọc thân. Thân tối đa 56 MiB, tổng 112 MiB. Go nhận khóa JSON không phân biệt hoa thường và lấy khóa trùng cuối, serde thì không |
+| `process_*.go`, `process.go` | `platform::process` | Windows: Job Object tự dừng cả cây, kể cả tiến trình phụ của MiKTeX còn sót sau khi chạy xong. macOS: process group, vẫn dừng nhóm khi lệnh thoát bình thường. Go gắn Job sau khi tiến trình đã chạy nên có một khe hở nhỏ; Rust nên tạo tiến trình ở trạng thái tạm dừng, gắn xong mới cho chạy |
+| `parent_*.go` | `platform::parent` | Windows giữ handle từ đầu để không nhầm mã tiến trình dùng lại; macOS hỏi lại mỗi 2 giây |
+| `memory_*.go` | `platform::memory` | macOS đọc `vm_stat`, trang 4 hoặc 16 KiB |
+| `queue.go`, `adaptive.go` | `compile::queue`, `compile::adaptive` | `tokio::sync::Semaphore` không đủ: cần giảm giới hạn mà không ngắt việc đang chạy, trả lại chỗ khi hủy đúng lúc vừa được cấp, và đóng thì đánh thức mọi người chờ |
+| `compile.go` | `compile::service`, `compile::validate`, `compile::latex_error` | Gộp yêu cầu trùng: chỉ dừng TeX khi người chờ cuối cùng rời đi. axum hủy hàm xử lý khi client ngắt, nên lượt biên dịch phải chạy ở task riêng. Base64 chặt, tên tệp an toàn cho Windows |
+| `passes.go`, `aux_seed.go`, `pdf_cache.go` | `compile::passes`, `compile::cache` | Tối đa 4 lượt; tệp phụ trợ cũ gây lỗi thì làm lại sạch đúng một lần |
+| `warm.go` | `compile::warm` | Tối đa 2 XeLaTeX chờ sẵn ở dấu nhắc, mỗi bản một thư mục mà lượt biên dịch nhận luôn. Việc dừng và việc nhận mã thoát phải loại trừ nhau, nếu không có thể dừng nhầm tiến trình khác. Trên Windows phải dừng xong mới xóa được thư mục |
+| `tex_safety.go` | `compile::tex_env` | Go đặt biến môi trường cho cả tiến trình. Khi mã nằm trong app Tauri phải đặt riêng cho từng lệnh con |
+| `layout.go`, `positions.go` | `compile::layout`, `compile::positions` | SyncTeX chỉ giải nén khi được hỏi, tối đa 128 MiB |
+| `word.go`, `markdown.go`, `citation_style.go` | `compile::pandoc`, `compile::docx` | DOCX 25 MiB, 300 tệp, 64 MiB sau giải nén tính trên byte thật; từ chối mã hóa, liên kết, tên trùng; chỉ nhận đúng khối ngắt trang |
+| `doi.go` | `compile::doi` | Chỉ chuyển hướng tới máy trong danh sách |
+| `storage/workspace-store.cjs` | `store::workspace` | Ghi tệp tạm, đồng bộ xuống đĩa, rồi đổi tên có thử lại khi Windows đang khóa; tệp bị khóa không được coi là hỏng |
+| `storage/recovery-journal.cjs`, `spellcheck-store.cjs` | `store::journal`, `store::dictionary` | Lưu chính lỗi thì chờ nhật ký ghi xong; định dạng cũ đọc được theo cả hai chiều |
+| `documents/pdf-cache.cjs`, `pdf-file.cjs` | `store::pdf` | Siêu dữ liệu ghi sau cùng |
+| `documents/pdf-engine.cjs`, `platform/*/pdf-engine.cjs` | `platform::pdf_engine` | Tải khoảng 1 GB, hủy được, dừng cả cây |
+| `documents/formula-image.cjs`, `integrations/*.cjs` | `net::gemini`, `net::zotero` | Khóa cũ mã hóa bằng `safeStorage`; Zotero chỉ loopback, không chuyển hướng |
+| `app/updater.cjs` | `net::updater` | Giữ bộ cập nhật riêng. Bộ của Tauri bắt buộc chữ ký riêng, không tắt được |
+| `main.cjs` | `app::window`, `app::shutdown` | Lưu trước khi đóng, chờ tối đa 15 giây; lưu khi Windows đăng xuất (Tauri chưa có, xem mục dưới) |
+| `preload.cjs` | `app::commands` và một tệp JavaScript nhỏ | Giữ nguyên `window.desktopAPI`, kể cả các giá trị đọc được ngay |
+| `app/backend-client.cjs` | Bỏ ở giai đoạn 3 | Hủy theo `id` vẫn phải còn |
+| `app/app-protocol.cjs`, `external-links.cjs`, `log-output.cjs`, `accessibility.cjs`, `pdf-window.cjs`, `platform/*/environment.cjs` | `app::protocol`, `app::links`, `platform::log`, `app::accessibility`, `app::pdf_window`, `platform::tex_paths` | Không ghi chữ của tài liệu vào log; cửa sổ PDF giữ trang đang đọc |
+
+### Các điểm để ngỏ đã tra lại
+
+Tra ngày 25/12/2026 trong tài liệu và mã nguồn. **Chưa có điểm nào được chạy thử.**
+
+| Điểm | Trả lời | Còn phải làm |
+|---|---|---|
+| Lưu khi Windows đăng xuất | **Tauri chưa hỗ trợ.** Lớp cửa sổ `tao` ghi rõ chưa xử lý `WM_QUERYENDSESSION`, và thoát ngay khi nhận `WM_ENDSESSION` ([mã nguồn](https://github.com/tauri-apps/tao/blob/dev/src/platform_impl/windows/event_loop.rs)). Phải tự bắt thông điệp này, hoãn tắt máy, lưu rồi mới thoát. Sau 5 giây Windows cho người dùng ép đóng ([Microsoft](https://learn.microsoft.com/windows/win32/shutdown/wm-queryendsession)) | Thử đăng xuất thật |
+| PDF lớn dạng nhị phân | Lệnh trả `tauri::ipc::Response` gửi byte thô, không qua JSON ([tài liệu](https://v2.tauri.app/develop/calling-rust/#returning-array-buffers)), nên chưa cần giao thức riêng. CSP phải cho phép `ipc:` và `http://ipc.localhost`; bị chặn thì Tauri lùi về đường chậm hơn ([mã nguồn](https://github.com/tauri-apps/tauri/blob/dev/crates/tauri/scripts/ipc-protocol.js)) | Đo 1, 10 và 75 MB trên hai hệ |
+| Tắt trợ năng WebView2 | Truyền được `--disable-renderer-accessibility` qua `additionalBrowserArgs`, nhưng phải ghi lại các cờ mặc định của Tauri. Microsoft khuyên app phát hành không dựa vào cờ vì có thể bị bỏ ([Microsoft](https://learn.microsoft.com/microsoft-edge/webview2/concepts/webview-features-flags)), và WebView2 tự cập nhật ngoài tầm kiểm soát của app | Thử Grammarly với tài liệu dài. macOS: chưa tìm thấy cách tương đương |
+| Bộ cài NSIS | Mẫu của Tauri hiểu `/S`, `/UPDATE`, `/R`, **không** hiểu `--updated --force-run`: sẽ cài xong mà không mở lại app. Mẫu cũng không biết thư mục và khóa gỡ cài của electron-builder ([mẫu](https://github.com/tauri-apps/tauri/blob/dev/crates/tauri-bundler/src/bundle/windows/nsis/installer.nsi)). Có thể thêm bằng `installerHooks` (trước và sau khi cài); không đủ thì dùng mẫu riêng ([tài liệu](https://v2.tauri.app/distribute/windows-installer/)) | Nâng cấp thật từ bản đã phát hành, và quay ngược lại |
+| WebView2 có sẵn không | Tài liệu Tauri ghi Windows 11 và Windows 10 từ bản tháng 4/2018 đã có. Kèm bộ cài ngoại tuyến thì thêm khoảng 127 MB, bộ tải nhỏ khoảng 1,8 MB nhưng cần mạng ([tài liệu](https://v2.tauri.app/distribute/windows-installer/)) | Chọn bộ tải nhỏ; thử máy không có WebView2 |
+| DMG universal | Công cụ của Tauri nhận `universal-apple-darwin` và ghép hai kiến trúc bằng `lipo` ([mã nguồn](https://github.com/tauri-apps/tauri/blob/dev/crates/tauri-cli/src/interface/rust/desktop.rs)). Chỉ đóng gói được trên máy Mac. Không thấy tùy chọn kèm tệp "Đọc trước khi cài.txt", nên giữ bước tạo DMG riêng. TeX và Pandoc vẫn phải tự ký như hiện nay | Thử trên CI macOS |
+| Phiên bản macOS thấp nhất | App hiện yêu cầu macOS 26.0. Đặt lại được trong cấu hình Tauri | Không |
+| Kiểm thử giao diện trên macOS | **Đã có cách:** tài liệu Tauri hướng dẫn WebdriverIO với máy chủ WebDriver nhúng, chạy trên cả Windows và macOS ([Tauri](https://v2.tauri.app/develop/tests/webdriver/), [WebdriverIO](https://webdriver.io/docs/desktop-testing/tauri/platform-support)). Cách này không thử được bộ gõ thật | Chuyển 10 tệp kiểm thử desktop |
+| Gõ tiếng Việt trên WKWebView | Rủi ro có thật: bản sửa lỗi của WebKit năm 2026 ghi bộ gõ tiếng Việt và tiếng Hàn thoát sai chế độ gõ, phải bấm dấu cách hai lần ([Safari Technology Preview 245](https://webkit.org/blog/17970/release-notes-for-safari-technology-preview-245/)). WebKit đi theo macOS nên app không tự sửa hay ghim phiên bản được | **Chưa kiểm được: cần người gõ trên máy Mac thật** |
+| `crypto.subtle` và clipboard trong WKWebView | App dùng cả hai; chúng cần trang được coi là an toàn. **Chưa xác minh** với giao thức riêng của Tauri trên macOS | Thử ở giai đoạn 0 |
+
 ## Các giai đoạn
 
 Mỗi giai đoạn phát hành được riêng và quay lại được. Mọi giai đoạn phải đạt trên cả Windows và macOS (Intel và Apple Silicon) mới tính là xong.
@@ -94,14 +174,16 @@ Mỗi giai đoạn phát hành được riêng và quay lại được. Mọi gi
 ### 0. Chuẩn bị
 
 - CI xanh trên cả năm job.
-- Cài Rust; ghim phiên bản bằng `rust-toolchain.toml`. Máy phát triển này chưa có Rust. Visual Studio 2026 đã cài, chưa kiểm tra phần C++.
+- Cài Rust; ghim phiên bản bằng `rust-toolchain.toml`. Bản ổn định hiện nay là 1.101.0. Máy phát triển này chưa có Rust. Visual Studio Community 2026 đã cài nhưng **thiếu** công cụ C++ và Windows SDK; Tauri [cần cả hai phần này](https://v2.tauri.app/start/prerequisites/). Ổ C còn 18 GB, nên đặt Rust và thư viện của nó ở ổ D.
 - Thêm `cargo fmt`, `clippy`, `cargo test`, `cargo audit` vào CI.
 - Lưu số đo gốc của bản Electron: mở app, gõ, RAM, biên dịch, dung lượng, trên cả hai hệ.
 - **Thử nhanh Tauri trước khi viết gì nhiều:** mở `dist` hiện có trong Tauri trên hai hệ, gõ tiếng Việt bằng Telex và VNI (UniKey, EVKey, bộ gõ macOS), mở tài liệu 1.000 đoạn, công thức MathLive, PDF.
 
-**Điểm dừng:** nếu gõ tiếng Việt trên WKWebView mất chữ hoặc lặp chữ mà không sửa được, chỉ làm giai đoạn 1 và giữ Electron.
+**Điểm dừng:** nếu gõ tiếng Việt trên WKWebView mất chữ hoặc lặp chữ mà không sửa được, hoặc bản Tauri trên Windows gõ, mở app hay dùng RAM kém bản Electron quá 10%, thì giữ Electron. Khi đó phần Rust của giai đoạn 1 chỉ đáng thay Go nếu chủ dự án muốn một ngôn ngữ chung, vì người dùng không thấy khác.
 
 ### 1. Backend Go → Rust, vẫn trong Electron
+
+Mã nằm trong `rust/`, từng phần lên `main` khi đạt điều kiện trong [RUST-TEST-PLAN](RUST-TEST-PLAN.md). Bản build của app chưa gọi tới thư mục này, nên bản đang dùng vẫn chạy Go cho tới khi có quyết định đổi.
 
 Viết lại thành tệp chạy cùng tên `vietlatex-backend`, cùng giao thức trong [BACKEND-HTTP](BACKEND-HTTP.md). Electron không phải sửa.
 
@@ -129,7 +211,7 @@ Chuyển `workspace-store`, `recovery-journal`, `spellcheck-store`, `pdf-cache`,
 - Viết 43 kênh IPC trong `main.cjs` thành lệnh Tauri và một lớp `desktopAPI` tương đương `preload.cjs`.
 - Gọi thẳng `crates/compile`, bỏ HTTP, cổng và token.
 - Giữ các cam kết hiện có: lưu trước khi đóng, lưu khi Windows đăng xuất, một phiên bản duy nhất, chỉ cấp quyền clipboard, CSP, chặn điều hướng ngoài.
-- Trả PDF qua giao thức riêng thay vì lệnh thường. Có báo cáo cộng đồng rằng 10 MB qua lệnh nhị phân mất khoảng 200 ms trên Windows và 5 ms trên macOS; cần đo lại.
+- Trả PDF bằng lệnh nhị phân của Tauri; chỉ làm giao thức riêng nếu đo thấy chậm. Có báo cáo cộng đồng rằng 10 MB qua lệnh nhị phân mất khoảng 200 ms trên Windows và 5 ms trên macOS; cần đo lại.
 - Cửa sổ PDF riêng: dùng PDF.js cho cả hai hệ. Bản hiện nay dựa vào trình xem PDF có sẵn của Chromium.
 - Tắt trợ năng của WebView2 như hiện nay để Grammarly không làm treo tài liệu dài; kiểm tra lại với NVDA và VoiceOver.
 
@@ -142,7 +224,7 @@ Bản đã cài tự tìm bộ cài mới, nên bản Tauri phải khớp với 
 | | Bản đang cài yêu cầu |
 |---|---|
 | Tên tệp | `Viet-Latex-Studio-<phiên bản>-Setup.exe` và `-universal.dmg`, kèm `.sha256` |
-| Windows | Bộ cài nhận `/S --updated --force-run`, cài vào thư mục cũ, gỡ sạch bản Electron, mở lại app. Bộ cài NSIS mặc định của Tauri không làm việc này, cần mẫu riêng |
+| Windows | Bộ cài nhận `/S --updated --force-run`, cài vào thư mục cũ, gỡ sạch bản Electron, mở lại app. Bộ cài NSIS mặc định của Tauri không làm đủ, cần thêm phần móc vào hoặc mẫu riêng |
 | macOS | Trong DMG phải có đúng tên `Viet Latex Studio.app`, bundle id `vn.vietlatex.studio`, chữ ký hợp lệ |
 | Dữ liệu | Hồ sơ `latex-word-studio` và `user-data-location.json` giữ nguyên |
 | Khóa Gemini | Người dùng nhập lại một lần |
@@ -167,7 +249,8 @@ Chưa lên lịch. Chỉ mở lại khi một khung soạn thảo Rust chứng m
 |---|---|---|
 | Gõ tiếng Việt trên macOS | WebKit gửi sự kiện gõ theo thứ tự khác Chromium; ProseMirror vẫn phải vá riêng cho Safari | Thử ở giai đoạn 0, trước khi đầu tư |
 | Hai nhân trình duyệt thay vì một | Dàn trang bản thảo, `content-visibility`, MathLive có thể khác giữa hai hệ | Ảnh chụp đối chiếu trên cả hai hệ |
-| Kiểm thử giao diện trên macOS | Playwright gắn được vào WebView2 nhưng không có cách chính thức cho WKWebView | Thử `tauri-plugin-webdriver`; giữ kiểm thử trên trình duyệt cho phần giao diện |
+| Mất chữ khi Windows đăng xuất | Tauri thoát ngay, không chờ lưu | Tự xử lý thông điệp tắt máy; thử đăng xuất thật trước khi phát hành |
+| Kiểm thử giao diện trên macOS | Playwright gắn được vào WebView2 nhưng không gắn được vào WKWebView | Dùng WebdriverIO với máy chủ nhúng; gõ tiếng Việt vẫn cần người thử |
 | Mất dữ liệu khi chuyển | `localStorage` và khóa Gemini gắn với Electron | Bản Electron cuối xuất dữ liệu; luôn tạo điểm khôi phục trước khi cài |
 | Hỏng tự cập nhật | Quy ước tên và tham số ở giai đoạn 4 | Nâng cấp thử từ bản đã phát hành, không phải bản dev |
 | Hành vi lệch âm thầm | Backend có nhiều giới hạn và ngoại lệ nhỏ | Đối chiếu Go và Rust trên cùng đầu vào |
@@ -180,13 +263,13 @@ Chưa lên lịch. Chỉ mở lại khi một khung soạn thảo Rust chứng m
 
 ## Cần quyết định
 
-1. Duyệt phạm vi: Rust cho mọi thứ ngoài trang web, giữ React và Tiptap.
-2. Cho phép cài Rust và chạy thử giai đoạn 0.
+1. Cho phép cài Rust, công cụ C++ và Windows SDK trên máy này để viết và chạy test, rồi thử giai đoạn 0.
+2. Có sửa chỗ đứng khi lưu trong Electron trước hay không. Khuyến nghị: có.
 3. Có máy Mac để gõ thử tiếng Việt thật. CI chỉ có máy Intel ảo và không thay được việc này.
 
 ## Nguồn
 
-Phiên bản và lượt tải crate tra trên crates.io ngày 25/12/2026.
+Phiên bản và lượt tải crate tra trên crates.io ngày 25/12/2026: tauri 2.13.1, axum 0.8.9, tokio 1.55.0, windows 0.101.0, nix 0.32.0, process-wrap 11.1.0, keyring 4.2.0, reqwest 0.13.5, zip 9.10.1, flate2 1.1.11, quick-xml 0.43.0, serde_json 1.0.157.
 
 - [Phiên bản Tauri](https://v2.tauri.app/release/tauri/), [Tauri 2.12](https://v2.tauri.app/blog/tauri-2.12/), [bộ cài Windows](https://v2.tauri.app/distribute/windows-installer/), [kiểm thử WebDriver](https://v2.tauri.app/develop/tests/webdriver/)
 - [Playwright với WebView2](https://playwright.dev/docs/webview2)
