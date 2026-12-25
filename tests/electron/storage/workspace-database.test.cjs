@@ -14,11 +14,16 @@ const program = resolve(__dirname, '../../../build/backend', process.platform ==
 // CI builds the program first and sets this, so a missing one cannot pass there.
 const built = { skip: !existsSync(program) && !process.env.VIETLATEX_REQUIRE_STORE && 'chạy node scripts/build-store.mjs trước' }
 const task = (id, text) => ({ id, title: 'Đề tài', document: { type: 'doc', content: [{ type: 'text', text }] }, updatedAt: 1 })
-const workspace = (minute, tasks) => ({ version: 1, theme: 'dark', savedAt: `2026-12-26T01:${String(minute).padStart(2, '0')}:00.000Z`, projects: [{ id: 'p', name: 'Dự án', tasks }] })
+const workspace = (minute, tasks) => ({ version: 1, theme: 'dark', savedAt: `2026-01-01T01:${String(minute).padStart(2, '0')}:00.000Z`, projects: [{ id: 'p', name: 'Dự án', tasks }] })
+const running = new Set()
 const texts = value => value.projects[0].tasks.map(item => item.document.content[0].text)
 
 async function folder(t) {
   const path = await mkdtemp(join(tmpdir(), 'vietlatex dữ liệu-'))
+  t.after(() => { // A failed test must not wait for a program it left open.
+    for (const child of running) child.kill()
+    running.clear()
+  })
   t.after(() => rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
   return path
 }
@@ -29,6 +34,7 @@ function open(path, { executable = program, spawnProcess } = {}) {
   const client = createDatabaseClient({ executable, folder: path, spawnProcess: (...args) => {
     const child = (spawnProcess ?? spawn)(...args)
     children.push(child)
+    running.add(child)
     return child
   } })
   const files = createWorkspaceStore(app, { exportTo: target => database.exportTo(target) })
@@ -78,6 +84,40 @@ test('without the program the files are used, and the database takes them over l
   const later = open(path)
   assert.deepEqual(texts(await later.database.load()), ['2'])
   await later.database.close()
+})
+
+test('files are named by hash, and a save the database cannot take keeps the main file whole', built, async t => {
+  t.mock.method(console, 'error', () => {})
+  const path = await folder(t), file = join(path, 'workspace-v1.json')
+  const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64')
+  const picture = src => ({ ...task('a', '1'), document: { type: 'doc', content: [{ type: 'imageBlock', attrs: { src } }] } })
+  let opened = open(path)
+  await opened.database.load()
+  await opened.database.save(JSON.stringify(workspace(1, [picture(`data:image/png;base64,${png}`)])), true)
+  const { storedFiles: [[hash, size, mediaType]], projects } = await opened.database.load()
+  assert.deepEqual([size, mediaType, projects[0].tasks[0].document.content[0].attrs.src], [8, 'image/png', `picture:${hash}`])
+  assert.equal((await opened.database.readFile(hash)).bytes.toString('base64'), png)
+  assert.equal(await opened.database.readFile('0'.repeat(64)), null)
+  assert.equal(await opened.database.readFile('../x'), null)
+  const [added] = await opened.database.storeFile(Buffer.from('a,b'))
+  const files = [{ filename: 'a.png', data: `file:${hash}` }, { filename: 'b.csv', data: `file:${added}` }, { filename: 'c.csv', data: 'YSxi' }]
+  assert.deepEqual((await opened.database.withBytes(files)).map(item => item.data), [png, 'YSxi', 'YSxi'])
+  await assert.rejects(opened.database.withBytes([{ filename: 'mất.png', data: `file:${'0'.repeat(64)}` }]), /mất\.png/)
+  await opened.database.close()
+
+  // The program is gone: names go to the journal only, and are not lost.
+  opened = open(path, { executable: join(path, 'không có') })
+  await opened.database.load()
+  const before = await readFile(file, 'utf8')
+  const named = workspace(2, [picture(`picture:${hash}`), task('b', 'mới')])
+  assert.deepEqual(await opened.database.save(JSON.stringify(named), true), { saved: true })
+  await opened.database.close()
+  assert.equal(await readFile(file, 'utf8'), before)
+  opened = open(path)
+  const { projects: after } = await opened.database.load()
+  assert.equal(after[0].tasks[0].document.content[0].attrs.src, `picture:${hash}`)
+  assert.equal(after[0].tasks[1].document.content[0].text, 'mới')
+  await opened.database.close()
 })
 
 test('a save that was confirmed survives the program being killed', { ...built, timeout: 120_000 }, async t => {
