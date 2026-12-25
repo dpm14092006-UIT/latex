@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { diffLines, diffStats, documentPlainText, findTaskInBackup } from '../../../src/services/workspace/VersionDiff.js'
+import { diffLines, documentPlainText, findTaskInBackup } from '../../../src/services/workspace/VersionDiff.js'
 
 const text = value => ({ type: 'text', text: value })
 const paragraph = (...content) => ({ type: 'paragraph', content })
 
+const diffStats = diff => ({ added: diff.filter(line => line.type === 'add').length, removed: diff.filter(line => line.type === 'del').length })
 const apply = (oldText, diff) => {
   const rebuiltOld = diff.filter(line => line.type !== 'add').map(line => line.text)
   const rebuiltNew = diff.filter(line => line.type !== 'del').map(line => line.text)

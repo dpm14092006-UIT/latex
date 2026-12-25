@@ -66,7 +66,6 @@
 .mono-root .studio-panel-title :is(strong,h2) { font:600 13px/20px var(--font-sans); letter-spacing:0; text-transform:none; }
 .mono-root .studio-empty>strong { font:600 20px/28px var(--font-sans); letter-spacing:-.01em; }
 .mono-root .studio-empty>span { font-size:13px; }
-.version-badge { background:var(--soft); color:var(--fg); }
 
 
 /* Shared controls */
@@ -229,20 +228,6 @@
 .lens-handle>[role='slider'] { cursor:ew-resize; }
 .lens-handle>:last-child { border-radius:0 6px 6px 0; }
 .pdf-block-mark { position:absolute; left:0; right:0; pointer-events:none; border-left:3px solid #0c0c0e; background:#0c0c0e0f; }
-
-/* History, export */
-.version-timeline { display:grid; flex:none; gap:12px; padding:16px 24px 18px; border-top:1px solid var(--fg); background:var(--bg); color:var(--fg); }
-.version-timeline header { display:flex; align-items:center; gap:14px; }
-.version-timeline h2 { margin:0; font:600 16px/24px var(--font-sans); }
-.version-timeline header span,.version-timeline p { color:var(--muted); }
-.version-timeline header .sheet-icon { margin-left:auto; }
-.version-timeline input { width:100%; accent-color:var(--fg); }
-.version-timeline :is(ul,p) { margin:0; padding:0; list-style:none; }
-.version-timeline li { display:flex; gap:12px; }
-.version-timeline li b { flex:none; width:36px; font-weight:600; }
-.version-timeline li[data-type='del'] { color:var(--muted); }
-.version-timeline li span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.timeline-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
 
 /* Start screen */
 .sheet-home { position:fixed; inset:0; z-index:60; background:var(--bg); color:var(--fg); font:13px/20px var(--font-sans); }

@@ -101,13 +101,12 @@ function backtrack(trace, a, b) {
 }
 
 /**
- * Line diff from oldText to newText as [{ type: 'same' | 'add' | 'del', text }].
- * When more than `maxEdits` lines differ the middle part is reported as one
+ * Diff of two string arrays as [{ type: 'same' | 'add' | 'del', text }].
+ * When more than `maxEdits` items differ the middle part is reported as one
  * deleted block followed by one added block, and `truncated` is set on the
  * returned array, so very different 5k-line documents stay fast.
  */
-export function diffLines(oldText, newText, { maxEdits = 2000 } = {}) {
-  const a = splitLines(oldText), b = splitLines(newText)
+export function diffItems(a, b, { maxEdits = 2000 } = {}) {
   let start = 0
   while (start < a.length && start < b.length && a[start] === b[start]) start += 1
   let endA = a.length, endB = b.length
@@ -126,13 +125,9 @@ export function diffLines(oldText, newText, { maxEdits = 2000 } = {}) {
   return result
 }
 
-export function diffStats(diff) {
-  let added = 0, removed = 0
-  for (const line of diff) {
-    if (line.type === 'add') added += 1
-    else if (line.type === 'del') removed += 1
-  }
-  return { added, removed }
+/** Line diff from oldText to newText; see diffItems. */
+export function diffLines(oldText, newText, options) {
+  return diffItems(splitLines(oldText), splitLines(newText), options)
 }
 
 const titleKey = value => typeof value === 'string' ? value.trim().normalize('NFC').toLocaleLowerCase('vi') : ''

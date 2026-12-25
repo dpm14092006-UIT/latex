@@ -7,6 +7,7 @@ import StarterKit from '@tiptap/starter-kit'
 import StudioManager from '../../../src/components/app/StudioManager.jsx'
 import '../../../src/styles/styles.css'
 import '../../../src/styles/shell.css'
+import 'katex/dist/katex.min.css'
 
 const fixture = window.__versionFixture || {}
 document.documentElement.dataset.theme = fixture.theme || 'light'

@@ -20,6 +20,8 @@ export function useApplicationDialogFocus({ dialogs, onEscape, focusEditorAfterD
       initialTarget?.focus()
       const onKeyDown = event => {
         if (event.key === 'Escape') {
+          // A menu opened from the dialog closes first, by its own listener.
+          if (document.querySelector('.popover-menu')) return
           // Escape cancels an IME (Telex/VNI) composition first; a busy dialog keeps its pending result, as its close button does.
           if (event.isComposing || dialog.matches('[aria-busy="true"]') || dialog.querySelector('[aria-busy="true"]')) return
           if (window.mathVirtualKeyboard?.visible) {

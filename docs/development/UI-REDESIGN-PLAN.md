@@ -65,7 +65,7 @@ Chưa thử: hình ảnh, chú thích chân trang, trích dẫn, tài liệu tha
 | Ghi chú bản thảo | Cạnh đoạn, cùng kiểu với gợi ý; danh sách đầy đủ là ngăn bên phải |
 | Cây thư mục, tab chương, mục lục | Bản đồ tài liệu; chuyển tài liệu cùng thư mục ở đầu bản đồ |
 | Thiết lập trang, mẫu, tài nguyên | Cài đặt, phần "Tài liệu này". Khung tài liệu đã bỏ 23/12/2026 vì trùng chức năng |
-| Lịch sử phiên bản, khôi phục một phần, sao lưu | Thanh thời gian dưới trang; so sánh và khôi phục một phần giữ màn hình hiện có |
+| Lịch sử phiên bản, khôi phục một phần, sao lưu | Một cửa sổ: các lần sửa bên trái, đối chiếu trước và sau bên phải. Thanh thời gian dưới trang đã bỏ 24/12/2026 |
 | PDF cửa sổ riêng, bảng điều hướng | Menu, nhóm Xem. Cuộn/Từng trang chỉ còn trong menu của khung PDF; mục cùng tên cho bản thảo không có tác dụng nên đã bỏ 22/12/2026 |
 | Số từ | Thanh đáy |
 | Trạng thái PDF, lỗi biên dịch | Cuối cột trái |

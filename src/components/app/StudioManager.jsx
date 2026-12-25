@@ -99,13 +99,13 @@ function SystemTab({ updates, run }) {
   </>
 }
 
-export default function StudioManager({ readOnly = false, initialTab = 'appearance', onClose, onExport, onImport, theme, onTheme, pdfMode, onPdfMode, layoutMemory, onLayoutMemory, settings, onSettings, assets, onAssets, editor, onSnapshot, onRestore, onRestoreDocument, currentTask = null, notice, title, updates, initialVersion }) {
+export default function StudioManager({ readOnly = false, initialTab = 'appearance', onClose, onExport, onImport, theme, onTheme, pdfMode, onPdfMode, layoutMemory, onLayoutMemory, settings, onSettings, assets, onAssets, editor, onSnapshot, onRestore, onRestoreDocument, currentTask = null, notice, title, updates }) {
   const history = initialTab === 'backup'
   const [tab, setTab] = useState(initialTab), [busy, setBusy] = useState(false), [message, setMessage] = useState('')
   const run = useCallback(async task => { setBusy(true); setMessage(''); try { const result = await task(); if (typeof result === 'string') setMessage(result) } catch (error) { setMessage(error.message || 'Không thực hiện được thao tác.') } finally { setBusy(false) } }, [])
   const group = GROUPS.find(item => item.tabs.some(([id]) => id === tab))
   const locked = readOnly && Boolean(group?.document)
-  const heading = history ? 'Lịch sử phiên bản & sao lưu' : group.tabs.find(([id]) => id === tab)[1]
+  const heading = history ? 'Lịch sử phiên bản' : group.tabs.find(([id]) => id === tab)[1]
   return <div className="modal-backdrop studio-manager-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose() }}>
     <section className="studio-manager" role="dialog" aria-modal="true" aria-labelledby="manager-title" data-single={history || undefined}>
       {!history && <nav aria-label="Cài đặt">
@@ -116,7 +116,7 @@ export default function StudioManager({ readOnly = false, initialTab = 'appearan
         </div>)}
       </nav>}
       <div className="studio-manager-main">
-        <header><div>{history ? <h2 id="manager-title">{heading}</h2> : <h3>{heading}</h3>}{group?.document && <p>{title}</p>}</div><button type="button" className="modal-close" aria-label="Đóng" disabled={busy} onClick={onClose}><X size={20} /></button></header>
+        <header><div>{history ? <h2 id="manager-title">{heading}</h2> : <h3>{heading}</h3>}{(group?.document || (history && currentTask)) && <p>{title}</p>}</div><button type="button" className="modal-close" aria-label="Đóng" disabled={busy} onClick={onClose}><X size={20} /></button></header>
         <div className="studio-manager-body" aria-busy={busy}>
           {(message || notice) && <p className="studio-notice" role="status">{message || notice}</p>}
           {busy && <p role="status">Đang xử lý…</p>}
@@ -128,7 +128,7 @@ export default function StudioManager({ readOnly = false, initialTab = 'appearan
             {tab === 'usage' && <UsagePanel />}
             {tab === 'settings' && <PageTab settings={settings} onSettings={onSettings} />}
             {tab === 'assets' && <AssetsTab assets={assets} onAssets={onAssets} run={run} />}
-            {history && <VersionHistory initialVersion={initialVersion} currentTask={readOnly ? null : currentTask} editor={readOnly ? null : editor} run={run} onRestore={onRestore} onRestoreDocument={onRestoreDocument} onExport={onExport} onImport={onImport} onSnapshot={onSnapshot} />}
+            {history && <VersionHistory key={currentTask?.id} currentTask={readOnly ? null : currentTask} editor={readOnly ? null : editor} run={run} onRestore={onRestore} onRestoreDocument={onRestoreDocument} onExport={onExport} onImport={onImport} onSnapshot={onSnapshot} />}
           </fieldset>
         </div>
       </div>

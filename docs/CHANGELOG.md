@@ -2,6 +2,10 @@
 
 Mới nhất ở trên. Workspace v1 được giữ qua mọi phiên bản dưới đây; nâng cấp không cần chuyển đổi tệp.
 
+## Chưa phát hành
+
+- **Lịch sử phiên bản làm lại.** Bỏ thanh kéo dưới trang. Nút Lịch sử mở một cửa sổ: bên trái là các lần sửa theo ngày, ghi mục đã sửa, số từ thêm và bỏ, vị trí sửa trong tài liệu; bên phải đối chiếu trước và sau theo từng từ, xem hai cột hoặc gộp. Mỗi mục có nút lấy lại như trước, có xem trước và hoàn tác. Bản lưu mà tài liệu không đổi được ẩn khỏi danh sách; bản lưu của toàn bộ không gian làm việc nằm ở “Sao lưu toàn bộ”.
+
 ## 0.9.1
 
 - Đổi số phiên bản, tính năng giống hệt 0.9.0.

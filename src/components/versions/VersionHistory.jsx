@@ -1,245 +1,134 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { diffLines, diffStats, documentPlainText, findTaskInBackup } from '../../services/workspace/VersionDiff.js'
-import { readVersionLabels, saveVersionLabel } from '../../services/workspace/VersionLabels.js'
-import { VersionExcerpt, VersionName } from './VersionTools.jsx'
+import { useMemo, useState } from 'react'
+import { ChevronLeft, Columns2, Copy, FileCode2, FileText, MoreHorizontal, Pin, PinOff, Rows3, Tag, Undo2 } from 'lucide-react'
+import PopoverMenu from '../shared/PopoverMenu.jsx'
+import ToggleChoice from '../shared/ToggleChoice.jsx'
+import { useMedia } from '../../hooks/app/useMedia.js'
+import { useDocumentVersions } from '../../hooks/workspace/useDocumentVersions.js'
+import { CURRENT_VERSION, compareVersions, documentHistory, documentVersion } from '../../services/workspace/DocumentHistory.js'
+import { historyTime } from '../../services/workspace/HistoryTime.js'
+import { diffLines, documentPlainText } from '../../services/workspace/VersionDiff.js'
+import { saveVersionLabel } from '../../services/workspace/VersionLabels.js'
+import HistoryCompare from './HistoryCompare.jsx'
+import HistoryTimeline, { WordCount } from './HistoryTimeline.jsx'
 import PartialRestore from './PartialRestore.jsx'
+import { VersionExcerpt, VersionName } from './VersionTools.jsx'
+import WorkspaceBackups from './WorkspaceBackups.jsx'
 import '../../styles/version-history.css'
 
-const CURRENT = 'current'
-const CONTEXT_LINES = 3
-const MAX_RENDERED_LINES = 3000
-// Backups above this size are only read when the person opens them, so the
-// list does not pull many large workspaces into memory just to draw badges.
-const MAX_BACKGROUND_BYTES = 48 * 1024 * 1024
+const BACKUPS = 'backups', PREVIOUS = 'previous'
+const COLUMNS_KEY = 'vietlatex-history-columns'
+const readColumns = () => { try { return window.localStorage.getItem(COLUMNS_KEY) !== '0' } catch { return true } }
 
-const formatSize = bytes => bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(2)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
-const formatTime = value => new Date(value).toLocaleString('vi-VN', { dateStyle: 'medium', timeStyle: 'short' })
-
-function versionText(task, view) {
-  if (!task) return ''
-  return view === 'source' ? (typeof task.sourceDraft === 'string' ? task.sourceDraft : '') : documentPlainText(task.document)
-}
-
-// Long unchanged stretches fold into one row, like a code review.
-function foldDiff(diff, expanded) {
-  if (expanded) return diff.map((line, index) => ({ ...line, key: index }))
-  const rows = []
-  let index = 0
-  while (index < diff.length) {
-    if (diff[index].type !== 'same') { rows.push({ ...diff[index], key: index }); index += 1; continue }
-    let end = index
-    while (end < diff.length && diff[end].type === 'same') end += 1
-    const leading = index === 0 ? 0 : CONTEXT_LINES, trailing = end === diff.length ? 0 : CONTEXT_LINES
-    if (end - index > leading + trailing + 1) {
-      for (let at = index; at < index + leading; at += 1) rows.push({ ...diff[at], key: at })
-      rows.push({ type: 'fold', count: end - index - leading - trailing, key: `fold-${index}` })
-      for (let at = end - trailing; at < end; at += 1) rows.push({ ...diff[at], key: at })
-    } else for (let at = index; at < end; at += 1) rows.push({ ...diff[at], key: at })
-    index = end
-  }
-  return rows
-}
-
-export default function VersionHistory({ currentTask = null, editor = null, run, onRestore, onRestoreDocument, onExport, onImport, onSnapshot, initialVersion = '' }) {
-  const desktop = Boolean(window.desktopAPI?.listBackups && window.desktopAPI?.readBackup)
-  const [backups, setBackups] = useState([]), [listError, setListError] = useState('')
-  const [labels, setLabels] = useState({})
-  const [selected, setSelected] = useState(CURRENT), [found, setFound] = useState({})
-  const [view, setView] = useState('text'), [expanded, setExpanded] = useState(false)
+export default function VersionHistory({ currentTask = null, editor = null, run, onRestore, onRestoreDocument, onExport, onImport, onSnapshot }) {
+  const versions = useDocumentVersions(currentTask?.id || '', currentTask?.title || '')
+  const { desktop, backups, labels, saved, readTask } = versions
+  const [chosen, setChosen] = useState('')
+  const [against, setAgainst] = useState(PREVIOUS)
+  const [view, setView] = useState(currentTask?.sourceEdited ? 'source' : 'text')
+  const [columns, setColumns] = useState(readColumns)
+  const [naming, setNaming] = useState(false)
+  // A part taken from a saved version: { kind, id, block, task, match }, shown instead of the comparison.
+  const [part, setPart] = useState(null)
   const [editRevision, setEditRevision] = useState(0)
-  const importInput = useRef(null), pending = useRef(new Map()), alive = useRef(true)
-  const taskId = currentTask?.id || '', taskTitle = currentTask?.title || ''
-
-  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  const roomy = useMedia('(min-width: 900px)')
 
   // The open editor holds edits that may not be saved into the task yet.
-  const currentVersion = useMemo(() => {
-    if (!currentTask) return null
-    let document = currentTask.document
-    try { if (editor && !editor.isDestroyed) document = editor.getJSON() } catch { /* keep the saved document */ }
-    return { ...currentTask, document, editorRevision: editRevision }
-  }, [currentTask, editor, editRevision])
+  const { document: savedDocument, title, sourceDraft, sourceEdited } = currentTask || {}
+  const currentDocument = useMemo(() => {
+    try { if (editRevision >= 0 && editor && !editor.isDestroyed) return editor.getJSON() } catch { /* keep the saved document */ }
+    return savedDocument
+  }, [savedDocument, editor, editRevision])
+  const opened = Boolean(currentTask)
+  const current = useMemo(() => opened ? documentVersion({ title, sourceDraft, sourceEdited, document: currentDocument }) : null, [opened, title, sourceDraft, sourceEdited, currentDocument])
+  const entries = useMemo(() => current && desktop ? documentHistory(current, saved, { labels, complete: !versions.waiting }) : [], [current, desktop, saved, labels, versions.waiting])
 
-  const locate = useCallback(id => {
-    if (!pending.current.has(id)) {
-      const cache = pending.current
-      const promise = Promise.resolve(window.desktopAPI.readBackup(id)).then(
-        backup => ({ status: 'ready', result: findTaskInBackup(backup, taskId, taskTitle) }),
-        error => ({ status: 'error', error: error?.message || 'Không đọc được phiên bản này.' }),
-      ).then(entry => {
-        if (alive.current && pending.current === cache) setFound(previous => ({ ...previous, [id]: entry }))
-        return entry
-      })
-      pending.current.set(id, promise)
-    }
-    return pending.current.get(id)
-  }, [taskId, taskTitle])
+  // Open on the newest edit that changed something.
+  const newest = entries.find(entry => entry.previous && compareVersions(entry.previous.version, entry.version, view).changed)
+  const selected = !current || !desktop || chosen === BACKUPS ? BACKUPS : (entries.find(entry => entry.id === chosen) || newest || entries[0])?.id
+  const entry = entries.find(item => item.id === selected) || null
+  const choose = id => { setChosen(id); setAgainst(PREVIOUS); setNaming(false); setPart(null) }
 
-  const loadList = useCallback(async () => {
-    if (!desktop) return []
-    try {
-      const list = await window.desktopAPI.listBackups()
-      const sorted = (Array.isArray(list) ? list : []).slice().sort((a, b) => b.createdAt - a.createdAt)
-      if (alive.current) {
-        setBackups(sorted)
-        setListError('')
-        try { setLabels(readVersionLabels(window.localStorage, sorted)) } catch { setLabels({}) }
-      }
-      return sorted
-    } catch (error) {
-      if (alive.current) setListError(error?.message || 'Không đọc được danh sách phiên bản.')
-      return []
-    }
-  }, [desktop])
-
-  // A different document means every cached lookup is stale.
-  useEffect(() => { pending.current = new Map(); setFound({}); setSelected(CURRENT) }, [taskId, taskTitle])
-
-  const hasTask = Boolean(currentTask)
-  useEffect(() => {
-    let cancelled = false
-    void (async () => {
-      const list = await loadList()
-      if (!cancelled && list.some(backup => backup.id === initialVersion)) { setSelected(initialVersion); if (hasTask) void locate(initialVersion) }
-      if (!hasTask) return
-      for (const backup of list.slice(0, 15)) {
-        if (cancelled || !alive.current) return
-        if (backup.size <= MAX_BACKGROUND_BYTES) await locate(backup.id)
-      }
-    })()
-    return () => { cancelled = true }
-  }, [loadList, locate, hasTask, initialVersion])
-
-  const [target, setTarget] = useState(CURRENT)
-  const choose = id => { setTarget(CURRENT); setSelected(id); setExpanded(false); if (id !== CURRENT && currentTask) void locate(id) }
-  const selectedBackup = backups.find(backup => backup.id === selected) || null
-  const entry = selectedBackup ? found[selectedBackup.id] : null
-  const versionTask = entry?.status === 'ready' ? entry.result?.task || null : null
-  const targetId = selected === CURRENT || !backups.some(b => b.id === target) ? CURRENT : target
-  const destination = targetId === CURRENT ? currentVersion : found[targetId]?.result?.task
-  const targetName = targetId === CURRENT ? 'bản hiện tại' : 'bản đối chiếu'
-  const sourceAvailable = Boolean(destination?.sourceEdited || destination?.sourceDraft || versionTask?.sourceEdited || versionTask?.sourceDraft)
+  const nameOf = item => item.id === CURRENT_VERSION ? 'bản hiện tại' : item.label ? `${item.label} (${historyTime(item.time)})` : historyTime(item.time)
+  const other = entry && (entries.find(item => item.id === against && item !== entry) || entry.previous)
+  // The older version is always on the left, whichever of the two was chosen first.
+  const position = item => item.id === CURRENT_VERSION ? Infinity : item.createdAt
+  const [older, newer] = other ? position(other) < position(entry) ? [other, entry] : [entry, other] : [entry, entry]
+  const sourceAvailable = Boolean(older?.version.source || newer?.version.source)
   const activeView = sourceAvailable ? view : 'text'
-  const historical = useMemo(() => versionText(versionTask, activeView), [versionTask, activeView])
-  const displayName = backup => labels[backup.id] ? labels[backup.id] + ' · ' + formatTime(backup.createdAt) : formatTime(backup.createdAt)
+  const comparison = entry && compareVersions(older.version, newer.version, activeView)
+  const isCurrent = entry?.id === CURRENT_VERSION
 
-  const diff = useMemo(() => {
-    if (!destination) return null
-    const now = versionText(destination, activeView)
-    if (selected === CURRENT) return diffLines(now, now)
-    if (!versionTask) return null
-    return diffLines(historical, now)
-  }, [destination, versionTask, selected, activeView, historical])
-  const stats = diff ? diffStats(diff) : null
-  const rows = useMemo(() => diff ? foldDiff(diff, expanded) : [], [diff, expanded])
-
-  const snapshot = () => run(async () => {
-    await onSnapshot()
-    const list = await loadList()
-    if (list[0] && !backups.some(backup => backup.id === list[0].id)) choose(list[0].id)
-    return 'Đã tạo bản lưu mới.'
-  })
+  const label = (id, value) => versions.setLabels(saveVersionLabel(window.localStorage, backups, id, value))
+  const pin = window.desktopAPI?.pinBackup && (backup => run(async () => {
+    await window.desktopAPI.pinBackup(backup.id, !backup.pinned)
+    await versions.reload()
+    return backup.pinned ? 'Đã bỏ ghim. Bản lưu có thể được dọn ở lần sao lưu tiếp theo.' : 'Đã ghim bản lưu trên máy.'
+  }))
+  const snapshot = () => run(async () => { await onSnapshot(); await versions.reload(); return 'Đã tạo bản lưu mới.' })
   const restoreCopy = () => run(async () => {
-    await onRestoreDocument(structuredClone(versionTask))
-    return `Đã khôi phục “${versionTask.title || 'tài liệu'}” thành bản sao trong thư mục hiện tại.`
+    const { task } = await readTask(entry.id)
+    await onRestoreDocument(structuredClone(task))
+    return `Đã khôi phục “${task.title || 'tài liệu'}” thành bản sao trong thư mục hiện tại.`
   })
-  const restoreWorkspace = () => run(async () => { await onRestore(selectedBackup.id); return 'Đã mở bản khôi phục thành thư mục mới.' })
-  const togglePin = () => run(async () => {
-    const pinned = !selectedBackup.pinned
-    await window.desktopAPI.pinBackup(selectedBackup.id, pinned)
-    await loadList()
-    return pinned ? 'Đã ghim bản lưu trên máy.' : 'Đã bỏ ghim. Bản lưu có thể được dọn ở lần sao lưu tiếp theo.'
-  })
-
-  const badge = backup => {
-    const item = found[backup.id]
-    if (!currentTask || !item) return null
-    if (item.status === 'error') return <span className="version-badge is-missing">Lỗi đọc</span>
-    if (!item.result) return <span className="version-badge is-missing">Không có tài liệu này</span>
-    return <span className="version-badge">{item.result.match === 'id' ? 'Có tài liệu này' : 'Cùng tên'}</span>
+  const openPart = (kind, item, block) => run(async () => setPart({ kind, block, name: nameOf(item), id: item.id, ...await readTask(item.id) }))
+  const changeColumns = value => {
+    setColumns(value === 'columns')
+    try { window.localStorage.setItem(COLUMNS_KEY, value === 'columns' ? '1' : '0') } catch { /* the choice lasts until the window closes */ }
   }
 
-  return <div className="version-history">
-    {desktop ? <div className="version-history-layout">
-      <nav className="version-list" aria-label="Các phiên bản">
-        <button type="button" className="version-item" aria-pressed={selected === CURRENT} onClick={() => choose(CURRENT)}>
-          <strong>Bản hiện tại</strong><small>{currentTask ? taskTitle || 'Tài liệu đang mở' : 'Chưa mở tài liệu'}</small>
-        </button>
-        {backups.map(backup => <button type="button" key={backup.id} className="version-item" aria-pressed={selected === backup.id} onClick={() => choose(backup.id)}>
-          <strong>{labels[backup.id] || formatTime(backup.createdAt)}</strong>
-          {labels[backup.id] && <small>{formatTime(backup.createdAt)}</small>}
-          <small>{backup.pinned && 'Đã ghim · '}{formatSize(backup.size)}{badge(backup)}</small>
-        </button>)}
-        {!backups.length && !listError && <p className="version-empty">Chưa có phiên bản nào được lưu.</p>}
-        {listError && <p className="version-empty" role="alert">{listError}</p>}
-      </nav>
-      <section className="version-preview" aria-label="Xem trước phiên bản">
-        {selectedBackup && <VersionName key={selected} label={labels[selected] || ''}
-          onSave={value => setLabels(saveVersionLabel(window.localStorage, backups, selected, value))} />}
-        {selectedBackup && window.desktopAPI?.pinBackup && <button className="btn" type="button" aria-pressed={!!selectedBackup.pinned} onClick={togglePin}>
-          {selectedBackup.pinned ? 'Bỏ ghim bản lưu' : 'Ghim bản lưu'}
-        </button>}
-        {!currentTask ? <p>Mở một tài liệu để xem lịch sử phiên bản của riêng tài liệu đó. Bạn vẫn có thể khôi phục toàn bộ không gian làm việc từ một phiên bản bên trái.</p> : <>
-          <header className="version-preview-head">
-            <div>
-              <h3>{selectedBackup ? displayName(selectedBackup) : 'Bản hiện tại'}</h3>
-              {versionTask && <label>So với <select aria-label="Phiên bản đối chiếu" value={targetId} onChange={event => {
-                const id = event.target.value
-                setTarget(id)
-                setExpanded(false)
-                if (id !== CURRENT) void locate(id)
-              }}>
-                <option value={CURRENT}>Bản hiện tại</option>
-                {backups.filter(b => b.id !== selected).map(b => <option key={b.id} value={b.id}>{displayName(b)}</option>)}
-              </select></label>}
-              {versionTask && !destination && <p role="status">{found[targetId]?.error || (found[targetId] ? 'Bản đối chiếu thiếu tài liệu này.' : 'Đang đọc bản đối chiếu…')}</p>}
-              {targetId !== CURRENT && found[targetId]?.result?.match === 'title' && <p>Bản đối chiếu chỉ khớp tên tài liệu.</p>}
-              {selected !== CURRENT && stats && <p className="version-stats" aria-label={`Thêm ${stats.added} dòng, bớt ${stats.removed} dòng so với ${targetName}`}><span className="is-add">+{stats.added}</span> <span className="is-del">−{stats.removed}</span> dòng so với {targetName}</p>}
-              {selected !== CURRENT && entry?.status === 'ready' && entry.result?.match === 'title' && <p className="version-note">Không tìm thấy đúng tài liệu này; đang so với tài liệu cùng tên “{versionTask.title}”.</p>}
-            </div>
-            {sourceAvailable && <div className="version-view" role="group" aria-label="Nội dung so sánh">
-              <button type="button" aria-pressed={activeView === 'text'} onClick={() => setView('text')}>Bản thảo</button>
-              <button type="button" aria-pressed={activeView === 'source'} onClick={() => setView('source')}>Mã LaTeX</button>
-            </div>}
-          </header>
-          {selected !== CURRENT && (!entry || (entry.status === 'ready' && !entry.result) || entry.status === 'error') && <p className="version-note" role="status">{!entry ? 'Đang đọc phiên bản…' : entry.status === 'error' ? entry.error : 'Phiên bản này không chứa tài liệu đang mở. Bạn vẫn có thể khôi phục toàn bộ không gian làm việc.'}</p>}
-          {historical && <VersionExcerpt key={[taskId, selected, targetId, activeView].join('/')} text={historical} diff={diff} source={activeView === 'source'} />}
-          {diff && <>
-            {selected !== CURRENT && <p className="version-legend"><span className="is-add">Xanh</span>: có ở {targetName}, không có ở phiên bản này. <span className="is-del">Đỏ gạch</span>: chỉ có ở phiên bản này.{diff.truncated ? ' Hai bản khác nhau quá nhiều nên phần giữa được hiển thị nguyên khối.' : ''}</p>}
-            <div className="version-diff" role="region" aria-label="So sánh nội dung" tabIndex={0}>
-              {!diff.length && <p className="version-empty">Tài liệu trống.</p>}
-              {rows.slice(0, MAX_RENDERED_LINES).map(row => row.type === 'fold'
-                ? <button type="button" key={row.key} className="version-fold" onClick={() => setExpanded(true)}>⋯ {row.count} dòng không đổi</button>
-                : <div key={row.key} className={`version-line is-${row.type}`}><span aria-hidden="true">{row.type === 'add' ? '+' : row.type === 'del' ? '−' : ' '}</span><span className="version-sr">{row.type === 'add' ? 'Thêm: ' : row.type === 'del' ? 'Bỏ: ' : ''}</span>{row.type === 'del' ? <del>{row.text || ' '}</del> : row.type === 'add' ? <ins>{row.text || ' '}</ins> : (row.text || ' ')}</div>)}
-              {rows.length > MAX_RENDERED_LINES && <p className="version-empty">Chỉ hiển thị {MAX_RENDERED_LINES} dòng đầu.</p>}
-            </div>
-          </>}
-          {selected !== CURRENT && versionTask && editor && <PartialRestore
-            key={`${selected}/${taskId}`}
-            historicalTask={versionTask}
-            currentTask={currentVersion}
-            editor={editor}
-            safeMatch={entry?.result?.match === 'id'}
-            onChanged={() => setEditRevision(value => value + 1)}
-          />}
-        </>}
-        {selected !== CURRENT && selectedBackup && <div className="studio-manager-actions version-actions">
-          {currentTask && <button type="button" disabled={!versionTask || typeof onRestoreDocument !== 'function'} title={typeof onRestoreDocument === 'function' ? undefined : 'Chưa hỗ trợ trong bản này'} onClick={restoreCopy}>Khôi phục thành bản sao</button>}
-          <button type="button" onClick={restoreWorkspace}>Khôi phục toàn bộ không gian làm việc</button>
-        </div>}
-      </section>
-    </div> : <p className="version-web-note">Lịch sử phiên bản chỉ có trong app trên máy, không có ở chế độ thử giao diện này. Gói .vls bên dưới vẫn dùng được.</p>}
+  const menu = [
+    ...(isCurrent ? [] : [
+      { label: 'Khôi phục một phần…', Icon: Undo2, run: () => openPart('restore', entry) },
+      { label: 'Sao chép một phần…', Icon: Copy, run: () => openPart('excerpt', entry) },
+      'separator',
+      { label: entry?.label ? 'Đổi tên bản này…' : 'Đặt tên bản này…', Icon: Tag, run: () => setNaming(true) },
+      ...(pin ? [{ label: entry?.pinned ? 'Bỏ ghim bản lưu' : 'Ghim bản lưu', Icon: entry?.pinned ? PinOff : Pin, run: () => pin(entry) }] : []),
+    ]),
+    ...(sourceAvailable ? [...(isCurrent ? [] : ['separator']), activeView === 'text'
+      ? { label: 'Đối chiếu mã LaTeX', Icon: FileCode2, run: () => setView('source') }
+      : { label: 'Đối chiếu bản thảo', Icon: FileText, run: () => setView('text') }] : []),
+  ]
+  const partText = part?.kind === 'excerpt' ? activeView === 'source' ? part.task.sourceDraft || '' : documentPlainText(part.task.document) : ''
 
-    <section className="version-backup" aria-labelledby="version-backup-title">
-      <h3 id="version-backup-title">Sao lưu toàn bộ</h3>
-      {desktop && <p>Tên và ghim áp dụng cho toàn bộ không gian làm việc trên máy này. App giữ 15 bản mới nhất, thêm bản cuối của 12 giờ và 14 ngày làm việc gần nhất. Bản ghim nằm ngoài giới hạn đó và chiếm dung lượng đến khi bỏ ghim.</p>}
-      <p>Gói .vls chứa toàn bộ thư mục, tài liệu, ghi chú, công thức, mẫu và tài nguyên. Nhập hoặc khôi phục sẽ thêm bản sao thành thư mục mới.{desktop ? ' Bản tự động được tạo trước khi lưu đè, cách nhau ít nhất hai phút.' : ''}</p>
-      <div className="studio-manager-actions">
-        <button type="button" onClick={() => run(onExport)}>Tải gói sao lưu .vls</button>
-        <button type="button" onClick={() => importInput.current.click()}>Nhập gói sao lưu</button>
-        {desktop && <button type="button" onClick={snapshot}>Tạo bản lưu ngay</button>}
-      </div>
-      <input ref={importInput} hidden type="file" accept=".vls,.zip" onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void run(() => onImport(file)) }} />
-    </section>
+  return <div className="version-history">
+    {current && desktop && <aside className="history-side">
+      <HistoryTimeline entries={entries} view={view} selected={selected} onSelect={choose}>
+        {(versions.loading || (versions.waiting > 0 && !versions.paused)) && <p role="status">{versions.waiting ? `Đang đọc ${versions.waiting} bản cũ hơn…` : 'Đang đọc lịch sử…'}</p>}
+        {versions.paused && <button type="button" className="history-older" onClick={versions.readOlder}>Đọc {versions.waiting} bản cũ hơn</button>}
+        {versions.error && <p role="alert">{versions.error}</p>}
+        {saved.some(item => item.error) && <p role="alert">{saved.filter(item => item.error).length} bản lưu không đọc được.</p>}
+        {!versions.loading && !versions.waiting && !versions.error && entries.length < 2 && <p>Chưa có phiên bản cũ nào của tài liệu này.</p>}
+      </HistoryTimeline>
+      <button type="button" className="history-all" aria-pressed={selected === BACKUPS} onClick={() => choose(BACKUPS)}>Sao lưu toàn bộ</button>
+    </aside>}
+    {selected === BACKUPS ? <WorkspaceBackups desktop={desktop} backups={backups} labels={labels} run={run} onLabel={label} onPin={pin} onRestore={onRestore} onExport={onExport} onImport={onImport} onSnapshot={snapshot} />
+      : entry && <section className="history-detail" aria-label="Chi tiết lần sửa">
+        <header>
+          <div className="history-title">
+            <h3>{isCurrent ? 'Bản hiện tại' : entry.label || historyTime(entry.time)}</h3>
+            <p className="version-stats">{!other ? entry.created ? 'Lần lưu đầu tiên của tài liệu này.' : 'Bản cũ nhất còn giữ trên máy.'
+              : comparison.changed ? <><WordCount {...comparison} /> từ, ở {comparison.groups.filter(group => group.changed).length} mục</> : `${comparison.note}.`}</p>
+          </div>
+          <label className="history-against"><span>Đối chiếu với</span>
+            <select value={other ? against : ''} disabled={entries.length < 2} onChange={event => { setAgainst(event.target.value); setPart(null) }}>
+              {entry.previous ? <option value={PREVIOUS}>bản ngay trước</option> : <option value="">không có bản trước</option>}
+              {entries.filter(item => item !== entry).map(item => <option key={item.id} value={item.id}>{nameOf(item)}</option>)}
+            </select></label>
+          {roomy && other && <ToggleChoice label="Cách đối chiếu" value={columns ? 'columns' : 'merged'} options={[['columns', 'Hai cột', Columns2], ['merged', 'Gộp', Rows3]]} onChange={changeColumns} />}
+          {!isCurrent && <button type="button" className="sheet-primary" disabled={typeof onRestoreDocument !== 'function'} onClick={restoreCopy}>Khôi phục thành bản sao</button>}
+          {menu.length > 0 && <PopoverMenu label="Thao tác khác với bản này" title="Thao tác khác" className="sheet-icon" align="end" items={menu}><MoreHorizontal size={16} /></PopoverMenu>}
+        </header>
+        {naming && !isCurrent && <VersionName key={entry.id} label={labels[entry.id] || ''} onSave={value => label(entry.id, value)} />}
+        {[entry, other].some(item => item?.match === 'title') && <p className="history-note">Bản lưu này chỉ khớp theo tên tài liệu, có thể là một tài liệu khác cùng tên.</p>}
+        {comparison.truncated && !part && <p className="history-note">Hai bản khác nhau quá nhiều nên phần giữa được hiển thị nguyên khối.</p>}
+        {part ? <div className="history-part">
+          <button type="button" className="history-return" onClick={() => setPart(null)}><ChevronLeft size={14} />Về phần đối chiếu</button>
+          {part.kind === 'excerpt'
+            ? <VersionExcerpt text={partText} diff={diffLines(partText, activeView === 'source' ? sourceDraft || '' : documentPlainText(currentDocument))} source={activeView === 'source'} />
+            : <PartialRestore key={`${part.id}/${part.block}`} historicalTask={part.task} currentTask={{ ...currentTask, document: currentDocument }} name={part.name} block={part.block}
+              editor={editor} safeMatch={part.match === 'id'} onChanged={() => setEditRevision(value => value + 1)} />}
+        </div> : <HistoryCompare key={`${older.id}/${newer.id}/${activeView}`} comparison={comparison} source={activeView === 'source'} columns={columns && roomy} whole={!other || !comparison.changed}
+          names={[nameOf(older), nameOf(newer)]} onRestoreGroup={other && editor && !sourceEdited && activeView === 'text' ? block => openPart('restore', older, block) : null} />}
+      </section>}
   </div>
 }

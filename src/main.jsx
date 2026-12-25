@@ -76,7 +76,6 @@ import { useCvActions } from './hooks/workspace/useCvActions.js'
 import { isCvProject } from './services/workspace/CvWorkspace.js'
 import SheetSidebar, { mapItems } from './components/sheet/SheetSidebar.jsx'
 import SheetStatusLine from './components/sheet/SheetStatusLine.jsx'
-import VersionTimeline from './components/sheet/VersionTimeline.jsx'
 import ExportDialog from './components/sheet/ExportDialog.jsx'
 import '@fontsource/be-vietnam-pro/400.css'
 import '@fontsource/be-vietnam-pro/500.css'
@@ -796,14 +795,14 @@ function App({ initialWorkspace }) {
   const restoreDocumentCopy = async task => {
     const fresh = createTask(`${task.title || 'Chưa đặt tên'} (khôi phục)`, task.document)
     addImportedDocument({ ...structuredClone(task), id: fresh.id, title: fresh.title, document: fresh.document, updatedAt: Date.now(), sourceTrusted: false }, cvMode)
-    setManagerOpen(false); setManagerContext(null); sheetUi.setTimelineOpen(false)
+    setManagerOpen(false); setManagerContext(null)
     setWorkspaceNotice(`Đã khôi phục “${fresh.title}” thành tài liệu mới trong thư mục đang mở.`)
   }
   const sheetStatus = {
     margin: sheetUi.margin, openNotes: openNoteCount, tone: pdfStatusTone, words: wordCount,
     label: compileState === 'error' && compileErrorLine ? `Lỗi ở dòng ${compileErrorLine}` : pdfStatusLabel, onPdf: onPdfStatus,
     tip: compileState === 'error' ? 'Mở mã LaTeX tại dòng lỗi' : pdfUrl && !pdfStale ? 'Mở bản in' : 'Tạo bản in mới nhất',
-    onSpelling: () => showTool('spell'), onNotes: openNotes, onHistory: () => sheetUi.setTimelineOpen(true), onSettings: () => openManager(),
+    onSpelling: () => showTool('spell'), onNotes: openNotes, onHistory: () => openManager({ tab: 'backup' }), onSettings: () => openManager(),
   }
   const notices = <>
     {imageError && <div className="studio-trust-banner" role="alert"><span>{imageError}</span><button type="button" onClick={() => setImageError('')}>Đã hiểu</button></div>}
@@ -868,8 +867,6 @@ function App({ initialWorkspace }) {
         </main>
       </div>
 
-      {!focusMode && sheetUi.timelineOpen && <VersionTimeline key={activeTask.id} task={{ id: activeTask.id, title, document: docData }} onClose={() => sheetUi.setTimelineOpen(false)} onRestoreCopy={restoreDocumentCopy}
-            onCompare={version => openManager({ tab: 'backup', version })} onOpenAll={() => openManager({ tab: 'backup' })} />}
       {!focusMode && <SheetStatusLine sourceOnly={cvMode} map={blockMap} status={sheetStatus} draft={!sourceShown && layout !== 'preview' && !summaryMode}
         onPrint={showPrint} slotRef={setStatusSlot} />}
       </div>
@@ -960,7 +957,6 @@ function App({ initialWorkspace }) {
           props: {
             readOnly: summaryMode,
             initialTab: managerContext?.tab || 'appearance',
-            initialVersion: managerContext?.version,
             onClose: () => { setManagerOpen(false); setManagerContext(null) },
             title,
             editor: summaryMode ? null : editor,
