@@ -125,9 +125,7 @@ test('files are named by hash, and a save the database cannot take keeps the mai
   assert.equal(await opened.database.readFile('0'.repeat(64)), null)
   assert.equal(await opened.database.readFile('../x'), null)
   const [added] = await opened.database.storeFile(Buffer.from('a,b'))
-  const files = [{ filename: 'a.png', data: `file:${hash}` }, { filename: 'b.csv', data: `file:${added}` }, { filename: 'c.csv', data: 'YSxi' }]
-  assert.deepEqual((await opened.database.withBytes(files)).map(item => item.data), [png, 'YSxi', 'YSxi'])
-  await assert.rejects(opened.database.withBytes([{ filename: 'mất.png', data: `file:${'0'.repeat(64)}` }]), /mất\.png/)
+  assert.equal((await opened.database.readFile(added)).bytes.toString(), 'a,b')
   await opened.database.close()
 
   // The program is gone: names go to the journal only, and are not lost.

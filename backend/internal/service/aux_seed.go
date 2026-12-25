@@ -92,7 +92,11 @@ func auxSeedKey(latex string, files []fileAsset) string {
 		writeHashField(hash, []byte(file.filename))
 		switch strings.ToLower(filepath.Ext(file.filename)) {
 		case ".sty", ".cls", ".bst":
-			writeHashField(hash, file.data)
+			if file.stored != nil {
+				writeHashField(hash, []byte(file.stored.hash))
+			} else {
+				writeHashField(hash, file.data)
+			}
 		}
 	}
 	return string(hash.Sum(nil))

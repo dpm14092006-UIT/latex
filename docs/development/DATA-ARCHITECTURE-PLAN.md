@@ -1,6 +1,6 @@
 # Kiến trúc dữ liệu và hệ thống mới
 
-Ngày lập: 25/12/2026, trên commit `219a3b0`. Trạng thái: **đã duyệt ngày 26/12/2026; đã chọn engine bằng số đo; D1 đến D4 xong trên Windows, chưa chạy trên macOS**. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md); bản mới nhất của kế hoạch đó và `RUST-TEST-PLAN.md` nằm trên nhánh `nghiên-cứu-rust` (`8d97081`).
+Ngày lập: 25/12/2026, trên commit `219a3b0`. Trạng thái: **đã duyệt ngày 26/12/2026; đã chọn engine bằng số đo; D1 đến D4 và phần gửi tệp của D6 xong trên Windows, chưa chạy trên macOS**. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md); bản mới nhất của kế hoạch đó và `RUST-TEST-PLAN.md` nằm trên nhánh `nghiên-cứu-rust` (`8d97081`).
 
 ## Kết luận
 
@@ -298,7 +298,7 @@ Mỗi bước dùng được riêng, quay lại được, và phải đạt trê
 | D3 | Lịch sử theo phiên bản, nhập bản sao lưu cũ, nhãn và ghim | **Xong trên Windows**, còn macOS | Khôi phục được tài liệu đã xóa; mở lịch sử 41 bản dưới 200 ms | Trước giai đoạn 2 |
 | D4 | Bản vá khối, bỏ `recovery-journal/` | **Xong trên Windows**, còn macOS | Gõ ngẫu nhiên 100.000 lần sửa, gộp lại giống hệt tài liệu trong trang | Trước giai đoạn 3 |
 | D5 | Tauri gọi thẳng `crates/store`, bỏ tiến trình riêng | Chờ duyệt | Cùng bộ kiểm thử của kho đạt khi gọi từ Tauri; mở được tệp do bản Electron ghi | Giai đoạn 2 |
-| D6 | Biên dịch nhận mã băm, bỏ HTTP | Chờ duyệt | Yêu cầu trúng bộ nhớ đệm có 20 MB tệp dưới 10 ms, so với 807 ms | Giai đoạn 3 |
+| D6 | Biên dịch nhận mã băm, bỏ HTTP | **Nhận mã băm: xong trên Windows với backend Go.** Bỏ HTTP thì chờ backend Rust | Yêu cầu trúng bộ nhớ đệm có 20 MB tệp dưới 10 ms, so với 807 ms | Giai đoạn 3 |
 | D7 | Sinh LaTeX theo khối, giữ kết quả của khối không đổi | Chờ duyệt | Giống từng ký tự với bản hiện nay trên mọi mẫu; dưới 10 ms với 3.000 khối | Giai đoạn 5 |
 
 ### Kết quả D1
@@ -404,6 +404,23 @@ Trong app thật, mỗi lần lưu ghi ra 93 → 35 KB với tài liệu 120 kh�
 - Gộp vào thân bài khi đủ 200 bản vá hoặc 256 KB, và khi đóng app. Không gộp lúc chuyển tài liệu vì đọc lại vẫn nhanh.
 - 100.000 lần sửa ngẫu nhiên: phía kho so từng ký tự với mẫu ở mỗi lần gộp, phía trang so từng khối. Thêm 250 lần sửa qua CSDL thật, có đóng và mở lại.
 - `recovery-journal/` không còn được ghi khi kho chạy. Mã vẫn giữ cho đường lui dùng tệp JSON và để nhận chỉnh sửa của bản app cũ.
+
+### Kết quả D6, phần nhận mã băm
+
+Yêu cầu biên dịch mang `"data": "file:<sha256>"`. Backend tra bộ nhớ đệm PDF trước; cần chạy XeLaTeX mà thiếu tệp thì trả `409` cùng danh sách `missing`, tiến trình chính gửi byte thô qua `PUT /api/files/<sha256>` rồi gọi lại. Mã ở [file_store.go](../../backend/internal/service/file_store.go) và [backend-client.cjs](../../electron/app/backend-client.cjs). Backend Rust nên giữ đúng quy ước này.
+
+Đo ngày 26/12/2026 với 20 MB tệp kèm theo, cùng một bản backend, chỉ khác cách gửi:
+
+| | base64 trong JSON | Mã băm |
+|---|---:|---:|
+| PDF đã có trong bộ nhớ đệm (trung vị 5 lần) | 520 ms | 1,0 ms |
+| Sửa chữ rồi biên dịch lại (trung vị, 2 lượt × 9 lần) | 2.104 và 2.144 ms | 1.748 và 1.545 ms |
+| Bộ nhớ Go lớn nhất quan sát được | 48 MB | 3 MB |
+
+- Tệp nằm trong thư mục tạm của phiên, tối đa 96 MB, bỏ tệp lâu không dùng nhất, xóa khi backend dừng. Mất thư mục giữa chừng thì backend xin gửi lại.
+- Byte được băm lại lúc nhận; sai mã thì từ chối. Các giới hạn số tệp, dung lượng và định dạng ảnh vẫn như cũ.
+- Mỗi lần biên dịch chép tệp sang thư mục làm việc, không dùng liên kết cứng, vì TeX có thể ghi vào tệp trong thư mục đó.
+- Tài liệu còn giữ `data:` (kho không chạy) vẫn gửi base64 như trước.
 
 ### Cần sửa trong kế hoạch Rust
 

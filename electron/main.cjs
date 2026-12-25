@@ -299,8 +299,8 @@ function registerNativeActions() {
     compileControllers.set(id, controller)
     const traceStarted = startupTrace ? performance.now() : 0
     try {
-      const [imageFiles, assetFiles] = await Promise.all([images, assets].map(workspaceDatabase.withBytes))
-      const pdf = await (await getBackend()).compileLatex(latex, imageFiles, id, assetFiles, fresh === true, controller.signal)
+      const readFile = async hash => (await workspaceDatabase.readFile(hash))?.bytes
+      const pdf = await (await getBackend()).compileLatex(latex, images, id, assets, fresh === true, controller.signal, readFile)
       if (startupTrace) console.log(`[compile] at=${Math.round(process.uptime() * 1000)}ms took=${Math.round(performance.now() - traceStarted)}ms latex=${latex?.length || 0} pdf=${pdf?.byteLength || pdf?.length || 0} fresh=${fresh === true}`)
       return { ok: true, pdf, layout: pdf.layout }
     } catch (error) {

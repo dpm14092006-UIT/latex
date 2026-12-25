@@ -128,18 +128,6 @@ function createWorkspaceDatabase({ client, files, journal }) {
     }
   }
 
-  /** Files for the compiler, which needs them in base64. */
-  function withBytes(files) {
-    if (!Array.isArray(files)) return files
-    return Promise.all(files.map(async file => {
-      const hash = typeof file?.data === 'string' && file.data.length < 80 ? /^file:([0-9a-f]{64})$/.exec(file.data)?.[1] : null
-      if (!hash) return file
-      const stored = await readFile(hash)
-      if (!stored) throw new Error(`Không đọc được tệp ${file.filename} đã lưu trên máy. Hãy thêm lại ảnh hoặc tệp này.`)
-      return { ...file, data: stored.bytes.toString('base64') }
-    }))
-  }
-
   /** Keeps the workspace as it was saved last, or answers null without one. */
   async function backup(reason = 'manual') {
     await writes
@@ -196,7 +184,7 @@ function createWorkspaceDatabase({ client, files, journal }) {
     await client.close()
   }
 
-  return { load, save, readFile, storeFile, withBytes, backup, listBackups, readBackup, setPinned, setLabel, documentHistory, close }
+  return { load, save, readFile, storeFile, backup, listBackups, readBackup, setPinned, setLabel, documentHistory, close }
 }
 
 function messageFor({ event, source, aside }) {

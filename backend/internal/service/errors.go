@@ -17,6 +17,7 @@ type serviceError struct {
 	message string
 	log     string
 	line    int
+	missing []string // hashes of files the client has to send first
 }
 
 func (e *serviceError) Error() string { return e.message }
