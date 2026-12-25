@@ -145,6 +145,21 @@ test('files are named by hash, and a save the database cannot take keeps the mai
   await opened.database.close()
 })
 
+test('data read ahead is given once, and a failure is told only on loading', built, async t => {
+  t.mock.method(console, 'error', () => {})
+  const path = await folder(t)
+  let { database } = open(path)
+  database.prepare()
+  assert.equal(await database.load(), null)
+  await database.save(JSON.stringify(workspace(1, [task('a', '1')])), true)
+  assert.deepEqual(texts(await database.load()), ['1'], 'a reloaded window gets what was saved since')
+  await database.close()
+  ;({ database } = open(path, { executable: join(path, 'không có') }))
+  database.prepare()
+  await new Promise(done => setTimeout(done, 50))
+  assert.deepEqual(texts(await database.load()), ['1'], 'read from the files instead')
+})
+
 test('text that turns out damaged on loading comes back from the newest copy', built, async t => {
   t.mock.method(console, 'error', () => {})
   const path = await folder(t), file = join(path, 'studio.db')

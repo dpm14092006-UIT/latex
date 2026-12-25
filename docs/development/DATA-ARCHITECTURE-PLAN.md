@@ -446,6 +446,10 @@ Hai việc khác cũng lớn dần theo dung lượng, đo với cùng kho 162 M
 - **Tệp JSON kiểu cũ ghi lúc đóng** mất 1,4–2,0 giây vì chứa mọi ảnh dạng base64. Nội dung không đổi so với lần ghi trước (không tính giờ lưu) thì bỏ qua, còn 65 ms. Có sửa thì vẫn phải ghi, cho tới khi hết hai bản phát hành cần đường lui.
 - **Bản sao định kỳ** mất 1,15 giây và lần lưu phải chờ. Khoảng cách giữa hai bản giờ ít nhất gấp 1.000 lần thời gian sao: kho 11 MB vẫn 10 phút, kho 162 MB khoảng 19 phút.
 
+### Đọc sẵn lúc mở app
+
+Kho được khởi động và đọc dữ liệu ngay khi app sẵn sàng, trong lúc cửa sổ còn đang dựng. Trước đó việc này chỉ bắt đầu khi trang hỏi. Đo 4 lượt mỗi bên bằng [startup-profile.mjs](../../tests/benchmarks/startup-profile.mjs), tài liệu 120 đoạn: trang chờ dữ liệu 99–115 ms → 0 ms; tới lúc gõ được 1.311–1.382 ms → 1.182–1.310 ms. Phần còn lại chủ yếu là Electron khởi động (khoảng 170 ms) và trang dựng giao diện lần đầu (một tác vụ khoảng 400 ms).
+
 ### Đã kiểm tra tới đâu
 
 Trên Windows ngày 26/12/2026: 447 bài kiểm thử trang, 161 bài Electron và công cụ, toàn bộ kiểm thử Rust và Go, so khớp Go–Rust, 10 bài desktop, các bài giao diện về phiên bản và dự án, bài nâng cấp từ bản cũ, 200 lần tắt đột ngột. Gói Windows dựng được và qua bước xác minh. Bài chính tả đạt trên bản đóng gói, gồm lưu, đóng và mở lại từ kho.

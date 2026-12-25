@@ -10,6 +10,7 @@ const NAMED_FILE = /"(?:picture|file):[0-9a-f]{64}"/
 function createWorkspaceDatabase({ client, files, journal }) {
   let active = false
   let told = null
+  let prepared = null
   let writes = Promise.resolve()
   let lastSnapshot = 0
   let lastCopy = Date.now(), copyInterval = COPY_INTERVAL_MS
@@ -32,9 +33,17 @@ function createWorkspaceDatabase({ client, files, journal }) {
     return { found, ...await client.request({ action: 'load' }) }
   }
 
+  /** Reads the data while the window is still being made. */
+  function prepare() {
+    prepared = read()
+    prepared.catch(() => {}) // Told to the page when it asks.
+  }
+
   async function load() {
     try {
-      const { found, value, body } = await read().catch(error => {
+      const first = prepared ?? read()
+      prepared = null
+      const { found, value, body } = await first.catch(error => {
         // A program that just died says nothing about the database.
         if (error.kind === 'stopped') return read()
         if (error.kind === 'damaged') return read(true)
@@ -193,7 +202,7 @@ function createWorkspaceDatabase({ client, files, journal }) {
     await client.close()
   }
 
-  return { load, save, readFile, storeFile, backup, listBackups, readBackup, setPinned, setLabel, documentHistory, close }
+  return { prepare, load, save, readFile, storeFile, backup, listBackups, readBackup, setPinned, setLabel, documentHistory, close }
 }
 
 function messageFor({ event, source, aside }) {

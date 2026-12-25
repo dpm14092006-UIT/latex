@@ -255,7 +255,9 @@ function registerNativeActions() {
   })
   ipcMain.handle('workspace:load', async event => {
     assertTrustedSender(event)
+    const asked = performance.now()
     const current = await workspaceDatabase.load()
+    if (startupTrace) console.log(`[startup] workspace-load=${Math.round(performance.now() - asked)}ms at=${Math.round(process.uptime() * 1000)}ms`)
     followTheme(current)
     const documents = current?.documents ?? current?.projects?.flatMap?.(project => (project?.tasks ?? []).map(task => task?.id))
     if (documents) {
@@ -527,6 +529,7 @@ Bạn vẫn có thể soạn thảo; biên dịch PDF sẽ thử khởi động 
         files: workspaceStore,
         journal: createRecoveryJournal(app),
       })
+      workspaceDatabase.prepare()
       spellcheckStore = createSpellcheckStore(app.getPath('userData'))
       // Desktop tests point the assistant at a local mock; packaged builds always use Google.
       const testGeminiApi = !app.isPackaged && /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.VIETLATEX_TEST_GEMINI_API || '') ? process.env.VIETLATEX_TEST_GEMINI_API : undefined
