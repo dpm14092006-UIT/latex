@@ -450,6 +450,8 @@ Hai việc khác cũng lớn dần theo dung lượng, đo với cùng kho 162 M
 
 Kho được khởi động và đọc dữ liệu ngay khi app sẵn sàng, trong lúc cửa sổ còn đang dựng. Trước đó việc này chỉ bắt đầu khi trang hỏi. Đo 4 lượt mỗi bên bằng [startup-profile.mjs](../../tests/benchmarks/startup-profile.mjs), tài liệu 120 đoạn: trang chờ dữ liệu 99–115 ms → 0 ms; tới lúc gõ được 1.311–1.382 ms → 1.182–1.310 ms. Phần còn lại chủ yếu là Electron khởi động (khoảng 170 ms) và trang dựng giao diện lần đầu (một tác vụ khoảng 400 ms).
 
+Hồ sơ CPU của trang (120 đoạn, nạp lại 7 lượt) cho thấy hơn nửa tác vụ đó, khoảng 165 ms, là trình duyệt dàn trang lần đầu, bị tính cho plugin đánh số mục vì nó hỏi vị trí con trỏ đầu tiên. Bỏ hẳn plugin chỉ đổi trung vị từ 265 còn 254 ms, trong mức dao động giữa các lượt (213–309 ms), nên không sửa gì ở đây.
+
 ### Ổ đĩa đầy
 
 Bài kiểm Rust giới hạn số trang của kho rồi nới từng trang một, nên lần lưu bị chặn ở mọi điểm có thể: lần nào cũng báo ổ đầy, dữ liệu cũ còn nguyên, và lưu lại được khi có chỗ. Bài Electron cho kho và tệp JSON cùng báo ổ đầy: lần lưu báo lỗi chứ không báo đã lưu, có chỗ thì lưu tiếp được. Trên trang, app hiện cảnh báo, thử lại mỗi 1,5 giây và không đóng cửa sổ khi chưa lưu được. Đây là ổ đầy mô phỏng bằng giới hạn của SQLite, chưa thử trên một ổ đĩa đầy thật.
