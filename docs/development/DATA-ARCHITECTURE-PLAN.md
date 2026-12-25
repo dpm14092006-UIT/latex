@@ -477,7 +477,12 @@ Chưa sửa tệp trên nhánh `nghiên-cứu-rust`; đề nghị cập nhật k
 | `store::workspace`, `store::journal` | Chỉ còn bộ nhập dữ liệu cũ; phần còn lại là `studio.db` |
 | Giai đoạn 2, "đọc và ghi đúng hồ sơ do bản Electron tạo" | Hai bản dùng chung một tệp CSDL và chung các tệp di trú |
 | "Tauri đổi dữ liệu thành JSON ngay trên luồng gõ" | Hết là rủi ro: bản vá khoảng 450 byte |
-| P6 trong kế hoạch kiểm thử | Đầu vào biên dịch nên nhận mã băm ngay từ đầu. Nhánh đang viết `crates/compile` (chưa commit lúc lập bản này), nên báo sớm cho phiên đó |
+| P6 trong kế hoạch kiểm thử | Bản Go trên nhánh này đã nhận mã băm; `crates/compile` phải nhận cùng giao thức, xem ngay dưới |
+
+**Khi gộp hai nhánh** (thử gộp ngày 26/12/2026 bằng `git merge-tree`):
+
+- Git chỉ báo xung đột ở `rust/Cargo.toml` và `rust/Cargo.lock`. `Cargo.toml` giữ cả hai phần: `crates/store`, `exclude`, `[profile.release]` của nhánh này và `zlib-rs.opt-level` của nhánh Rust. `Cargo.lock` để Cargo sinh lại.
+- Git **không** báo việc này: `crates/compile` được chép từ bản Go trước khi có giao thức tệp theo mã băm. App trên nhánh này gửi mọi ảnh và tệp đã lưu bằng `file:<sha256>`, nên nếu dùng bản Rust chưa cập nhật thì tài liệu có ảnh không biên dịch được. Trước khi thay Go, bản Rust cần hai điều: `POST /api/compile` nhận `"data": "file:<sha256>"` và trả `409` cùng `missing` khi thiếu tệp; `PUT /api/files/<sha256>` nhận byte thô, sai mã băm thì từ chối. Các ca cần đạt nằm ở `backend/internal/service/file_store_test.go`.
 
 ## Rủi ro
 
