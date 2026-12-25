@@ -2,9 +2,10 @@
 // Go backend. Without Rust the app still runs and saves as JSON files, so only
 // an installer build (--required) fails.
 import { spawn } from 'node:child_process'
-import { chmod, copyFile, mkdir, rename, rm } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { replaceProgram } from './replace-program.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const required = process.argv.includes('--required'), universal = process.argv.includes('--universal')
@@ -33,7 +34,7 @@ try {
   }
   if (process.platform !== 'win32') await chmod(temporary, 0o755)
   if (process.platform === 'darwin') await run('/usr/bin/codesign', ['--force', '--sign', '-', temporary])
-  await rename(temporary, output)
+  await replaceProgram(temporary, output)
   console.log('Store ready: build/backend')
 } catch (error) {
   await rm(temporary, { force: true })

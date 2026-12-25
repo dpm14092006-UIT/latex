@@ -1,9 +1,9 @@
 name: Rust checks
 
-# The app does not use this code yet, so a failure here does not hold a release.
+# The app keeps its data through crates/store; the rest is not in use yet.
 on:
   push:
-    paths: ['rust/**', 'backend/**', '.github/workflows/rust.yml']
+    paths: ['rust/**', 'backend/**', 'electron/storage/**', 'tests/electron/storage/**', 'scripts/build-store.mjs', '.github/workflows/rust.yml']
   workflow_dispatch:
 
 permissions:
@@ -33,6 +33,14 @@ jobs:
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
       - run: cargo build --release --bins --examples --locked
+      - name: The store as Electron uses it, killed 200 times
+        working-directory: .
+        env:
+          VIETLATEX_REQUIRE_STORE: '1'
+          VIETLATEX_KILL_ROUNDS: '200'
+        run: |
+          node scripts/build-store.mjs --required
+          node --test tests/electron/storage/workspace-database.test.cjs
       - name: Compare with the Go code
         run: node compare/compare.mjs --seed=${{ github.run_number }}
       - run: cargo install --locked cargo-audit
