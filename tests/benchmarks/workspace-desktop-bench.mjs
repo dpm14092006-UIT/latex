@@ -2,7 +2,7 @@
 // a real one: 10 documents, 32 pictures, 15 MB.
 //   node scripts/build-desktop.mjs; node tests/benchmarks/workspace-desktop-bench.mjs [--app=<other checkout>] [--edits=20]
 import { _electron as electron } from 'playwright'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -41,6 +41,16 @@ const userData = await mkdtemp(join(tmpdir(), 'vietlatex-save-bench-'))
 const env = { ...process.env, VIETLATEX_USER_DATA: userData, VIETLATEX_TEST_PACKAGED_RENDERER: 'true', VIETLATEX_TEST_HIDE_WINDOW: 'true', VIETLATEX_DISABLE_UPDATE_CHECK: 'true' }
 delete env.ELECTRON_RUN_AS_NODE
 let running
+// Playwright starts Electron through another process, so ending that one alone
+// leaves the app open. A stuck run ends itself: killed from outside, this
+// script could not close anything.
+function stop() {
+  if (!running || running.exitCode !== null) return
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(running.pid), '/T', '/F'], { windowsHide: true })
+  else running.kill('SIGKILL')
+}
+const watchdog = setTimeout(() => { console.error('Quá thời gian, đóng app.'); stop(); process.exit(1) }, Number(option('limit', 90)) * 1000)
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { stop(); process.exit(1) })
 const launch = async () => {
   const started = performance.now()
   const app = await electron.launch({ args: [application], cwd: application, env, timeout: 60_000 })
@@ -118,6 +128,7 @@ try {
     writtenPerSaveKB: Math.round(written / edits / 1024), memory, quitMs, files: (await readdir(userData)).filter(name => /studio|workspace/.test(name)),
   }))
 } catch (error) { console.error(error); process.exitCode = 1 } finally {
-  if (running?.exitCode === null) { running.kill(); await new Promise(done => running.once('exit', done)) }
+  clearTimeout(watchdog)
+  stop()
   await rm(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {})
 }
