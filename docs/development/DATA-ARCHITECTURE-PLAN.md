@@ -452,6 +452,19 @@ Kho được khởi động và đọc dữ liệu ngay khi app sẵn sàng, tro
 
 Hồ sơ CPU của trang (120 đoạn, nạp lại 7 lượt) cho thấy hơn nửa tác vụ đó, khoảng 165 ms, là trình duyệt dàn trang lần đầu, bị tính cho plugin đánh số mục vì nó hỏi vị trí con trỏ đầu tiên. Bỏ hẳn plugin chỉ đổi trung vị từ 265 còn 254 ms, trong mức dao động giữa các lượt (213–309 ms), nên không sửa gì ở đây.
 
+### Dùng lâu trong một phiên
+
+Đo bằng [storage-soak.mjs](../../tests/benchmarks/storage-soak.mjs): tài liệu 600 đoạn, mỗi lần lưu đổi một đoạn, cứ 60 lần lưu tạo một bản lưu. Sau 10.000 lần:
+
+| | Đầu phiên | Cuối phiên |
+|---|---:|---:|
+| Một lần lưu, trung vị | 1,08 ms | 1,19 ms |
+| `studio.db` | 1,08 MB | 1,08 MB |
+| `studio.db-wal` | 2,1 MB | 2,2 MB |
+| RAM riêng của `vietlatex-store` | 2,4 MB | 2,2 MB (cao nhất 4,0) |
+
+Đọc lại đúng từng ký tự. Ở lượt đó có vài lần lưu mất tới 153 ms; hai lượt sau, tổng 16.000 lần, chậm nhất 23 ms và không trùng với lúc gộp bản vá hay tạo bản lưu. Chưa rõ nguyên nhân, nhiều khả năng do việc khác trên máy dùng ổ đĩa.
+
 ### Ổ đĩa đầy
 
 Bài kiểm Rust giới hạn số trang của kho rồi nới từng trang một, nên lần lưu bị chặn ở mọi điểm có thể: lần nào cũng báo ổ đầy, dữ liệu cũ còn nguyên, và lưu lại được khi có chỗ. Bài Electron cho kho và tệp JSON cùng báo ổ đầy: lần lưu báo lỗi chứ không báo đã lưu, có chỗ thì lưu tiếp được. Trên trang, app hiện cảnh báo, thử lại mỗi 1,5 giây và không đóng cửa sổ khi chưa lưu được. Đây là ổ đầy mô phỏng bằng giới hạn của SQLite, chưa thử trên một ổ đĩa đầy thật.
