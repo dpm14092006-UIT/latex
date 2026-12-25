@@ -193,7 +193,7 @@ fn refuses_encrypted_files_and_links() {
             method: 12,
             ..file("a", b"x")
         }),
-        Err(DAMAGED)
+        Err(Some("Không đọc được gói Word."))
     );
 }
 

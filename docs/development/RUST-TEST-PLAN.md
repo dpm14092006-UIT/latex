@@ -30,7 +30,7 @@ Chạy ngày 26/12/2026 trên Windows 11, Rust 1.101.0, Go 1.26.12.
 
 P1 đã đủ điều kiện kỹ thuật để đề nghị đưa lên `main`; còn chờ chủ dự án đồng ý.
 
-**P1 đang có gì:** đọc và từ chối yêu cầu, giới hạn dung lượng, hàng đợi, khởi động, dừng, theo dõi app cha. Việc nằm phía sau (biên dịch, Word, Markdown, DOI, thông tin TeX và Pandoc) trả mã 501 cho tới khi phần tương ứng được viết. `/api/health` chưa có số liệu cache và XeLaTeX chờ sẵn. Vì vậy chưa thể dùng tệp này thay bản Go.
+**Tệp Rust hiện có gì:** đủ mọi địa chỉ mà app gọi: biên dịch, vị trí dòng, Word, Markdown, LaTeX, DOI, thông tin TeX và Pandoc, sức khỏe, dừng. Chưa ghép vào app Electron và chưa chạy test trên macOS, nên app vẫn dùng bản Go.
 
 ### P2: tiến trình, bộ nhớ, tìm và dọn tệp
 
@@ -58,13 +58,37 @@ Gồm cả `runCommand`, `runCommandWithLimit`, `Write`, `joinOutput` chuyển t
 | Độ phủ | 98,6–100% dòng ở từng tệp mới. Chưa phủ: tên tệp không phải Unicode |
 | Dịch cho macOS | `clippy` đạt cho Apple Silicon. **Chưa chạy test trên macOS** |
 
-Bộ nhớ đệm PDF và tệp phụ trợ mới có mã và test riêng; `/api/compile` sẽ dùng chúng khi phần biên dịch (P6) được chuyển.
-
 **Chỗ cố ý khác bản Go:**
 
 - Mục lớn hơn cả kho thì chỉ bỏ mục đó. Go giữ bản cũ của cùng khóa trong cache PDF, và làm trống cả kho vị trí dòng.
 - SyncTeX có số vô lý (số dòng quá 32 bit, tọa độ quá 64 bit, đơn vị vô cực): bỏ riêng bản ghi đó. Go có thể mất toàn bộ vị trí. XeLaTeX không tạo ra số như vậy.
 - Sau khi máy ngủ dậy chỉ đo bộ nhớ một lần.
+
+### P5, P6 và P7: tìm TeX, biên dịch, XeLaTeX chờ sẵn
+
+| Kiểm tra trên Windows | Kết quả |
+|---|---|
+| Test riêng của phần này | 18 test với chương trình TeX giả: thứ tự chạy, số lượt, tệp phụ trợ cũ, bỏ giữa chừng, nhiều người chờ một PDF, thiếu chương trình, Docker, dọn thư mục, XeLaTeX chờ sẵn chết hoặc bị thay. Chạy lặp 15 lần đều đạt |
+| 25 tài liệu với MiKTeX thật, mỗi tài liệu biên dịch mới, lại, sửa | Giống Go về mã, thông báo, nhật ký, cảnh báo, vị trí dòng và từng byte PDF; cùng 86 lượt TeX. Đạt cả khi bật và tắt chờ sẵn. Chỉ khác ở mục cố ý bên dưới |
+| So function với Go | `safePath`, kiểm tra tệp, khóa cache, đọc lỗi TeX: 0 khác biệt |
+
+**Chỗ cố ý khác bản Go:**
+
+- **Tài liệu tham khảo lấy từ mạng bị chặn thật.** Go định chặn nhưng không chặn được: biblatex không ghi `location="remote"` vào tệp điều khiển, nên Biber vẫn tải địa chỉ đó (đã thử với máy chủ trên máy này). Rust nhận ra địa chỉ mạng và trả 422; ngoài ra còn đặt proxy không tồn tại cho Biber. **Lỗi này đang có trong app đã phát hành.**
+- Cấu hình của Biber nằm trong thư mục tạm của tài liệu và TeX chạy ngay tại đó, nên nhật ký không có đường dẫn đầy đủ.
+- Biến môi trường chỉ đặt cho từng chương trình con, không đổi của cả backend. Mục trống trong PATH bị bỏ.
+
+### P8 và P9: Word, Markdown, LaTeX, DOI
+
+| Kiểm tra trên Windows | Kết quả |
+|---|---|
+| Test riêng của phần này | 23 test: gói ZIP hỏng ở từng bit, cắt ở từng byte, bom nén, tên tệp nguy hiểm, 300 và 301 tệp, đúng và quá từng giới hạn ảnh, mã thô lồng 200 lớp, dừng giữa chừng, DOI với máy chủ giả (chuyển hướng, trả lời chậm, quá dài, cụt) |
+| 47 lượt chuyển đổi với Pandoc 3.11 thật | 0 khác biệt; tệp Word xuất ra giống từng byte, rồi nhập lại cũng giống |
+| So function với Go | 600 gói ZIP, 300 tài liệu Word, 300 bản xuất, 300 DOI, 300 mục BibTeX: 0 khác biệt |
+
+Bộ đọc ZIP tự viết theo cách Go đọc: thư viện `zip` chỉ giữ một tệp cho mỗi tên nên không phát hiện được gói có tên trùng. DOI thật trên mạng chưa thử.
+
+**Chỗ cố ý khác bản Go:** cấu trúc lồng quá 1.000 lớp bị từ chối (Go: 10.000). Khi nhập Word lỗi, câu báo "không tạo được thư mục tạm" dùng chung một câu. Hai mục trùng lỗi thì Go báo ngẫu nhiên một, Rust luôn báo mục đầu.
 
 ### Rust so với Go: tốc độ và bộ nhớ
 
@@ -72,9 +96,9 @@ Bộ nhớ đệm PDF và tệp phụ trợ mới có mã và test riêng; `/api
 
 | Việc | Go | Rust |
 |---|---:|---:|
-| Mở backend tới lúc sẵn sàng | 26 ms | 18 ms |
+| Mở backend tới lúc sẵn sàng | 27–37 ms | 19–26 ms |
 | Yêu cầu nhỏ | 0,26 ms | 0,19–0,22 ms |
-| Đọc yêu cầu 8 MB (nguồn kèm ảnh) | 76–89 ms | 20–22 ms |
+| Đọc yêu cầu 8 MB (nguồn kèm ảnh) | 86–104 ms | 23–25 ms |
 | 600 yêu cầu dồn dập | khoảng 8.900/giây | 8.200–9.000/giây |
 | Bộ nhớ riêng lúc rảnh | 47–48 MB | 2 MB |
 | Bộ nhớ riêng sau khi nhận nhiều yêu cầu 8 MB | 84 MB | 7–8 MB |
@@ -86,7 +110,24 @@ Bộ nhớ đệm PDF và tệp phụ trợ mới có mã và test riêng; `/api
 | Đọc cảnh báo trong log, tài liệu ngắn | 0,2 ms | dưới 0,1 ms |
 | Đọc cảnh báo trong log, tài liệu dài | 4,1 ms | 5,4 ms (chênh nằm trong sai số) |
 
-Hai dòng mở máy và bộ nhớ chưa công bằng hẳn: bản Rust chưa có cache PDF, XeLaTeX chờ sẵn, Word và DOI. Một lượt tạo PDF mất 1,4–1,8 giây, gần như toàn bộ là XeLaTeX, nên người dùng khó nhận ra khác biệt; tài liệu nhiều ảnh lợi khoảng 0,06 giây. Đọc vị trí dòng của tài liệu dài là chỗ lợi rõ nhất, khoảng 0,3 giây, nhưng việc này chạy sau khi PDF đã hiện. Rust **không** nhanh hơn ở mọi chỗ: đọc đầu ra và hủy lệnh chậm hơn Go vài mili giây.
+Số ở các dòng đầu đo lại khi bản Rust đã đủ chức năng. Tệp chương trình: Go 8,0 MB, Rust 5,4 MB.
+
+Trọn một việc, đo xen kẽ hai bản, trung vị:
+
+| Việc | Go | Rust |
+|---|---:|---:|
+| PDF một lượt, XeLaTeX chờ sẵn (14 lần) | 1.695 ms | 1.488 ms |
+| PDF một lượt đã sửa, chờ sẵn (14 lần) | 1.501 ms | 1.473 ms |
+| PDF một lượt, không chờ sẵn (14 lần) | 1.743 ms | 1.700 ms |
+| PDF có mục lục và tham chiếu, chờ sẵn (3 lần) | 2.837 ms | 2.366 ms |
+| PDF có TikZ, chờ sẵn (3 lần) | 3.942 ms | 3.835 ms |
+| PDF có BibTeX, chờ sẵn (3 lần) | 3.873 ms | 3.595 ms |
+| PDF có Biber, chờ sẵn (3 lần) | 12,1 giây | 11,2 giây |
+| Xuất Word, tài liệu ngắn (5 lần) | 163 ms | 149 ms |
+| Xuất Word, 1.500 đoạn (5 lần) | 8,2 giây | 8,7 giây |
+| Nhập Word, 1.500 đoạn (5 lần) | 1,64 giây | 1,69 giây |
+
+**Kết luận:** thời gian tạo PDF và chuyển Word coi như bằng nhau, vì gần hết là của XeLaTeX, Biber và Pandoc; chênh vài phần trăm nằm trong sai số. Lợi thật của Rust là bộ nhớ của backend (khoảng 2 MB so với 48 MB lúc rảnh), đọc yêu cầu lớn nhanh gấp 4 và đọc vị trí dòng nhanh gấp 5.
 
 **Chỗ P1 cố ý khác bản Go:**
 
@@ -103,6 +144,8 @@ cd rust
 cargo test
 cargo build --release --bins --examples
 node compare/compare.mjs --cases=40000 --seed=1
+node compare/compile.mjs
+node compare/word.mjs
 ```
 
 ## Mức test hiện có của bản gốc

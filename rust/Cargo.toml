@@ -9,3 +9,7 @@ publish = false
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
+
+# Tests unpack many megabytes.
+[profile.dev.package]
+zlib-rs.opt-level = 3

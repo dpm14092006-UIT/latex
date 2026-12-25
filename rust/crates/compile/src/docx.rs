@@ -55,6 +55,7 @@ pub fn validate(archive: &[u8], proceed: impl Fn() -> bool) -> Result<Vec<Entry>
         match entry.read(archive, &proceed, |_| {}) {
             Ok(()) => {}
             Err(Error::Stopped) => return Err(None),
+            Err(Error::Unreadable) => return Err(Some("Không đọc được gói Word.")),
             Err(Error::Damaged) => {
                 return Err(Some("Kích thước hoặc dữ liệu gói Word không hợp lệ."));
             }

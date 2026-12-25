@@ -5,6 +5,7 @@
 //   PANDOC_PATH=<pandoc> node rust/compare/word.mjs
 //
 // With `--rounds=5` it measures instead, the two programs taking turns.
+import { performance } from 'node:perf_hooks'
 import { Buffer } from 'node:buffer'
 import console from 'node:console'
 import { spawn, spawnSync } from 'node:child_process'
@@ -14,6 +15,7 @@ import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 
+const { fetch } = globalThis
 const root = resolve(import.meta.dirname, '../..')
 const exe = process.platform === 'win32' ? '.exe' : ''
 const token = 'compare-token-0123456789abcdef-0123456789'
@@ -86,7 +88,7 @@ const backends = []
 let differences = 0
 try {
   const goProgram = join(work, `backend${exe}`)
-  const built = spawnSync('go', ['build', '-trimpath', '-ldflags=-s -w', '-o', goProgram, './cmd/server'], { cwd: join(root, 'backend'), stdio: 'inherit' })
+  const built = spawnSync('go', ['build', '-trimpath', '-ldflags=-s -w', '-o', goProgram, './cmd/vietlatex-backend'], { cwd: join(root, 'backend'), stdio: 'inherit' })
   if (built.status) throw new Error('go build failed')
   backends.push(await start(goProgram, 'Go'), await start(join(root, 'rust/target/release', `vietlatex-backend${exe}`), 'Rust'))
   const { word } = await (await fetch(`${backends[0].base}/api/environment`, { headers: { 'x-vietlatex-token': token } })).json()

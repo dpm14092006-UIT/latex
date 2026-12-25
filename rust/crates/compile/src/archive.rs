@@ -24,6 +24,8 @@ pub struct Entry {
 /// Why an entry could not be read.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
+    /// It is not where the archive says, or packed in an unknown way.
+    Unreadable,
     Damaged,
     /// Told to stop by `proceed`.
     Stopped,
@@ -59,10 +61,11 @@ impl Entry {
         proceed: impl Fn() -> bool,
         mut piece: impl FnMut(&[u8]),
     ) -> Result<(), Error> {
-        let start = usize::try_from(self.offset).map_err(|_| Error::Damaged)?;
-        let header = archive.get(start..).ok_or(Error::Damaged)?;
-        if header.len() < 30 || !header.starts_with(b"PK\x03\x04") {
-            return Err(Error::Damaged);
+        let start = usize::try_from(self.offset).map_err(|_| Error::Unreadable)?;
+        let header = archive.get(start..).ok_or(Error::Unreadable)?;
+        if header.len() < 30 || !header.starts_with(b"PK\x03\x04") || !matches!(self.method, 0 | 8)
+        {
+            return Err(Error::Unreadable);
         }
         let skip = 30 + usize::from(u16_at(header, 26)) + usize::from(u16_at(header, 28));
         let rest = header.get(skip..).ok_or(Error::Damaged)?;
@@ -86,7 +89,7 @@ impl Entry {
         };
         match self.method {
             0 => body.chunks(1 << 16).try_for_each(&mut take)?,
-            8 => {
+            _ => {
                 let mut unpacker = Decompress::new(false);
                 let mut buffer = vec![0; 1 << 16];
                 loop {
@@ -105,7 +108,6 @@ impl Entry {
                     }
                 }
             }
-            _ => return Err(Error::Damaged),
         }
         let checksum = if self.flags & 8 != 0 {
             // It is repeated after the data, with or without a signature.

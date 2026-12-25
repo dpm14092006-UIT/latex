@@ -7,12 +7,18 @@
 //
 // With `--rounds=5` it measures instead: each round compiles the valid
 // documents from scratch and edited, the two programs taking turns.
+import console from 'node:console'
+import process from 'node:process'
+import { Buffer } from 'node:buffer'
+import { webcrypto as crypto } from 'node:crypto'
+import { performance } from 'node:perf_hooks'
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 
+const { fetch } = globalThis
 const root = resolve(import.meta.dirname, '../..')
 const exe = process.platform === 'win32' ? '.exe' : ''
 const token = 'compare-token-0123456789abcdef-0123456789'

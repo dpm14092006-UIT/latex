@@ -335,9 +335,11 @@ async fn follows_redirects_only_to_resolvers() {
 async fn the_real_client_knows_the_resolvers() {
     // Checked through a redirect, without reaching any of them.
     let server = Server::start(|_| redirect("https://doi.org.evil.example/")).await;
-    let mut doi = Doi::default();
-    doi.resolver = format!("{}/", server.address);
-    doi.crossref = format!("{}/", server.address);
+    let mut doi = Doi {
+        resolver: format!("{}/", server.address),
+        crossref: format!("{}/", server.address),
+        ..Doi::default()
+    };
     assert_eq!(doi.look_up("10.1000/x").await.unwrap_err(), unreachable());
     let server = Server::start(|_| redirect("http://doi.org/x")).await;
     doi.resolver = format!("{}/", server.address);
