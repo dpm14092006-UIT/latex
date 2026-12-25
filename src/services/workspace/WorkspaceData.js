@@ -9,7 +9,7 @@ export { sanitizeWorkspace }
 
 const WORKSPACE_STORAGE_KEY = 'latex-workspace-v1'
 
-function makeId(prefix) {
+export function makeId(prefix) {
   return `${prefix}${crypto.randomUUID()}`
 }
 

@@ -136,7 +136,6 @@ export function analyzeAbbreviations(project) {
       expansion: firstDefinition.expansion,
       expansions: variants,
       definitions: group.definitions.length,
-      variantsTruncated: group.definitions.some(item => !variantMap.has(normalizeExpansion(item.expansion))),
       uses: group.useCount,
       usedBefore: group.usedBefore,
       inconsistent,

@@ -35,7 +35,7 @@ export default function PdfPreviewPane({
 
   return (
     <section className="relative flex h-full min-h-0 w-full flex-col overflow-hidden" aria-label="Bản PDF xem trước">
-      <div className="studio-panel-head pdf-head">
+      <div className="studio-panel-head">
         <div className="studio-panel-title">
           <h2 className="sr-only">PDF</h2>
           <span className="studio-panel-status" data-tone={statusTone} role="status">{statusLabel}</span>

@@ -34,7 +34,7 @@ import { isValidDocument } from './services/document/DocumentData.js'
 import { isChaptered } from './services/document/References.js'
 import { automaticNumbers } from './editor/HeadingNumbers.js'
 import { LocalDocumentStore } from './services/workspace/LocalDocumentStore.js'
-import { createTask, loadWorkspace, updateWorkspaceTask, updateWorkspaceProject, editWorkspace, sanitizeWorkspace, documentTasks } from './services/workspace/WorkspaceData.js'
+import { createTask, loadWorkspace, makeId as createTemplateId, updateWorkspaceTask, updateWorkspaceProject, editWorkspace, sanitizeWorkspace, documentTasks } from './services/workspace/WorkspaceData.js'
 import { editWorkspaceTasks } from './services/workspace/WorkspaceBulkEdit.js'
 import { LatexCompiler } from './services/latex/LatexCompiler.js'
 import { useDocumentAssets } from './hooks/editor/useDocumentAssets.js'
@@ -92,10 +92,6 @@ import './styles/ai.css'
 import './styles/workbench.css'
 import './styles/sheet.css'
 import './styles/dialogs.css'
-
-function createTemplateId(prefix) {
-  return `${prefix}${crypto.randomUUID()}`
-}
 
 function App({ initialWorkspace }) {
   const storeRef = useRef(null)

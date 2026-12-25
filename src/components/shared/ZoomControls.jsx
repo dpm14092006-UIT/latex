@@ -3,12 +3,11 @@ import { formatShortcut } from '../../services/editing/KeyboardShortcuts.js'
 
 export const ZOOM_LEVELS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
 
-export default function ZoomControls({ value, onChange, label, subject, fitLabel = '', className = '' }) {
+export default function ZoomControls({ value, onChange, label, subject, fitLabel = '' }) {
   const currentIndex = Math.max(0, ZOOM_LEVELS.indexOf(value))
-  const selectClassName = fitLabel ? 'studio-zoom-select studio-zoom-select-fit' : 'studio-zoom-select'
 
   return (
-    <div className={`studio-zoom-controls ${className}`.trim()} role="group" aria-label={label}>
+    <div className="studio-zoom-controls" role="group" aria-label={label}>
       <button
         type="button"
         aria-label={`Thu nhỏ ${subject}`}
@@ -19,7 +18,7 @@ export default function ZoomControls({ value, onChange, label, subject, fitLabel
         <ZoomOut size={14} />
       </button>
       <select
-        className={selectClassName}
+        className={fitLabel ? 'studio-zoom-select studio-zoom-select-fit' : 'studio-zoom-select'}
         aria-label={label}
         title={fitLabel ? 'Tỷ lệ so với chế độ vừa chiều rộng' : 'Tỷ lệ hiển thị bản thảo'}
         value={value}

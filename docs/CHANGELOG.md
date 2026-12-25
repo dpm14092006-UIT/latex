@@ -144,7 +144,6 @@ Mới nhất ở trên. Workspace v1 được giữ qua mọi phiên bản dư�
 
 - Sửa hàng tiêu đề bảng bị lặp khi nhập Word; căn giữa tiêu đề Abstract trong PDF.
 - 0.6.7–0.6.13 chỉ sửa quy trình chuẩn bị TeX Live và chữ ký khi tạo bộ cài macOS.
-- Chi tiết: [UPGRADE-0.6.6](releases/UPGRADE-0.6.6.md), [UPGRADE-0.6.13](releases/UPGRADE-0.6.13.md).
 
 ## 0.6.5 — công thức trong ghi chú bảng
 
@@ -208,6 +207,14 @@ Mới nhất ở trên. Workspace v1 được giữ qua mọi phiên bản dư�
 - **Ngủ/thức**: request đang chạy được hủy khi máy ngủ, đồng bộ lại ngay khi thức. Tùy chọn **Giữ máy này không ngủ khi làm máy chủ** (mặc định tắt).
 - **Windows**: bảng LAN đọc loại mạng và quy tắc tường lửa của app, báo khi Windows Firewall chặn hoặc chưa cho phép, có nút mở trang cài đặt. Danh sách địa chỉ máy chủ xếp Wi-Fi/Ethernet trước, đánh dấu địa chỉ ảo của WSL/Hyper-V/VirtualBox/VPN.
 - **Backend (macOS và Windows)**: mỗi lệnh XeLaTeX/BibTeX/Pandoc chạy trong một vùng chứa cả cây tiến trình (process group trên macOS, Job Object trên Windows). Hủy dừng cả helper mồ côi; lệnh xong thì helper còn sót cũng bị dừng; trên Windows backend chết thì tiến trình con cũng dừng. Xóa thư mục làm việc thử lại khi file còn bị antivirus/indexer giữ.
+
+## 0.5.8–0.5.12 — bảng, công thức trong ô, đồng bộ từng dự án
+
+- 0.5.12: gộp thẻ Cơ bản và Trang chủ; bảng phím tắt F1; sửa con trỏ khi mở liên kết, tìm và thay thế bằng bàn phím.
+- 0.5.11: đồng bộ từng dự án qua Internet (đã gỡ ở 0.9.0); giữ cách viết trích dẫn gốc khi xuất.
+- 0.5.10: gõ hoặc dán `$...$` trong ô bảng thành công thức.
+- 0.5.9: nút Cập nhật cạnh Thiết lập, tự lưu và tạo điểm khôi phục trước khi cài.
+- 0.5.8: gõ tên và ghi chú ngay tại bảng; bảng ngắn không bị cắt trang, bảng rộng trải hai cột trong mẫu hai cột.
 
 ## 0.5.7 — tự động cập nhật, quay lại Windows
 

@@ -6,7 +6,7 @@
   --rule:1px solid var(--line);
 }
 .mono-root { letter-spacing:-.005em; }
-.mono-shell { display:flex; min-width:0; min-height:0; flex-direction:column; }
+.mono-shell { position:relative; display:flex; min-width:0; min-height:0; flex-direction:column; }
 .mono-root .btn { min-height:32px; padding:0 11px; font-size:11px; font-weight:600; }
 .mono-root .btn--icon { width:32px; padding:0; }
 .mono-root .btn--sm { min-height:27px; padding:0 8px; font-size:10px; }
@@ -14,10 +14,9 @@
 .mono-root .btn--ghost { background:transparent; }
 .mono-root .btn--ghost:hover { background:var(--soft); border-color:transparent; }
 .mono-root .studio-ribbon-select { padding:0 7px; }
-/* Fits "Cỡ mặc định" plus the arrow; 94px cut it to "Cỡ mặc đị". */
 .mono-root .studio-ribbon-group>:last-child { margin-right:4px; }
 .mono-root .studio-panel-status { font-weight:400; }
-.mono-root .studio-panel-foot { padding:0 11px; font-size:9px; }
+.mono-root .studio-panel-foot { min-height:33px; padding:0 11px; font-size:9px; }
 .mono-root .studio-focus-strip { height:40px; }
 /* Ctrl+K: one field, then documents and commands in groups */
 .mono-command { margin:12vh auto auto; width:min(640px,calc(100vw - 32px)); max-height:min(76dvh,580px); padding:0; overflow:hidden; }
@@ -51,99 +50,53 @@
 .project-tools input[type='checkbox'] { width:16px; height:16px; accent-color:var(--fg); }
 .project-tools nav { display:flex; align-items:center; gap:10px; }
 .project-tools .mono-command-results { margin:0 -10px; padding:0; }
-@media(max-width:620px) { .project-tools form { grid-template-columns:minmax(0,1fr); } .tool-texts { grid-auto-flow:row; } }
 @media(max-width:620px) {
-  .mono-root .studio-panel-head { gap:5px; }
-  .mono-root .studio-panel-title { gap:5px; }
+  .project-tools form { grid-template-columns:minmax(0,1fr); }
+  .tool-texts { grid-auto-flow:row; }
+  .mono-root :is(.studio-panel-head,.studio-panel-title) { gap:5px; }
 }
 .mono-root .btn--ghost[aria-expanded=true] { color:var(--fg); background:transparent; }
 .mono-root .studio-source-editor>.cm-editor { width:100%; min-width:0; }
 .mono-root .studio-source-editor .cm-content { padding-top:18px; }
 
-.mono-root .ProseMirror .tiptap-mathematics-render[data-type='block-math'] { margin:22px 0; border:var(--rule); }
+.mono-root .ProseMirror .tiptap-mathematics-render[data-type='block-math'] { margin:22px 0; border:var(--rule); border-radius:13px; }
 .mono-root .ProseMirror blockquote { border-radius:7px; padding:13px 14px; color:var(--muted); }
 
-/* Per-project document tabs and derived compilation. */
-.project-tabs-wrap { flex-shrink: 0; }
-.project-tabs { display: flex; overflow-x: auto; align-items: center; }
-.project-tabs button { flex-shrink: 0; border: 1px solid var(--line); max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-tabs button[aria-selected="true"] { background: var(--fg); color: var(--bg); }
-.project-tab-options { padding: 8px 16px; max-height: 240px; overflow: auto; font-size: 12px; }
-.project-tab-options p, .project-compilation-note { font-size: 12px; padding: 4px 12px; opacity: .75; }
-.project-tab-option { display: flex; align-items: center; gap: 12px; padding: 5px 0; }
-.project-tab-option label { display: flex; align-items: center; gap: 6px; }
-.project-tab-option label:first-child { flex: 1; }
-.project-tab-option button { padding: 5px; border: 1px solid var(--line); }
-.project-tab-option button:disabled { opacity: .3; }
-.project-tab-rename { display: flex; gap: 8px; padding: 8px 16px; }
-.project-tab-rename input { border: 1px solid var(--fg); padding: 4px; }
+/* Chapter tabs above the compiled copy of a folder */
+.project-tabs-wrap { flex-shrink:0; padding:7px 0; border:0; background:transparent!important; }
+.project-tabs { display:flex; align-items:center; gap:7px; padding:0 4px; overflow-x:auto; }
+.project-tabs button { flex-shrink:0; max-width:240px; padding:6px 12px; border:1px solid var(--line); border-radius:20px; overflow:hidden; font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
+.mono-root .project-tabs button[aria-selected='true'] { background:var(--bg); color:var(--accent); border-color:var(--line); box-shadow:0 2px 8px #00000009; }
+:root[data-theme='dark'] .mono-root .project-tabs button[aria-selected='true'] { background:#262626; box-shadow:none; }
+@media(min-width:1100px) {
+  .mono-root .project-tabs-wrap { min-height:40px; }
+  .mono-root .project-tabs { margin-right:375px; }
+}
+.project-tab-options { max-height:240px; margin-bottom:10px; padding:8px 16px; border:var(--rule); border-radius:12px; background:var(--bg); overflow:auto; font-size:12px; }
+.project-tab-options p, .project-compilation-note { padding:4px 12px; font-size:12px; opacity:.75; }
+.project-tab-option { display:flex; align-items:center; gap:12px; padding:5px 0; }
+.project-tab-option label { display:flex; align-items:center; gap:6px; }
+.project-tab-option label:first-child { flex:1; }
+.project-tab-option button { padding:5px; border:1px solid var(--line); }
+.project-tab-option button:disabled { opacity:.3; }
+.project-tab-rename { display:flex; gap:8px; padding:8px 16px; }
+.project-tab-rename input { padding:4px; border:1px solid var(--fg); }
 
-:root[data-theme='dark'] {
-  --ink:#f2f2f2; --paper:#101010;
-}
-.mono-root :is(.btn,.studio-ribbon-tool,
-  .project-tabs button,.mono-command-results button) {
-  transition:color 160ms ease,background-color 160ms ease,border-color 160ms ease,box-shadow 160ms ease;
-}
-:root[data-theme='dark'] .mono-root .btn:not(.btn--ghost):hover:not(:disabled) {
-  border-color:#505050; box-shadow:inset 0 1px 0 #ffffff10,0 3px 10px #00000033;
-}
-:root[data-theme='dark'] .project-tabs-wrap {
-  background:linear-gradient(180deg,#151515,#0d0d0d);
-}
-:root[data-theme='dark'] .project-tabs button[aria-selected='true'] {
-  color:#111111; background:linear-gradient(180deg,#f5f5f5,#d9d9d9);
-  box-shadow:0 2px 6px #00000033;
-}
-/* Preserve the repeating page layer and its gaps instead of painting over it. */
+:root[data-theme='dark'] { --ink:#f2f2f2; --paper:#101010; }
+.mono-root :is(.btn,.studio-ribbon-tool,.project-tabs button,.mono-command-results button) { transition:color 160ms ease,background-color 160ms ease,border-color 160ms ease,box-shadow 160ms ease; }
+:root[data-theme='dark'] .mono-root .btn:not(.btn--ghost):hover:not(:disabled) { border-color:#505050; box-shadow:inset 0 1px 0 #ffffff10,0 3px 10px #00000033; }
 
-.mono-shell { position:relative; }
-.project-tabs-wrap { border:0; background:transparent!important; }
-.project-tabs { padding:0 4px; gap:7px; }
-.project-tabs button { border-radius:20px; }
-.project-tab-options { border:var(--rule); border-radius:12px; background:var(--bg); margin-bottom:10px; }
-/* All six original ribbon tabs and their tools remain, now in a control desk. */
 .mono-root .studio-paper { padding-top:55px; }
-.mono-root .ProseMirror .tiptap-mathematics-render[data-type='block-math'] { border-radius:13px; }
 .mono-root .studio-pdf-canvas { padding:20px; }
-.mono-root .studio-menu { overflow:auto; }
-
-/* Compact mode controls stay above the document. */
-
-/* Spend vertical space on the document. */
-.project-tabs button { padding:6px 12px; }
-
-/* Share the document-tabs row on wide screens instead of adding another row. */
-@media(min-width:1100px){
- .mono-root .project-tabs-wrap { min-height:40px; }
-}
-@media(min-width:1100px){
- .mono-root .project-tabs-wrap { padding-right:0; }
- .mono-root .project-tabs { margin-right:375px; }
-}
-/* Notices keep their own readable row, including imported-source trust checks. */
-
-/* Menus follow their trigger, even when the toolbar wraps or the window shrinks. */
-.mono-root .studio-menu { max-width:min(300px,calc(100vw - 16px)); max-height:calc(100dvh - 16px); }
-
 .mono-root .studio-inline-tools { gap:5px; }
 .mono-root .studio-inline-tools .noir-inline-close { margin-left:auto; padding:0 6px; border-radius:7px; }
-/* Dialog contents must shrink and scroll when the available height is small. */
-
-/* Monochrome workspace: white and black themes, with grayscale visual hierarchy. */
-.project-tabs-wrap { padding:7px 0; }
-.project-tabs button { font-size:11px; }
-.mono-root .project-tabs button[aria-selected='true'] { background:var(--bg); color:var(--accent); border-color:var(--line); box-shadow:0 2px 8px #00000009; }
-.mono-root .studio-panel-foot { min-height:33px; }
 .mono-root .studio-panel-status[data-tone='ready'] { color:var(--good); }
 .mono-root .studio-panel-status[data-tone='error'] { color:var(--bad); }
 .mono-root .studio-panel-status[data-tone='busy'] { color:var(--accent); }
 .mono-root .studio-empty>span { max-width:290px; line-height:1.8; }
-:root[data-theme='dark'] .mono-root .project-tabs button[aria-selected='true'] { color:var(--accent); background:#262626; box-shadow:none; }
-/* Keep mode placement aligned with the taller document header. */
 
-/* Folder tree, "Mới" button and File menu (Google Docs / Drive style). */
-
+/* Menus follow their trigger, even when the toolbar wraps or the window shrinks. */
+.mono-root .studio-menu { max-width:min(300px,calc(100vw - 16px)); max-height:calc(100dvh - 16px); overflow:auto; }
 .popover-menu { position:fixed; z-index:400; display:grid; min-width:220px; max-width:320px; max-height:calc(100dvh - 16px); overflow:auto; padding:6px; }
 .popover-menu>button, .popover-menu-confirm button { display:flex; align-items:center; gap:10px; min-height:32px; padding:0 10px; border-radius:7px; font-size:12px; text-align:left; color:inherit; }
 .popover-menu>button>span:not(.popover-menu-icon) { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

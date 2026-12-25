@@ -54,7 +54,7 @@ export const USAGE_FEATURES = [
   { id: 'cv-master', group: 'Tệp', label: 'Thêm CV gốc', names: ['Tạo CV gốc'] },
   { id: 'cv-version', group: 'Tệp', label: 'Tạo bản CV theo vị trí', names: ['Tạo bản'] },
   { id: 'outline-project', group: 'Tệp', label: 'Tạo dự án nhiều chương', names: ['Tạo dự án nhiều chương'] },
-  { id: 'summary', group: 'Tệp', label: 'Bản tổng hợp nhiều chương', selector: '[data-testid="open-summary"], .mono-tree-summary' },
+  { id: 'summary', group: 'Tệp', label: 'Bản tổng hợp nhiều chương', selector: '[data-testid="open-summary"]' },
   { id: 'templates', group: 'Tệp', label: 'Mẫu tài liệu', names: ['Mẫu tài liệu'] },
   { id: 'page-settings', group: 'Tệp', label: 'Thiết lập trang và tác giả', names: ['Thiết lập trang và tác giả', 'Trang & tác giả'] },
   { id: 'assets', group: 'Tệp', label: 'Tệp tài nguyên', names: ['Tệp tài nguyên'] },

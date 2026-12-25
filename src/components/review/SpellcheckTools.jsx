@@ -284,7 +284,7 @@ export default function SpellcheckTools({ editor, sourceView, source, sourceMode
         <button type="button" aria-pressed={dictionaryPanel} onClick={() => setDictionaryPanel(true)}>Từ điển cá nhân ({personal.words.length + projectDictionary.length})</button>
       </div>
       {fieldUndo && <button type="button" className="sheet-outline" disabled={readOnly} onClick={undoField}>Hoàn tác sửa {fieldUndo.kind === 'title' ? 'tiêu đề' : 'Abstract'}</button>}
-      {notice && <p role="status">{notice} <button type="button" className="spellcheck-dismiss" aria-label="Đóng thông báo chính tả" onClick={() => setNotice('')}>×</button></p>}
+      {notice && <p role="status">{notice} <button type="button" aria-label="Đóng thông báo chính tả" onClick={() => setNotice('')}>×</button></p>}
       <section className="spellcheck-panel" aria-label={dictionaryPanel ? 'Từ điển cá nhân ' + language : 'Danh sách lỗi chính tả'}>
       {dictionaryPanel ? <>
         <div className="drawer-row"><span>Phạm vi</span><ToggleChoice label="Phạm vi thuật ngữ" value={dictionaryScope} disabled={readOnly} options={[["personal", "Cá nhân"], ["project", "Dự án"]]} onChange={setDictionaryScope} /></div>

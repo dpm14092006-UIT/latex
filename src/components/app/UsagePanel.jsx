@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import ToggleChoice from '../shared/ToggleChoice.jsx'
-import { readUsage, resetUsage, usageReport, usageText } from '../../services/usage/UsageMeter.js'
-
-const formatDate = time => new Date(time).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
+import { formatDate, readUsage, resetUsage, usageReport, usageText } from '../../services/usage/UsageMeter.js'
 
 export default function UsagePanel() {
   const [usage, setUsage] = useState(() => readUsage())

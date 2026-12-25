@@ -14,7 +14,7 @@ function Words({ text, maths, display }) {
 
 // One paragraph of one version. `parts` marks the changed words; without them the whole line is of one kind.
 function Line({ line, parts, tone, maths }) {
-  if (!line) return <div className="history-cell is-empty" />
+  if (!line) return <div className="history-cell" />
   const Whole = TAGS[tone]
   const words = text => <Words text={text} maths={maths} display={line.kind === 'math'} />
   return <div className="history-cell" data-kind={line.kind} data-level={line.level} data-tone={tone}>

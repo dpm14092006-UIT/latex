@@ -48,7 +48,7 @@ export function AiSettingsPanel() {
   </div>
 }
 
-// Controlled by the tool rail: `open` shows the drawer, `onOpenChange(false)` closes it.
+// Controlled by the app shell: `open` shows the drawer, `onOpenChange(false)` closes it.
 export default function AiTools({ editor, sourceView, sourceMode, compileError, source, onSettings, readOnly, onOpenSettings, open = false, onOpenChange, onBusyChange }) {
   const onOpenChangeRef = useRef(onOpenChange)
   useEffect(() => { onOpenChangeRef.current = onOpenChange })
@@ -60,7 +60,7 @@ export default function AiTools({ editor, sourceView, sourceMode, compileError, 
   const available = Boolean(ai())
   const onBusyChangeRef = useRef(onBusyChange)
   useEffect(() => { onBusyChangeRef.current = onBusyChange })
-  // Report in the same update as the local state so the tool rail locks before the request leaves.
+  // Report in the same update as the local state so the shell locks before the request leaves.
   const updateBusy = value => { setBusy(value); onBusyChangeRef.current?.(value) }
   useEffect(() => () => onBusyChangeRef.current?.(false), [])
 

@@ -35,7 +35,7 @@ export function usageReport({ features }) {
   return { used: rows.filter(row => row.count).sort((a, b) => b.count - a.count || b.last - a.last), unused: rows.filter(row => !row.count) }
 }
 
-const formatDate = time => new Date(time).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
+export const formatDate = time => new Date(time).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
 /** Plain text for the clipboard, one tab-separated line per feature. */
 export function usageText(usage) {

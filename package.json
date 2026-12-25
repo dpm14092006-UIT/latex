@@ -62,8 +62,6 @@
     "test:bench": "npm run backend:build && node tests/benchmarks/bench-compile.mjs",
     "test:excel": "node --test tests/integration/excel-document.test.mjs",
     "setup:tex": "node packaging/mac/setup-tex.mjs",
-    "test:mac": "node --test tests/electron/platform/environment-mac.test.cjs",
-    "test:win": "node --test tests/electron/platform/environment-win.test.cjs",
     "test:packaged:mac": "node packaging/mac/mac-packaged-smoke.mjs",
     "test:dark-text": "node scripts/build-desktop.mjs && node tests/desktop/dark-text-pdf-desktop.mjs",
     "test:pdf-restore": "node scripts/build-desktop.mjs && node tests/desktop/pdf-restore-desktop.mjs",

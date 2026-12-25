@@ -92,7 +92,7 @@ export function FormulaDialog({
       </div>}
       <button type="button" className="sheet-primary" disabled={!canInsert} title={formatShortcut('Ctrl+Enter')} onClick={onInsert}>{editing ? 'Lưu công thức' : 'Chèn công thức'}</button>
     </>}>
-      <div className="dialog-tabs is-inside" role="group" aria-label="Cách nhập">
+      <div className="dialog-tabs" role="group" aria-label="Cách nhập">
         {INPUT_MODES.map(([mode, label]) => <button type="button" key={mode} aria-pressed={inputMode === mode} onClick={() => chooseMode(mode)}>{label}</button>)}
       </div>
       {recognitionActive && <>

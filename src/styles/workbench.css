@@ -1,10 +1,7 @@
-/* Workbench layout (0.7): one title bar with menus, nav | draft | PDF | tool rail, one status bar.
-   Loaded last so it overrides the older theme layers. */
+/* Toolbar, split view and the drawers beside the draft. Overrides shell.css. */
 .mono-root .mono-shell { flex:1; min-height:0; display:flex; flex-direction:column; }
 
-/* Title bar */
-
-/* Toolbar: a single row instead of the old ribbon tabs */
+/* Toolbar: one row */
 .mono-root .doc-toolbar.studio-ribbon-panel { display:flex; align-items:center; flex-wrap:nowrap; gap:2px; overflow-x:auto; }
 .mono-root .doc-toolbar .studio-ribbon-group { display:flex; align-items:center; gap:1px; flex:0 0 auto; }
 .mono-root .doc-toolbar .studio-ribbon-tool { padding:0 6px; border:0; gap:5px; }
@@ -22,7 +19,6 @@
 .pdf-mode { display:inline-flex; align-items:center; gap:4px; height:28px; padding:0 8px; border-radius:7px; color:var(--muted); font-size:12px; white-space:nowrap; }
 .pdf-mode:hover,.pdf-mode[aria-expanded='true'] { background:var(--soft); color:var(--fg); }
 
-/* Left navigation panel */
 
 /* Drawers beside the draft: spelling, notes, AI */
 .mono-root .tool-drawer { position:absolute; z-index:30; top:0; right:0; bottom:0; width:min(360px,100%); display:flex; flex-direction:column; gap:16px; max-height:none; overflow:auto; padding:0 20px 20px; border:0; border-left:1px solid var(--line); border-radius:0; background:var(--bg); color:var(--fg); font:13px/20px var(--font-sans); overflow-wrap:anywhere; }
@@ -69,6 +65,5 @@
 .toggle-choice:hover:not(:disabled) .toggle-choice-track { border-color:var(--accent); }
 .toggle-choice:focus-visible .toggle-choice-track { outline:2px solid var(--accent); outline-offset:2px; }
 .toggle-choice-row { display:flex; justify-content:flex-start !important; flex-wrap:wrap; align-items:center; gap:6px 12px; }
-.studio-focus-theme { display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); transition:background-color .15s ease, border-color .15s ease; }
+.studio-focus-theme { display:inline-flex; width:28px !important; height:28px !important; margin-left:auto; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); transition:background-color .15s ease, border-color .15s ease; }
 .studio-focus-theme:hover { border-color:var(--accent); background:var(--soft); }
-.studio-focus-theme { margin-left:auto; width:28px !important; height:28px !important; }
