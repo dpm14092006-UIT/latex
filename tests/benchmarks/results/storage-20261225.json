@@ -1,0 +1,223 @@
+{
+ "measuredAt": "2026-12-25",
+ "engine": {
+  "runtime": {
+   "node": "24.24.0",
+   "electron": "45.8.2",
+   "sqlite": "3.54.1",
+   "platform": "win32"
+  },
+  "data": {
+   "workspaceMB": 15.04,
+   "withoutPicturesMB": 0.46
+  },
+  "save": {
+   "jsonWholeWorkspace": {
+    "median": 225.33,
+    "p95": 952.68,
+    "max": 952.68,
+    "writtenBytes": 15769709
+   },
+   "sqliteBlockPatchFULL": {
+    "median": 0.58,
+    "p95": 0.84,
+    "max": 1.28,
+    "writtenBytes": 16432
+   },
+   "sqliteWholeDocumentFULL": {
+    "median": 2.65,
+    "p95": 4.52,
+    "max": 13.85
+   },
+   "sqliteBlockPatchNORMAL": {
+    "median": 0.08,
+    "p95": 0.29,
+    "max": 3.56,
+    "writtenBytes": 16432
+   },
+   "sqliteWholeDocumentNORMAL": {
+    "median": 2.02,
+    "p95": 2.36,
+    "max": 8.77
+   }
+  },
+  "open": {
+   "jsonWholeWorkspace": {
+    "median": 95.43,
+    "p95": 109.23,
+    "max": 109.23
+   },
+   "sqliteListAndActive": {
+    "median": 6.08,
+    "p95": 6.82,
+    "max": 9.25
+   }
+  },
+  "saveVersion": {
+   "median": 2.59,
+   "p95": 2.98,
+   "max": 3.54
+  },
+  "history": {
+   "versions": 41,
+   "json": {
+    "median": 3515.19,
+    "p95": 3804.24,
+    "max": 3804.24,
+    "storedMB": 616.61
+   },
+   "sqlite": {
+    "median": 35.81,
+    "p95": 58.39,
+    "max": 58.39,
+    "storedMB": 0.12
+   }
+  },
+  "pictures": {
+   "database4096": {
+    "addOne": {
+     "median": 3.96,
+     "p95": 36.47,
+     "max": 41.22
+    },
+    "readOne": {
+     "median": 0.81,
+     "p95": 1,
+     "max": 2.14
+    }
+   },
+   "database8192": {
+    "addOne": {
+     "median": 3.06,
+     "p95": 9.79,
+     "max": 50.02
+    },
+    "readOne": {
+     "median": 0.54,
+     "p95": 0.66,
+     "max": 0.81
+    }
+   },
+   "database16384": {
+    "addOne": {
+     "median": 2.69,
+     "p95": 12.73,
+     "max": 12.74
+    },
+    "readOne": {
+     "median": 0.49,
+     "p95": 0.77,
+     "max": 10.4
+    }
+   },
+   "files": {
+    "addOne": {
+     "median": 4.44,
+     "p95": 15.05,
+     "max": 15.54
+    },
+    "readOne": {
+     "median": 0.81,
+     "p95": 1.02,
+     "max": 2.93
+    }
+   },
+   "hashOne": {
+    "median": 0.32,
+    "p95": 0.39,
+    "max": 0.88
+   }
+  },
+  "copyDatabase": {
+   "median": 86.12,
+   "p95": 91.75,
+   "max": 91.75,
+   "sizeMB": 11.09
+  },
+  "quickCheck": {
+   "median": 10.85,
+   "p95": 11.82,
+   "max": 11.82
+  },
+  "search": {
+   "unicode61FindsDStroke": false,
+   "unicode61FindsOtherMarks": true,
+   "build": {
+    "median": 820.85,
+    "p95": 820.85,
+    "max": 820.85
+   },
+   "query": {
+    "median": 1.05,
+    "p95": 4.29,
+    "max": 4.49
+   },
+   "scanEveryBlock": {
+    "median": 4.67,
+    "p95": 5.15,
+    "max": 5.15
+   }
+  },
+  "prepare": {
+   "blocks350": {
+    "wholeDocument": {
+     "median": 0.71,
+     "p95": 1.58,
+     "max": 1.92
+    },
+    "changedBlocks": {
+     "median": 0.01,
+     "p95": 0.12,
+     "max": 0.77
+    },
+    "patchBytes": 443
+   },
+   "blocks3000": {
+    "wholeDocument": {
+     "median": 8.11,
+     "p95": 12.39,
+     "max": 14.29
+    },
+    "changedBlocks": {
+     "median": 0.06,
+     "p95": 0.15,
+     "max": 0.18
+    },
+    "patchBytes": 450
+   },
+   "blocks10000": {
+    "wholeDocument": {
+     "median": 31.05,
+     "p95": 40.28,
+     "max": 41.78
+    },
+    "changedBlocks": {
+     "median": 0.12,
+     "p95": 0.14,
+     "max": 0.18
+    },
+    "patchBytes": 449
+   }
+  }
+ },
+ "messages": {
+  "electron": "45.8.2",
+  "sqlite": "3.54.1",
+  "workspaceMB": 15.07,
+  "wholeWorkspace": {
+   "pageBlockedMs": 25.2,
+   "mainBlockedMs": 111.72,
+   "totalMs": 294.8
+  },
+  "patchThroughMain": {
+   "pageBlockedMs": 0,
+   "mainBlockedMs": 0,
+   "totalMs": 1.2
+  },
+  "patchToUtility": {
+   "pageBlockedMs": 0.1,
+   "mainBlockedMs": 0,
+   "totalMs": 1.3
+  }
+ }
+}
