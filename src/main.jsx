@@ -35,6 +35,7 @@ import { isChaptered } from './services/document/References.js'
 import { automaticNumbers } from './editor/HeadingNumbers.js'
 import { LocalDocumentStore } from './services/workspace/LocalDocumentStore.js'
 import { createTask, loadWorkspace, makeId as createTemplateId, updateWorkspaceTask, updateWorkspaceProject, editWorkspace, sanitizeWorkspace, documentTasks } from './services/workspace/WorkspaceData.js'
+import { openStored } from './services/workspace/StoredFiles.js'
 import { editWorkspaceTasks } from './services/workspace/WorkspaceBulkEdit.js'
 import { LatexCompiler } from './services/latex/LatexCompiler.js'
 import { useDocumentAssets } from './hooks/editor/useDocumentAssets.js'
@@ -98,7 +99,7 @@ function App({ initialWorkspace }) {
   if (!storeRef.current) storeRef.current = new LocalDocumentStore(window.localStorage)
   const store = storeRef.current
   const restoredWorkspace = initialWorkspace?.version === 1 ? initialWorkspace : null
-  const [workspace, setWorkspace] = useState(() => loadWorkspace(store, restoredWorkspace))
+  const [workspace, setWorkspace] = useState(() => loadWorkspace(store, restoredWorkspace, Boolean(restoredWorkspace?.projects)))
   const workspaceRef = useRef(workspace)
   const activeProject = workspace.projects.find(project => project.id === workspace.activeProjectId) || workspace.projects[0]
   // CVs are hand-written LaTeX: the draft never replaces or renames them.
@@ -449,7 +450,7 @@ function App({ initialWorkspace }) {
     // Importing the old source replaces editor content. Preserve subsequent
     // draft edits in the original and keep the copy out of project exports.
     const copy = createTask(`${title.slice(0, 136)} (khôi phục LaTeX)`, editor ? editorSnapshot(editor) : docData)
-    addImportedDocument({
+    void addImportedDocument({
       ...copy, sourceDraft, sourceEdited: true, sourceTrusted: false,
       assets, settings, activeDocumentTemplateId, includeInCompilation: false,
     })
@@ -791,7 +792,7 @@ function App({ initialWorkspace }) {
   const runHomeAction = (action, projectId, taskId, name) => runFileAction(() => workspaceAction(action, projectId, taskId, name))
   const restoreDocumentCopy = async task => {
     const fresh = createTask(`${task.title || 'Chưa đặt tên'} (khôi phục)`, task.document)
-    addImportedDocument({ ...structuredClone(task), id: fresh.id, title: fresh.title, document: fresh.document, updatedAt: Date.now(), sourceTrusted: false }, cvMode)
+    await addImportedDocument({ ...structuredClone(task), id: fresh.id, title: fresh.title, document: fresh.document, updatedAt: Date.now(), sourceTrusted: false }, cvMode)
     setManagerOpen(false); setManagerContext(null)
     setWorkspaceNotice(`Đã khôi phục “${fresh.title}” thành tài liệu mới trong thư mục đang mở.`)
   }
@@ -971,7 +972,7 @@ function App({ initialWorkspace }) {
             onAssets: summaryMode ? () => {} : updateAssets,
             onSnapshot: snapshotWorkspace,
             onRestore: async id => {
-              const backup = await window.desktopAPI.readBackup(id)
+              const backup = openStored(await window.desktopAPI.readBackup(id))
               const valid = sanitizeWorkspace(backup)
               if (!valid) throw new Error('Bản khôi phục không hợp lệ.')
               await appendIncoming({ ...backup, ...valid })
@@ -1021,10 +1022,12 @@ if (import.meta.hot) import.meta.hot.data.reactRoot = reactRoot
 async function startApp() {
   let initialWorkspace = null
   try {
-    initialWorkspace = await window.desktopAPI?.loadWorkspace?.() ?? null
+    initialWorkspace = openStored(await window.desktopAPI?.loadWorkspace?.()) ?? null
     if (initialWorkspace?.projects) {
       const valid = sanitizeWorkspace(initialWorkspace)
       if (!valid || valid.projects.length !== initialWorkspace.projects.length || valid.projects.some((project, index) => project.tasks.length !== initialWorkspace.projects[index].tasks.length)) throw new Error('Không gian làm việc có tài liệu không hợp lệ. Hãy giữ tệp hiện tại và khôi phục từ thư mục backups.')
+      // One copy of every document in memory, not the text as read and as checked.
+      initialWorkspace = { ...initialWorkspace, ...valid }
     }
   }
   catch (error) { reactRoot.render(<div className="p-8"><h1>Không thể khôi phục dữ liệu</h1><p>{error.message}</p><p>Ứng dụng đã dừng ghi dữ liệu để giữ nguyên tệp hiện có. Kiểm tra thư mục dữ liệu và các tệp trong backups trước khi mở lại.</p><button type="button" onClick={() => window.location.reload()}>Thử mở lại</button></div>); return }

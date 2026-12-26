@@ -8,7 +8,7 @@ module.exports = {
   ...pkg.build,
   electronFuses: { ...pkg.build.electronFuses, resetAdHocDarwinSignature: true },
   extraResources: [
-    { from: 'build/backend', to: 'backend', filter: ['vietlatex-backend'] },
+    { from: 'build/backend', to: 'backend', filter: ['vietlatex-backend', 'vietlatex-store'] },
     { from: 'tools/pandoc', to: 'pandoc', filter: ['**/*', '!**/*.exe'] },
   ],
   mac: {
@@ -20,7 +20,7 @@ module.exports = {
     hardenedRuntime: true,
     entitlements: join(resources, 'entitlements.mac.plist'),
     entitlementsInherit: join(resources, 'entitlements.mac.plist'),
-    x64ArchFiles: 'Contents/Resources/{backend/vietlatex-backend,pandoc/pandoc}',
+    x64ArchFiles: 'Contents/Resources/{backend/vietlatex-backend,backend/vietlatex-store,pandoc/pandoc}',
     sign: join(__dirname, 'sign-mac.cjs'),
     // A configured Developer ID takes precedence; local builds use an ad-hoc signature.
     ...(process.env.CSC_LINK || process.env.CSC_NAME ? {} : { identity: '-' }),

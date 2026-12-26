@@ -173,8 +173,9 @@ export function createProject(name = 'Thư mục mới', task = createTask()) {
   }
 }
 
-export function loadWorkspace(store, restoredWorkspace = null) {
-  const restored = sanitizeWorkspace(restoredWorkspace)
+/** `checked` says that the projects already went through sanitizeWorkspace. */
+export function loadWorkspace(store, restoredWorkspace = null, checked = false) {
+  const restored = checked ? { projects: restoredWorkspace.projects, activeProjectId: restoredWorkspace.activeProjectId } : sanitizeWorkspace(restoredWorkspace)
   const restoredAt = Date.parse(restoredWorkspace?.savedAt || '') || 0
   const canonicalValue = store.readJson(WORKSPACE_STORAGE_KEY, null)
   const fallbackValue = store.readJson('latex-document', null)

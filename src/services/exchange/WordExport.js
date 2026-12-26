@@ -5,6 +5,7 @@ import { tableCaptionText } from '../tables/TableCaptions.js'
 import { tableHeaderRowCount } from '../tables/TableStyles.js'
 import { labelledTargets } from '../document/References.js'
 import { tableNoteContent } from '../tables/TableNoteContent.js'
+import { withFiles } from '../workspace/StoredFiles.js'
 import { WORD_PAGE_BREAK, attr, markWords } from './PandocAst.js'
 
 export function toWordAst(doc, title, settings = {}, templateSource = '') {
@@ -114,6 +115,6 @@ export function toWordAst(doc, title, settings = {}, templateSource = '') {
 }
 export async function writeWord(doc, title, settings, templateSource, fileName = title) {
   if (!window.desktopAPI?.convertWord) throw new Error('Xuất Word hiện dùng trong ứng dụng desktop.')
-  const { bytes } = await window.desktopAPI.convertWord('export', toWordAst(doc, title, settings, templateSource))
+  const { bytes } = await window.desktopAPI.convertWord('export', toWordAst(await withFiles(doc), title, settings, templateSource))
   downloadBlob(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), `${safeFileName(fileName)}.docx`)
 }

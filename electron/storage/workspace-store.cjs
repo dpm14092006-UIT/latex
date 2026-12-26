@@ -123,13 +123,6 @@ function createWorkspaceStore(app) {
   }
   async function backupNow() {
     await mkdir(backupPath, { recursive: true, mode: 0o700 })
-    try {
-      const stamp = fileStamp(await lstat(workspacePath))
-      if (stamp !== knownValid) {
-        await readSnapshot(workspacePath)
-        knownValid = stamp
-      }
-    } catch (error) { if (error.code === 'ENOENT') return null; throw error }
     const id = `snapshot-${Date.now()}-${randomUUID()}.json`
     const destination = join(backupPath, id)
     const temporary = `${destination}.tmp`
@@ -137,12 +130,19 @@ function createWorkspaceStore(app) {
     try {
       // A backup must only appear in the recovery list after its bytes reach
       // disk. Interrupted copies stay invisible instead of looking recoverable.
-      await copyFile(workspacePath, temporary, COPYFILE_EXCL)
-      handle = await open(temporary, 'r+')
-      await handle.chmod(0o600)
-      await handle.sync()
-      await handle.close()
-      handle = null
+      try {
+        const stamp = fileStamp(await lstat(workspacePath))
+        if (stamp !== knownValid) {
+          await readSnapshot(workspacePath)
+          knownValid = stamp
+        }
+        await copyFile(workspacePath, temporary, COPYFILE_EXCL)
+        handle = await open(temporary, 'r+')
+        await handle.chmod(0o600)
+        await handle.sync()
+        await handle.close()
+        handle = null
+      } catch (error) { if (error.code === 'ENOENT') return null; throw error }
       await renameWithRetry(temporary, destination)
       await syncDirectory(backupPath)
     } finally {
@@ -154,6 +154,15 @@ function createWorkspaceStore(app) {
     return { id }
   }
   function backup() { const pending = writes.then(backupNow); writes = pending.catch(() => {}); return pending }
+  // Best effort: a locked or full backups folder must not block saving (and
+  // therefore quitting). Retry it on a later save.
+  async function periodicBackup() {
+    if (Date.now() - lastBackup <= 120_000) return
+    await backupNow().catch(error => {
+      lastBackup = Date.now()
+      if (error.code !== 'ENOENT') console.error('Không tạo được bản sao lưu định kỳ:', error)
+    })
+  }
   async function readBackup(id) {
     if (typeof id !== 'string' || !BACKUP_PATTERN.test(id)) throw new Error('Mã bản sao lưu không hợp lệ.')
     return writes.then(() => readSnapshot(join(backupPath, id)))
@@ -241,14 +250,7 @@ function createWorkspaceStore(app) {
 
     const write = writes.then(async () => {
       await mkdir(app.getPath('userData'), { recursive: true })
-      // The periodic backup is best effort: a locked or full backups folder must
-      // not block saving (and therefore quitting). Retry it on a later save.
-      if (Date.now() - lastBackup > 120_000) {
-        await backupNow().catch(error => {
-          lastBackup = Date.now()
-          if (error.code !== 'ENOENT') console.error('Không tạo được bản sao lưu định kỳ:', error)
-        })
-      }
+      await periodicBackup()
       const temporaryPath = `${workspacePath}.${process.pid}.${randomUUID()}.tmp`
       let handle
       try {

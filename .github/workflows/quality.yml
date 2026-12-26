@@ -103,6 +103,7 @@ jobs:
       - run: npm run test:headings
       - run: npm run test:dark-text
       - run: npm run test:pdf-restore
+      - run: npm run test:pictures:desktop
       - run: npm run test:preview-layout
       - name: Build universal Mac test installer
         if: github.event_name == 'workflow_dispatch' && !inputs.ref

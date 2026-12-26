@@ -55,3 +55,20 @@ test('renderer protocol converts missing build files into a generic 404', async 
   assert.equal(response.status, 404)
   assert.equal(await response.text(), 'Not found')
 })
+
+test('renderer protocol serves pictures by hash and nothing else from the store', async () => {
+  const asked = []
+  const handler = createRendererProtocolHandler({
+    distDir,
+    fetchFile: async () => new Response('page'),
+    readPicture: async hash => { asked.push(hash); return hash.startsWith('a') ? { mediaType: 'image/png', bytes: Buffer.from('ảnh') } : hash.startsWith('b') ? { mediaType: 'text/html', bytes: Buffer.from('<script>') } : null },
+  })
+  const get = path => handler({ method: 'GET', url: `${APP_SCHEME}//bundle/picture/${path}` })
+  const picture = await get('a'.repeat(64))
+  assert.equal(picture.headers.get('Content-Type'), 'image/png')
+  assert.equal(await picture.text(), 'ảnh')
+  assert.equal((await get('b'.repeat(64))).status, 404)
+  assert.equal((await get('c'.repeat(64))).status, 404)
+  assert.equal(await (await get('a'.repeat(63))).text(), 'page')
+  assert.equal(asked.length, 3)
+})

@@ -28,11 +28,11 @@ export default defineConfig([
     },
   },
   {
-    files: ['{electron,packaging,scripts,tests}/**/*.{js,cjs,mjs}', 'vite.config.js'],
+    files: ['{electron,packaging,scripts,tests}/**/*.{js,cjs,mjs}', 'rust/bench/**/*.mjs', 'vite.config.js'],
     languageOptions: { globals: globals.node },
   },
   {
-    files: ['tests/desktop/desktop-smoke.mjs', 'tests/ui/sheet-ui.mjs', 'tests/desktop/quit-failure-desktop.mjs', 'tests/ui/spellcheck-ui.mjs', 'tests/desktop/spellcheck-desktop.mjs'],
+    files: ['tests/desktop/desktop-smoke.mjs', 'tests/ui/sheet-ui.mjs', 'tests/desktop/quit-failure-desktop.mjs', 'tests/ui/spellcheck-ui.mjs', 'tests/desktop/spellcheck-desktop.mjs', 'tests/benchmarks/workspace-desktop-bench.mjs'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {

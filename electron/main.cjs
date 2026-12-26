@@ -4,7 +4,9 @@ const { basename, isAbsolute, join, resolve } = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { APP_HOST, APP_SCHEME, createRendererProtocolHandler, isTrustedDevRendererUrl } = require('./app/app-protocol.cjs')
 const { createWorkspaceStore } = require('./storage/workspace-store.cjs')
-const { createRecoveryJournal, hasTransientWorkspaceReadFailure } = require('./storage/recovery-journal.cjs')
+const { createWorkspaceDatabase } = require('./storage/workspace-database.cjs')
+const { createDatabaseClient } = require('./storage/database-client.cjs')
+const { createRecoveryJournal } = require('./storage/recovery-journal.cjs')
 const { writePdfFile } = require('./documents/pdf-file.cjs')
 const { createSpellcheckStore } = require('./storage/spellcheck-store.cjs')
 const { createGemini } = require('./integrations/gemini.cjs')
@@ -22,7 +24,7 @@ ignoreClosedLogOutput()
 
 protocol.registerSchemesAsPrivileged([{
   scheme: APP_SCHEME.slice(0, -1),
-  privileges: { standard: true, secure: true, supportFetchAPI: true },
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
 }])
 
 const RENDERER_URL = process.env.ELECTRON_RENDERER_URL || 'http://127.0.0.1:5176'
@@ -32,7 +34,7 @@ const usesBuiltRenderer = () => app.isPackaged || !process.env.ELECTRON_RENDERER
 let mainWindow
 const compileControllers = new Map()
 let workspaceStore
-let recoveryJournal
+let workspaceDatabase
 let spellcheckStore
 let gemini
 let backend
@@ -136,6 +138,9 @@ function registerRendererProtocol() {
   protocol.handle(APP_SCHEME.slice(0, -1), createRendererProtocolHandler({
     distDir: DESKTOP_DIST,
     fetchFile: filePath => net.fetch(pathToFileURL(filePath).href),
+    readPicture: async hash => workspaceDatabase?.readFile(hash),
+    // The development page has another origin.
+    pageOrigin: usesBuiltRenderer() ? '' : new URL(RENDERER_URL).origin,
   }))
 }
 
@@ -189,7 +194,7 @@ async function shutdownApplication() {
     await closeMainWindow()
     // Wait for queued workspace writes (a save can arrive after the close flush)
     // and stop every service even if one of them fails.
-    const results = await Promise.allSettled([workspaceStore?.whenIdle(), recoveryJournal?.whenIdle(), spellcheckStore?.whenIdle(), gemini?.whenIdle(), pdfEngine?.whenIdle(), backend?.stop()])
+    const results = await Promise.allSettled([workspaceDatabase?.close(), spellcheckStore?.whenIdle(), gemini?.whenIdle(), pdfEngine?.whenIdle(), backend?.stop()])
     for (const result of results) if (result.status === 'rejected') console.error('Không thể dừng dịch vụ sạch sẽ:', result.reason)
   }).finally(() => {
     allowApplicationQuit = true
@@ -218,7 +223,7 @@ function registerNativeActions() {
     if (!page) throw new Error('Trang phát hành không hợp lệ.')
     return shell.openExternal(page)
   })
-  ipcMain.handle('workspace:backups', event => { assertTrustedSender(event); return workspaceStore.listBackups() })
+  ipcMain.handle('workspace:backups', event => { assertTrustedSender(event); return workspaceDatabase.listBackups() })
   ipcMain.handle('spellcheck:load', event => { assertTrustedSender(event); return spellcheckStore.load() })
   const aiAction = action => async (event, ...args) => { assertTrustedSender(event); if (!gemini) throw new Error('Trợ lý AI chưa sẵn sàng.'); return gemini[action](...args) }
   ipcMain.handle('references:zotero', (event, args) => { assertTrustedSender(event); return searchZotero(args) })
@@ -230,9 +235,11 @@ function registerNativeActions() {
     for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send('spellcheck:changed', result)
     return result
   })
-  ipcMain.handle('workspace:backup', event => { assertTrustedSender(event); return workspaceStore.backup() })
-  ipcMain.handle('workspace:pin-backup', (event, id, pinned) => { assertTrustedSender(event); return workspaceStore.setPinned(id, pinned) })
-  ipcMain.handle('workspace:read-backup', (event, id) => { assertTrustedSender(event); return workspaceStore.readBackup(id) })
+  ipcMain.handle('workspace:backup', event => { assertTrustedSender(event); return workspaceDatabase.backup() })
+  ipcMain.handle('workspace:pin-backup', (event, id, pinned) => { assertTrustedSender(event); return workspaceDatabase.setPinned(id, pinned) })
+  ipcMain.handle('workspace:label-backup', (event, id, label) => { assertTrustedSender(event); return workspaceDatabase.setLabel(id, label) })
+  ipcMain.handle('workspace:read-backup', (event, id) => { assertTrustedSender(event); return workspaceDatabase.readBackup(id) })
+  ipcMain.handle('workspace:document-history', (event, id, title) => { assertTrustedSender(event); return workspaceDatabase.documentHistory(id, title) })
   ipcMain.handle('system:environment', async event => {
     assertTrustedSender(event)
     return { ...await (await getBackend()).environment(), version: app.getVersion(), platform: process.platform }
@@ -248,25 +255,32 @@ function registerNativeActions() {
   })
   ipcMain.handle('workspace:load', async event => {
     assertTrustedSender(event)
-    let workspace
-    try { workspace = await workspaceStore.load() } catch (error) {
-      if (hasTransientWorkspaceReadFailure(error)) throw error
-      const recovered = await recoveryJournal?.recover(null)
-      if (!recovered) throw error
-      return { ...recovered, recoveryMessage: `${recovered.recoveryMessage} Bản dữ liệu chính không đọc được và được giữ nguyên để kiểm tra.` }
-    }
-    const current = recoveryJournal ? await recoveryJournal.recover(workspace) : workspace
+    const asked = performance.now()
+    const current = await workspaceDatabase.load()
+    if (startupTrace) console.log(`[startup] workspace-load=${Math.round(performance.now() - asked)}ms at=${Math.round(process.uptime() * 1000)}ms`)
     followTheme(current)
-    if (Array.isArray(current?.projects)) {
-      void pdfCache?.retain(current.projects.flatMap(project => (project?.tasks ?? []).map(task => task?.id)))
+    const documents = current?.documents ?? current?.projects?.flatMap?.(project => (project?.tasks ?? []).map(task => task?.id))
+    if (documents) {
+      void pdfCache?.retain(documents)
         .catch(error => console.error('Không dọn được PDF của tài liệu đã xóa:', error))
     }
     return current
   })
-  ipcMain.handle('workspace:save', async (event, workspace) => {
+  ipcMain.handle('workspace:save', async (event, text, { whole, theme } = {}) => {
     assertTrustedSender(event)
-    followTheme(workspace)
-    return recoveryJournal.save(workspace, value => workspaceStore.save(value))
+    if (typeof text !== 'string') throw new Error('Dữ liệu tiến trình không hợp lệ.')
+    followTheme({ theme })
+    return workspaceDatabase.save(text, whole === true)
+  })
+  ipcMain.handle('files:read', async (event, hash) => {
+    assertTrustedSender(event)
+    const file = await workspaceDatabase.readFile(String(hash))
+    return file && { mediaType: file.mediaType, data: file.bytes.toString('base64') }
+  })
+  ipcMain.handle('files:store', (event, bytes) => {
+    assertTrustedSender(event)
+    if (!(bytes instanceof Uint8Array)) throw new Error('Dữ liệu tệp không hợp lệ.')
+    return workspaceDatabase.storeFile(bytes)
   })
   // ipcMain.on listeners have no caller to reject to: throwing here would be an
   // uncaught exception in the main process, so untrusted messages are ignored.
@@ -288,7 +302,8 @@ function registerNativeActions() {
     compileControllers.set(id, controller)
     const traceStarted = startupTrace ? performance.now() : 0
     try {
-      const pdf = await (await getBackend()).compileLatex(latex, images, id, assets, fresh === true, controller.signal)
+      const readFile = async hash => (await workspaceDatabase.readFile(hash))?.bytes
+      const pdf = await (await getBackend()).compileLatex(latex, images, id, assets, fresh === true, controller.signal, readFile)
       if (startupTrace) console.log(`[compile] at=${Math.round(process.uptime() * 1000)}ms took=${Math.round(performance.now() - traceStarted)}ms latex=${latex?.length || 0} pdf=${pdf?.byteLength || pdf?.length || 0} fresh=${fresh === true}`)
       return { ok: true, pdf, layout: pdf.layout }
     } catch (error) {
@@ -434,8 +449,8 @@ async function createMainWindow() {
   }
 }
 
-function goBackendExecutable() {
-  const executable = process.platform === 'win32' ? 'vietlatex-backend.exe' : 'vietlatex-backend'
+function nativeProgram(name) {
+  const executable = process.platform === 'win32' ? `${name}.exe` : name
   if (app.isPackaged) return join(process.resourcesPath, 'backend', executable)
   return join(app.getAppPath(), 'build', 'backend', executable)
 }
@@ -451,7 +466,7 @@ async function startBackend() {
     })
     return
   }
-  const executable = goBackendExecutable()
+  const executable = nativeProgram('vietlatex-backend')
   if (!existsSync(executable)) {
     throw new Error(`Không tìm thấy backend Go: ${executable}. Hãy chạy npm run backend:build rồi mở lại ứng dụng.`)
   }
@@ -509,7 +524,12 @@ Bạn vẫn có thể soạn thảo; biên dịch PDF sẽ thử khởi động 
       })
       traceStartup('backend-spawned')
       workspaceStore = createWorkspaceStore(app)
-      recoveryJournal = createRecoveryJournal(app)
+      workspaceDatabase = createWorkspaceDatabase({
+        client: createDatabaseClient({ executable: nativeProgram('vietlatex-store'), folder: app.getPath('userData') }),
+        files: workspaceStore,
+        journal: createRecoveryJournal(app),
+      })
+      workspaceDatabase.prepare()
       spellcheckStore = createSpellcheckStore(app.getPath('userData'))
       // Desktop tests point the assistant at a local mock; packaged builds always use Google.
       const testGeminiApi = !app.isPackaged && /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.VIETLATEX_TEST_GEMINI_API || '') ? process.env.VIETLATEX_TEST_GEMINI_API : undefined
@@ -522,7 +542,7 @@ Bạn vẫn có thể soạn thảo; biên dịch PDF sẽ thử khởi động 
         ...(process.env.VIETLATEX_UPDATE_FEED?.startsWith('https://') ? { feedUrl: process.env.VIETLATEX_UPDATE_FEED } : {}),
         onStatus: status => { if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('update:status', status) },
         // Keep a restore point of the final workspace before the app is replaced.
-        beforeInstall: () => workspaceStore.backup().catch(error => { if (error.code !== 'ENOENT') throw error }),
+        beforeInstall: () => workspaceDatabase.backup('before_update'),
       })
       await updater.start({ automatic: app.isPackaged && process.env.VIETLATEX_DISABLE_UPDATE_CHECK !== 'true' })
       traceStartup('updater')

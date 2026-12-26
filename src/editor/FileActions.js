@@ -68,7 +68,7 @@ export function createFileActions({
   const importExcelFile = async file => {
     const { readExcel } = await import('../services/exchange/ExcelDocument.js')
     const result = await readExcel(file)
-    addImportedDocument({ ...createTask(file.name.replace(/\.xlsx$/i, '') || 'Excel', result.document), sourceTrusted: false })
+    await addImportedDocument({ ...createTask(file.name.replace(/\.xlsx$/i, '') || 'Excel', result.document), sourceTrusted: false })
     return 'Đã nhập ' + result.sheets + ' trang tính Excel thành bảng trong tài liệu mới. Chỉ lấy dữ liệu ô hiển thị. ' + result.warnings.join(' ')
   }
   const importPdfFile = async file => {
@@ -86,7 +86,7 @@ export function createFileActions({
     let result
     try { result = await readPdf(file, { engine }) } finally { readingPdf = false; stopProgress?.() }
     if (!result) return 'Đã hủy nhập PDF.'
-    addImportedDocument({ ...createTask(result.title || file.name.replace(/\.pdf$/i, '') || 'PDF', result.document), sourceTrusted: false })
+    await addImportedDocument({ ...createTask(result.title || file.name.replace(/\.pdf$/i, '') || 'PDF', result.document), sourceTrusted: false })
     return 'Đã mở PDF thành bản thảo mới. ' + result.warnings.join(' ')
   }
   const importMarkdownFile = async file => {
@@ -94,7 +94,7 @@ export function createFileActions({
     const result = await readMarkdown(file)
     const { title: name, author, date } = result.metadata
     const task = createTask(name || file.name.replace(/\.(md|markdown)$/i, '') || 'Markdown', result.document)
-    addImportedDocument({ ...task, settings: sanitizeSettings({ ...task.settings, ...(author ? { author } : {}), ...(date ? { date } : {}) }), sourceTrusted: false })
+    await addImportedDocument({ ...task, settings: sanitizeSettings({ ...task.settings, ...(author ? { author } : {}), ...(date ? { date } : {}) }), sourceTrusted: false })
     return 'Đã mở Markdown thành tài liệu mới. ' + result.warnings.join(' ')
   }
   const importTexFile = async file => {
@@ -102,7 +102,7 @@ export function createFileActions({
     const value = (await file.text()).replace(/^\uFEFF/u, '')
     if (!value.trim()) throw new Error('Tệp LaTeX đang trống.')
     if (new TextEncoder().encode(value).length > MAX_LATEX_SOURCE_BYTES) throw new Error('Mã LaTeX vượt quá giới hạn 800 KB.')
-    addImportedDocument({ ...createTask(file.name.replace(/\.tex$/i, '') || 'Mã LaTeX nhập'), sourceDraft: value, sourceEdited: true, sourceTrusted: false })
+    await addImportedDocument({ ...createTask(file.name.replace(/\.tex$/i, '') || 'Mã LaTeX nhập'), sourceDraft: value, sourceEdited: true, sourceTrusted: false })
     return `Đã mở ${file.name} thành tài liệu mới.`
   }
   const exportLatexFile = async () => {

@@ -66,7 +66,7 @@ for (const file of ['electron/storage/spellcheck-store.cjs', 'electron/integrati
 const { stdout: minimumVersion } = await promisify(execFile)('/usr/libexec/PlistBuddy', ['-c', 'Print :LSMinimumSystemVersion', join(app, 'Contents', 'Info.plist')])
 if (minimumVersion.trim() !== config.mac.minimumSystemVersion) throw new Error('Yêu cầu macOS trong Info.plist không khớp cấu hình bộ cài.')
 await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', app])
-for (const binary of [executable, join(resources, 'backend', 'vietlatex-backend'), join(resources, 'pandoc', 'pandoc'), join(resources, 'tex', 'bin', 'universal-darwin', 'xetex'), join(resources, 'tex', 'bin', 'universal-darwin', 'biber')]) {
+for (const binary of [executable, join(resources, 'backend', 'vietlatex-backend'), join(resources, 'backend', 'vietlatex-store'), join(resources, 'pandoc', 'pandoc'), join(resources, 'tex', 'bin', 'universal-darwin', 'xetex'), join(resources, 'tex', 'bin', 'universal-darwin', 'biber')]) {
   for (const arch of ['x86_64', 'arm64']) await run('/usr/bin/lipo', [binary, '-verify_arch', arch])
   await verifyMinimumMacOS(binary)
 }

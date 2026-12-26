@@ -1,0 +1,256 @@
+// Compares the Rust code with the Go code it replaces, on the same input.
+//
+//   node rust/compare/compare.mjs [--cases=20000] [--seed=1]
+//
+// Needs Go, and the Rust release build:
+//   cargo build --release --bins --examples
+import { Buffer } from 'node:buffer'
+import { spawn, spawnSync } from 'node:child_process'
+import console from 'node:console'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { connect } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import process from 'node:process'
+import { createInterface } from 'node:readline'
+import { isDeepStrictEqual } from 'node:util'
+
+const root = resolve(import.meta.dirname, '../..')
+const option = (name, fallback) => Number(process.argv.find((item) => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback)
+const cases = option('cases', 20_000)
+const seed = option('seed', 1)
+const exe = process.platform === 'win32' ? '.exe' : ''
+const work = mkdtempSync(join(tmpdir(), 'vietlatex-compare-'))
+let failures = 0
+
+function fail(what, go, rust) {
+  failures += 1
+  if (failures <= 20) console.error(`DIFFERENT ${what}\n  Go:   ${JSON.stringify(go)}\n  Rust: ${JSON.stringify(rust)}`)
+}
+
+// ---------------------------------------------------------------- functions
+
+let state = seed >>> 0 || 1
+function random(limit) {
+  state ^= state << 13
+  state >>>= 0
+  state ^= state >>> 17
+  state ^= state << 5
+  state >>>= 0
+  return state % limit
+}
+const pick = (items) => items[random(items.length)]
+const many = (limit, make) => Array.from({ length: random(limit) }, make)
+
+const strings = ['""', '"a"', '"Tiếng Việt"', '"e\u0302\u0301"', '"\\u00e1"', '"\\ud83d\\ude00"', '"\\ud83d"', '"\\ude00x"', '"\\ud83d\\u0041"', '"\\ud83d\\ud83d\\ude00"', '"\\n\\/\\\\"', '"\u007f\u2028"', '"\\u0000\\b"']
+const scalars = [...strings, 'null', 'true', 'false', '0', '-0', '-1.5e+3', '1E5']
+const broken = ['"\\x"', '"\\u12"', '"\t"', '01', '-', '1.', '+1', 'nul', 'True', 'NaN']
+const text = () => (random(60) ? pick(strings) : pick(broken))
+const space = () => pick(['', '', '', ' ', '\n', '\t\r', '\u00a0', '\v'].slice(0, random(200) ? 6 : 8))
+function value(depth) {
+  const kind = depth > 4 ? 0 : random(6)
+  if (kind === 4) return `[${space()}${many(4, () => value(depth + 1)).join(',')}${space()}]`
+  if (kind === 5) return object(['a', 'b', 'data', 'filename'], depth + 1)
+  return random(60) ? pick(scalars) : pick(broken)
+}
+function file(depth) {
+  return random(20) ? object(['filename', 'data', 'Data', 'FILENAME', 'x'], depth + 1, (key) => (key === 'x' || !random(30) ? undefined : text())) : random(3) ? 'null' : value(depth + 1)
+}
+function object(keys, depth, special = () => undefined) {
+  const members = many(5, () => {
+    const key = pick(keys)
+    return `${space()}"${key}"${space()}:${space()}${special(key) ?? value(depth)}${space()}`
+  })
+  return `{${members.join(',')}}`
+}
+function request() {
+  // Go lets data of an earlier list with the same key show through; the Rust
+  // version does not, so each list appears at most once.
+  const lists = [pick(['images', 'Images', 'image\u017f']), pick(['assets', 'a\u017fsets'])].filter(() => random(3))
+  const members = [
+    ...many(4, () => { const key = pick(['latex', 'latex', 'LATEX', 'fresh', 'fre\u017fh', 'id', 'x']); return `${space()}"${key}":${key === 'id' || key === 'x' || !random(20) ? value(1) : key.startsWith('fre') ? pick(['true', 'false', 'null']) : text()}` }),
+    ...lists.map((key) => `"${key}"${space()}:${random(20) ? `[${many(4, () => file(1)).join(',')}]` : value(1)}`),
+  ].sort(() => random(3) - 1)
+  return `${space()}${random(15) ? `{${members.join(',')}}` : value(0)}${space()}${random(15) ? '' : pick(['{}', ',', 'x', '1', '"'])}`
+}
+/** Cuts, repeats or changes a few bytes, so broken UTF-8 and syntax appear. */
+function damage(text) {
+  const bytes = Buffer.from(text)
+  if (random(3) || !bytes.length) return bytes
+  for (let count = 1 + random(3); count; count -= 1) bytes[random(bytes.length)] = pick([0x22, 0x5c, 0x7b, 0x7d, 0x5b, 0x5d, 0x2c, 0x3a, 0x00, 0x1f, 0xe1, 0xbb, 0xed, 0xa0, 0xff, 0xf0, 0x20, random(256)])
+  return random(4) ? bytes : bytes.subarray(0, random(bytes.length + 1))
+}
+const origin = () => many(6, () => pick(['http', 'https', 'HTTP', ':', '//', 'localhost', 'LocalHost', '127.0.0.1', '[::1]', '::1', ':80', ':', ':x', '@', '/', '?', '#', '.', 'evil.com', 'null', '%31', ' ', '\u0000', 'ſ', '\\'])).join('')
+const near = () => `${pick(['http://', 'https://', 'HTTP://', 'http:/', 'ftp://'])}${pick(['localhost', 'LOCALHOST', '127.0.0.1', '[::1]', '::1', '127.0.0.01', '[::01]'])}${pick(['', ':', ':1', ':65536', ':0x1', ':-1', '/', ':80/', '?', '.'])}`
+const steps = () => [[random(4), random(5)], ...Array.from({ length: 5 + random(40) }, () => pick([[0, 0], [0, 0], [0, 0], [1, random(12)], [1, random(12)], [2, random(12)], [3, random(5)], [4, 0], [5, 0], random(12) ? [0, 0] : [6, 0]]))]
+
+function questions() {
+  const list = []
+  const ask = (name, input) => list.push([name, Buffer.from(input)])
+  for (const depth of [9_999, 10_000, 10_001]) {
+    ask('compile-request', `${'['.repeat(depth)}${']'.repeat(depth)}`)
+    ask('compile-request', `{"x":${'['.repeat(depth - 1)}${']'.repeat(depth - 1)}}`)
+  }
+  for (let index = 0; index < cases; index += 1) {
+    ask('compile-request', damage(request()))
+    // Sizes around the 64-byte limit both programs use for this question.
+    ask('limited-request', damage(`{"latex":"${'x'.repeat(random(60))}"${random(3) ? '}' : ''}${' '.repeat(random(40))}${random(4) ? '' : 'x'}`))
+    ask('origin', random(2) ? origin() : near())
+  }
+  for (let index = 0; index < cases / 20; index += 1) {
+    ask('error-body', Array.from({ length: 1 + random(20) }, () => String.fromCodePoint(pick([random(0x100), random(0xd800), 0x2028, 0x2029, 0x1f600, 60, 62, 38]))).join(''))
+    ask('durations', JSON.stringify(Array.from({ length: pick([0, 1, 2, 3, 19, 20, 21, 255, 256, 257, 600]) }, () => random(5e9))))
+    ask('queue', JSON.stringify(steps()))
+  }
+  return list
+}
+
+function answers(program, args, input) {
+  return new Promise((done, reject) => {
+    const child = spawn(program, args, { stdio: ['pipe', 'pipe', 'inherit'] })
+    const lines = []
+    createInterface({ input: child.stdout }).on('line', (line) => lines.push(JSON.parse(line)))
+    child.on('error', reject)
+    child.on('close', (code) => (code ? reject(new Error(`${program} ended with ${code}`)) : done(lines)))
+    child.stdin.end(input)
+  })
+}
+
+async function compareFunctions(go, rust) {
+  const list = questions()
+  const input = list.map(([name, bytes]) => `${JSON.stringify([name, bytes.toString('base64')])}\n`).join('')
+  const [want, got] = await Promise.all([answers(go, [], input), answers(rust, [], input)])
+  if (want.length !== list.length || got.length !== list.length) throw new Error('an answer is missing')
+  const summary = {}
+  list.forEach(([name, bytes], index) => {
+    const entry = (summary[name] ??= { cases: 0, accepted: 0, outcomes: new Set() })
+    entry.cases += 1
+    entry.outcomes.add(JSON.stringify(want[index]))
+    if (want[index]) entry.accepted += 1
+    if (!isDeepStrictEqual(want[index], got[index])) fail(`${name} ${JSON.stringify(bytes.toString())}`, want[index], got[index])
+  })
+  for (const [name, { cases: count, accepted, outcomes }] of Object.entries(summary)) console.log(`${name}: ${count} cases, ${accepted} accepted, ${outcomes.size} different answers`)
+}
+
+// --------------------------------------------------------------------- HTTP
+
+const token = 'compare-0123456789abcdef0123456789abcdef'
+
+async function start(program) {
+  const child = spawn(program, ['--listen=127.0.0.1:0'], { env: { ...process.env, VIETLATEX_API_TOKEN: token, VIETLATEX_PARENT_PID: String(process.pid), VIETLATEX_WARM_TEX: 'off' }, stdio: ['ignore', 'pipe', 'ignore'] })
+  const line = await new Promise((done, reject) => {
+    child.on('exit', () => reject(new Error(`${program} did not start`)))
+    createInterface({ input: child.stdout }).once('line', done)
+  })
+  return { child, port: Number(JSON.parse(line).address.split(':').at(-1)), stopped: new Promise((done) => child.on('exit', (code) => done(code))) }
+}
+
+/** Sends exact bytes on a kept connection, as the app does, and returns what matters of the answer. */
+function send(port, head, body = '') {
+  return new Promise((done) => {
+    const socket = connect(port, '127.0.0.1')
+    const parts = []
+    socket.on('data', (part) => {
+      parts.push(part)
+      const text = Buffer.concat(parts)
+      const split = text.indexOf('\r\n\r\n')
+      const length = /\r\ncontent-length: (\d+)/i.exec(text.subarray(0, split).toString())?.[1]
+      if (split > 0 && (head[0].startsWith('HEAD') || text.length >= split + 4 + Number(length))) socket.destroy()
+    })
+    socket.on('error', () => {})
+    socket.on('close', () => {
+      const text = Buffer.concat(parts).toString()
+      const split = text.indexOf('\r\n\r\n')
+      const [status = '', ...lines] = text.slice(0, split).split('\r\n')
+      const headers = Object.fromEntries(lines.map((item) => [item.slice(0, item.indexOf(':')).toLowerCase(), item.slice(item.indexOf(':') + 1).trim()]))
+      const kept = ['content-type', 'content-length', 'cache-control', 'retry-after', 'allow', 'x-content-type-options', 'location']
+      done({ status: status.split(' ')[1], headers: Object.fromEntries(kept.filter((name) => headers[name] !== undefined).map((name) => [name, headers[name]])), body: text.slice(split + 4) })
+    })
+    socket.write(head.join('\r\n') + '\r\n\r\n')
+    socket.write(body)
+  })
+}
+
+const auth = `X-Vietlatex-Token: ${token}`
+const call = (line, body, headers = [auth]) => [line, [`${line} HTTP/1.1`, 'Host: 127.0.0.1', ...headers, ...(body === undefined ? [] : [`Content-Length: ${Buffer.byteLength(body)}`])], body ?? '']
+const chunked = (line, body) => [`${line} (chunked)`, [`${line} HTTP/1.1`, 'Host: 127.0.0.1', auth, 'Transfer-Encoding: chunked'], Buffer.concat([...(body.length ? [Buffer.from(`${Buffer.byteLength(body).toString(16)}\r\n`), Buffer.from(body), Buffer.from('\r\n')] : []), Buffer.from('0\r\n\r\n')])]
+const mib = (count) => Buffer.alloc(count * 1024 * 1024, 0x20)
+
+/** Requests both programs can answer without TeX, Pandoc or the network. */
+const requests = [
+  ...['/', '/api', '/api/', '/api/health/', '/api/Health', '/api/positions/', '/api/positions/a/b', '/api/nothing'].map((path) => call(`GET ${path}`)),
+  ...['GET', 'PUT', 'DELETE', 'HEAD', 'OPTIONS'].flatMap((method) => ['/api/compile', '/api/word/import', '/api/word/export', '/api/markdown/import', '/api/markdown/export', '/api/latex/parse', '/api/doi', '/api/shutdown'].map((path) => call(`${method} ${path}`))),
+  ...['POST', 'PUT', 'DELETE', 'OPTIONS'].flatMap((method) => ['/api/health', '/api/environment', '/api/positions/abc'].map((path) => call(`${method} ${path}`, ''))),
+  call('GET /api/positions/abc'),
+  call(`GET /api/positions/${'0'.repeat(64)}`),
+  call('GET /api/health', undefined, []),
+  call('GET /api/health', undefined, ['X-Vietlatex-Token: ']),
+  call('GET /api/health', undefined, [`${auth}x`]),
+  call('GET /api/health', undefined, ['X-Vietlatex-Token: wrong', auth]),
+  call('GET /api/health', undefined, [auth, 'Origin: http://evil.com']),
+  call('GET /api/health', undefined, ['Origin: null']),
+  call('GET /nothing', undefined, []),
+  call('POST /api/compile', '{}', []),
+  ...['', 'null', '[]', '{', '{}', '{"latex":" \\n\\u00a0\\u2003"}', '{"LATEX":"x","latex":" "}', '{"latex":5}', '{"latex":""} {}', '{"latex":""}x', '{"latex":"","images":{}}', '{"latex":"\\ud800', '\ufeff{}'].flatMap((body) => [call('POST /api/compile', body), chunked('POST /api/compile', body)]),
+  call('POST /api/compile', `{"latex":"${'x'.repeat(800 * 1024 + 1)}"}`),
+  call('POST /api/compile', `{"latex":"${'ế'.repeat(300_000)}"}`),
+  call('POST /api/compile', Buffer.concat([Buffer.from('{}'), mib(56)])),
+  chunked('POST /api/compile', Buffer.concat([Buffer.from('{}'), mib(56)])),
+  chunked('POST /api/compile', Buffer.concat([Buffer.from('{x'), mib(56)])),
+  ...['', '[]', '{', '{"doi":1}', '{"doi":"x"} 1'].map((body) => call('POST /api/doi', body)),
+  call('POST /api/doi', `{"doi":"${'x'.repeat(4096)}"}`),
+  chunked('POST /api/doi', `{"doi":"${'x'.repeat(4096)}"}`),
+  chunked('POST /api/doi', `{} ${' '.repeat(4096)}x`),
+  ...['', '{', '{} {}', '{"a":1,}'].map((body) => call('POST /api/word/export', body)),
+  call('POST /api/word/import', mib(26)),
+  chunked('POST /api/word/import', mib(26)),
+  call('POST /api/markdown/import', mib(33)),
+  call('POST /api/markdown/export', mib(33)),
+  call('POST /api/latex/parse', mib(1)),
+  chunked('POST /api/latex/parse', mib(1)),
+]
+
+async function compareHttp(goProgram, rustProgram) {
+  const [go, rust] = await Promise.all([start(goProgram), start(rustProgram)])
+  try {
+    for (const [name, head, body] of requests) {
+      const [want, got] = await Promise.all([send(go.port, head, body), send(rust.port, head, body)])
+      if (!want.status || !isDeepStrictEqual(want, got)) fail(`${name} ${JSON.stringify(String(body).slice(0, 40))}`, want, got)
+    }
+    const [name, head, body] = call('POST /api/shutdown', '{}')
+    const [want, got] = await Promise.all([send(go.port, head, body), send(rust.port, head, body)])
+    if (!isDeepStrictEqual(want, got)) fail(name, want, got)
+    const codes = await Promise.all([go.stopped, rust.stopped])
+    if (codes[0] !== codes[1]) fail('exit code', ...codes)
+    console.log(`http: ${requests.length + 1} requests`)
+  } finally {
+    go.child.kill()
+    rust.child.kill()
+  }
+}
+
+// ---------------------------------------------------------------------- run
+
+function build(output, target, overlay) {
+  const result = spawnSync('go', ['build', ...(overlay ? ['-overlay', overlay] : []), '-o', output, target], { cwd: join(root, 'backend'), stdio: 'inherit' })
+  if (result.status) throw new Error('the Go build failed')
+  return output
+}
+
+try {
+  // The overlay adds the oracle to the Go build without touching `backend/`.
+  const overlay = join(work, 'overlay.json')
+  writeFileSync(overlay, JSON.stringify({ Replace: {
+    [join(root, 'backend/internal/service/oracle_export.go')]: join(root, 'rust/compare/go/oracle_export.go'),
+    [join(root, 'backend/cmd/vietlatex-oracle/main.go')]: join(root, 'rust/compare/go/main.go'),
+  } }))
+  const goOracle = build(join(work, `oracle${exe}`), './cmd/vietlatex-oracle', overlay)
+  const goBackend = build(join(work, `backend${exe}`), './cmd/vietlatex-backend')
+  const release = join(root, 'rust/target/release')
+  await compareFunctions(goOracle, join(release, `examples/oracle${exe}`))
+  await compareHttp(goBackend, join(release, `vietlatex-backend${exe}`))
+} finally {
+  rmSync(work, { recursive: true, force: true, maxRetries: 5 })
+}
+console.log(failures ? `${failures} differences (seed ${seed})` : `no differences (seed ${seed})`)
+process.exitCode = failures ? 1 : 0

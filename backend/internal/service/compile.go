@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -49,7 +50,9 @@ var (
 
 type encodedAsset struct {
 	Filename string `json:"filename"`
-	Data     string `json:"data"`
+	// Data is base64, or the name of a file sent before: "file:<sha256>".
+	Data   string `json:"data"`
+	stored *storedFile
 }
 
 type compileRequest struct {
@@ -60,9 +63,11 @@ type compileRequest struct {
 	Fresh  bool           `json:"fresh"`
 }
 
+// fileAsset holds the bytes, or the file of the store that has them.
 type fileAsset struct {
 	filename string
 	data     []byte
+	stored   *storedFile
 }
 
 // compileFlight is one XeLaTeX run shared by every request for identical
@@ -79,6 +84,7 @@ type compileFlight struct {
 type latexService struct {
 	queue          *compileQueue
 	cache          *pdfCache
+	files          *fileStore
 	positions      *positionStore
 	seeds          *auxSeedStore
 	controllers    map[uint64]context.CancelFunc
@@ -104,7 +110,7 @@ func newLatexService() *latexService {
 	restrictTexFileAccess()
 	preferTexOnPath()
 	workers := newWorkerController()
-	s := &latexService{queue: newCompileQueue(workers.initial, 8), cache: newPDFCache(), positions: newPositionStore(), seeds: newAuxSeedStore(), controllers: make(map[uint64]context.CancelFunc), flights: make(map[string]*compileFlight), workers: workers, compileTimes: newDurationStats(), stopMaintain: make(chan struct{})}
+	s := &latexService{queue: newCompileQueue(workers.initial, 8), cache: newPDFCache(), files: newFileStore(), positions: newPositionStore(), seeds: newAuxSeedStore(), controllers: make(map[uint64]context.CancelFunc), flights: make(map[string]*compileFlight), workers: workers, compileTimes: newDurationStats(), stopMaintain: make(chan struct{})}
 	s.warm = newWarmPool(currentWarmConfig())
 	s.warm.setWorkerLimit(workers.initial)
 	s.compileFn = s.compileDocument
@@ -164,6 +170,7 @@ func (s *latexService) stats() map[string]any {
 	stats["cacheBytes"] = cacheBytes
 	stats["cacheEntries"] = cacheEntries
 	stats["cacheHits"] = cacheHits
+	stats["fileBytes"], stats["files"] = s.files.stats()
 	seeds, reused := s.seeds.stats()
 	stats["auxSeeds"] = map[string]int{"entries": seeds, "reused": reused}
 	stats["texPasses"] = s.texPasses.Load()
@@ -197,6 +204,7 @@ func (s *latexService) cancelAll() {
 	s.stopOnce.Do(func() { close(s.stopMaintain) })
 	s.warm.close()
 	s.flightWG.Wait()
+	s.files.close()
 }
 
 // start prewarms XeLaTeX only in eager warm mode, then runs the maintenance
@@ -302,6 +310,9 @@ func (s *latexService) compile(parent context.Context, input compileRequest) ([]
 		}
 	}
 
+	if missing := s.files.attach(input.Images, input.Assets); len(missing) > 0 {
+		return nil, missingFilesError(missing)
+	}
 	images, err := validateImages(input.Images)
 	if err != nil {
 		return nil, err
@@ -446,22 +457,22 @@ func validateImages(images []encodedAsset) ([]fileAsset, error) {
 		if len(image.Data) > base64.StdEncoding.EncodedLen(min(maxDocumentImage, maxAllImageBytes-total)) {
 			return nil, appError(http.StatusRequestEntityTooLarge, imageLimitMessage("Ảnh"))
 		}
-		data, err := decodeBase64(image.Data)
-		if err != nil || len(data) == 0 || len(data) > maxDocumentImage {
+		file, err := image.open()
+		if err != nil || file.size() == 0 || file.size() > maxDocumentImage {
 			return nil, appError(http.StatusRequestEntityTooLarge, "Tệp hình ảnh rỗng hoặc vượt quá giới hạn 450 KB.")
 		}
-		total += len(data)
+		total += file.size()
 		if total > maxAllImageBytes {
 			return nil, appError(http.StatusRequestEntityTooLarge, fmt.Sprintf("Tổng dung lượng hình ảnh vượt quá %d MB.", maxAllImageBytes>>20))
 		}
 		if strings.HasSuffix(image.Filename, ".png") {
-			if len(data) < 8 || string(data[:8]) != "\x89PNG\r\n\x1a\n" {
+			if !bytes.HasPrefix(file.head(), []byte("\x89PNG\r\n\x1a\n")) {
 				return nil, appError(http.StatusBadRequest, fmt.Sprintf("Định dạng của %s không khớp với dữ liệu ảnh.", image.Filename))
 			}
-		} else if len(data) < 3 || data[0] != 0xff || data[1] != 0xd8 || data[2] != 0xff {
+		} else if !bytes.HasPrefix(file.head(), []byte{0xff, 0xd8, 0xff}) {
 			return nil, appError(http.StatusBadRequest, fmt.Sprintf("Định dạng của %s không khớp với dữ liệu ảnh.", image.Filename))
 		}
-		result = append(result, fileAsset{filename: image.Filename, data: data})
+		result = append(result, file)
 	}
 	return result, nil
 }
@@ -490,20 +501,42 @@ func validateAssets(assets []encodedAsset) ([]fileAsset, error) {
 		if len(asset.Data) > base64.StdEncoding.EncodedLen(min(maxOneAssetBytes, maxAllAssetBytes-total)) {
 			return nil, appError(http.StatusRequestEntityTooLarge, "Tài nguyên vượt giới hạn 10 MB/tệp hoặc 24 MB/tài liệu.")
 		}
-		data, err := decodeBase64(asset.Data)
+		file, err := asset.open()
 		if err != nil {
 			return nil, appError(http.StatusBadRequest, "Dữ liệu tài nguyên không hợp lệ.")
 		}
-		if len(data) > maxOneAssetBytes {
+		if file.size() > maxOneAssetBytes {
 			return nil, appError(http.StatusRequestEntityTooLarge, "Tài nguyên vượt giới hạn 10 MB/tệp hoặc 24 MB/tài liệu.")
 		}
-		total += len(data)
+		total += file.size()
 		if total > maxAllAssetBytes {
 			return nil, appError(http.StatusRequestEntityTooLarge, "Tài nguyên vượt giới hạn 10 MB/tệp hoặc 24 MB/tài liệu.")
 		}
-		result = append(result, fileAsset{filename: asset.Filename, data: data})
+		result = append(result, file)
 	}
 	return result, nil
+}
+
+func (a encodedAsset) open() (fileAsset, error) {
+	if a.stored != nil {
+		return fileAsset{filename: a.Filename, stored: a.stored}, nil
+	}
+	data, err := decodeBase64(a.Data)
+	return fileAsset{filename: a.Filename, data: data}, err
+}
+
+func (f fileAsset) size() int {
+	if f.stored != nil {
+		return int(f.stored.size)
+	}
+	return len(f.data)
+}
+
+func (f fileAsset) head() []byte {
+	if f.stored != nil {
+		return f.stored.head
+	}
+	return f.data
 }
 
 func decodeBase64(value string) ([]byte, error) {
@@ -625,7 +658,7 @@ func (s *latexService) compileDocument(ctx context.Context, latex string, files 
 	defer run.cleanup()
 	defer func() { s.texPasses.Add(int64(run.total)) }()
 	run.source = filepath.Join(run.directory, "document.tex")
-	if err := writeCompileInputs(run.directory, latex, files); err != nil {
+	if err := s.writeCompileInputs(run.directory, latex, files); err != nil {
 		return nil, err
 	}
 
@@ -643,7 +676,7 @@ func (s *latexService) compileDocument(ctx context.Context, latex string, files 
 		if err := run.reset(); err != nil {
 			return nil, appError(http.StatusInternalServerError, "Không dọn được thư mục biên dịch tạm.")
 		}
-		if err := writeCompileInputs(run.directory, latex, files); err != nil {
+		if err := s.writeCompileInputs(run.directory, latex, files); err != nil {
 			return nil, err
 		}
 		log, err = run.document(latex, nil)
@@ -668,7 +701,7 @@ func (s *latexService) compileDocument(ctx context.Context, latex string, files 
 	return pdf, nil
 }
 
-func writeCompileInputs(directory, latex string, files []fileAsset) error {
+func (s *latexService) writeCompileInputs(directory, latex string, files []fileAsset) error {
 	if err := os.WriteFile(filepath.Join(directory, "document.tex"), []byte(latex), 0o600); err != nil {
 		return appError(http.StatusInternalServerError, "Không ghi được tài liệu LaTeX tạm.")
 	}
@@ -677,7 +710,16 @@ func writeCompileInputs(directory, latex string, files []fileAsset) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return appError(http.StatusInternalServerError, "Không tạo được thư mục tài nguyên tạm.")
 		}
-		if err := os.WriteFile(target, file.data, 0o600); err != nil {
+		var err error
+		if file.stored != nil {
+			err = s.files.copyTo(file.stored.hash, target)
+		} else {
+			err = os.WriteFile(target, file.data, 0o600)
+		}
+		if known := (*serviceError)(nil); errors.As(err, &known) {
+			return known
+		}
+		if err != nil {
 			return appError(http.StatusInternalServerError, "Không ghi được tài nguyên tạm.")
 		}
 	}

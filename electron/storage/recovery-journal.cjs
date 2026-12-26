@@ -78,15 +78,16 @@ function createRecoveryJournal(app, {
     }
   }
 
-  function record(value, { force = false } = {}) {
+  function record(value, { force = false, databaseGeneration } = {}) {
     if (!validWorkspace(value)) return Promise.reject(new Error('Không thể ghi nhật ký: dữ liệu không hợp lệ.'))
     const pending = writes.then(async () => {
-      const recordedAt = now()
+      const recordedAt = Math.max(now(), lastRecordedAt + 1)
       if (!force && recordedAt - lastRecordedAt < Math.max(intervalMs, lastCostMs * COST_INTERVAL_FACTOR)) return { recorded: false, reason: 'throttled' }
       const started = performance.now()
       // Renderer autosave runs every few hundred milliseconds. Check the
       // checkpoint interval before serializing its full workspace snapshot.
-      const serialized = JSON.stringify({ version: 1, recordedAt, workspace: value })
+      const generation = Number.isSafeInteger(databaseGeneration) && databaseGeneration >= 0 ? databaseGeneration : undefined
+      const serialized = JSON.stringify({ version: 1, recordedAt, databaseGeneration: generation, workspace: value })
       if (Buffer.byteLength(serialized, 'utf8') > maxWorkspaceBytes + 128) return { recorded: false, reason: 'workspace-too-large' }
       await mkdir(directory, { recursive: true, mode: 0o700 })
       const compressed = await compress(serialized)

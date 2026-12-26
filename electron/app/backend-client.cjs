@@ -70,6 +70,7 @@ class GoBackendClient {
         status: response.status,
         log: result?.log,
         line: result?.line,
+        missing: result?.missing,
       })
     }
     return response
@@ -79,12 +80,22 @@ class GoBackendClient {
     return (await this.request('/api/environment')).json()
   }
 
-  async compileLatex(latex, images, id, assets, fresh, signal) {
-    const response = await this.request('/api/compile', {
-      method: 'POST',
-      body: JSON.stringify({ latex, images, assets, fresh, id }),
-      signal,
-    })
+  // Pictures and files may be named "file:<sha256>". The backend answers which
+  // of them it lacks; `readFile` gives their bytes, and they travel once.
+  async compileLatex(latex, images, id, assets, fresh, signal, readFile) {
+    const body = JSON.stringify({ latex, images, assets, fresh, id })
+    let response
+    for (let attempt = 0; !response; attempt++) {
+      try { response = await this.request('/api/compile', { method: 'POST', body, signal }) } catch (error) {
+        if (!error.missing || !readFile || attempt === 2) throw error
+        for (const hash of error.missing) {
+          const bytes = await readFile(hash)
+          const name = [...images ?? [], ...assets ?? []].find(file => file.data === `file:${hash}`)?.filename
+          if (!bytes) throw new Error(`Không đọc được tệp ${name} đã lưu trên máy. Hãy thêm lại ảnh hoặc tệp này.`, { cause: error })
+          await this.request(`/api/files/${hash}`, { method: 'PUT', body: bytes, contentType: 'application/octet-stream', signal })
+        }
+      }
+    }
     const pdf = new Uint8Array(await response.arrayBuffer())
     const layout = response.headers?.get?.('X-Vietlatex-Layout')
     if (layout) Object.defineProperty(pdf, 'layout', {value:layout})

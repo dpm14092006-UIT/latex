@@ -1,4 +1,5 @@
 import { base64ByteLength, isValidBase64, matchesImageSignature } from '../workspace/ProjectAssets.js'
+import { imageSource } from '../workspace/StoredFiles.js'
 import { isAllowedColor, isAllowedFontSize } from './RichTextFormats.js'
 import { MAX_DOCUMENT_IMAGE_BYTES, MAX_DOCUMENT_IMAGES, MAX_TOTAL_DOCUMENT_IMAGE_BYTES, MAX_LATEX_SOURCE_BYTES } from './DocumentLimits.js'
 
@@ -118,10 +119,10 @@ export function isValidDocument(value) {
       let encodedImage = ''
       if (src !== null) {
         if (typeof src !== 'string' || src.length > MAX_IMAGE_DATA_URI_CHARS) return false
-        const prefix = /^data:image\/(png|jpeg);base64,/.exec(src)
-        if (!prefix) return false
-        encodedImage = src.slice(prefix[0].length)
-        if (!isValidBase64(encodedImage) || !encodedImage || !matchesImageSignature(prefix[1], encodedImage)) return false
+        const image = imageSource(src)
+        if (!image) return false
+        encodedImage = image.data
+        if (!isValidBase64(encodedImage) || !encodedImage || !matchesImageSignature(image.mime, encodedImage)) return false
       }
       const currentImageBytes = base64ByteLength(encodedImage)
       if (currentImageBytes > MAX_DOCUMENT_IMAGE_BYTES) return false

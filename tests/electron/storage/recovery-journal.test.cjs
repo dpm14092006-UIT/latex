@@ -153,3 +153,18 @@ test('a transient primary-file read failure blocks stale journal recovery', () =
   assert.equal(hasTransientWorkspaceReadFailure(new SyntaxError('Corrupted JSON')), false)
   assert.equal(hasTransientWorkspaceReadFailure(Object.assign(new Error('Missing'), { code: 'ENOENT' })), false)
 })
+
+test('forced fallbacks retain their database generation and order within one clock tick', async t => {
+  const userData = await mkdtemp(join(tmpdir(), 'vietlatex-recovery-journal-'))
+  t.after(() => rm(userData, { recursive: true, force: true }))
+  const encoded = []
+  const journal = createRecoveryJournal({ getPath: () => userData }, {
+    now: () => 10_000,
+    compress: text => { encoded.push(JSON.parse(text)); return gzipSync(text) },
+  })
+  const first = await journal.record(workspace('first', 1_000), { force: true, databaseGeneration: 4 })
+  const second = await journal.record(workspace('second', 1_000), { force: true, databaseGeneration: 4 })
+  assert.equal(second.recordedAt, first.recordedAt + 1)
+  assert.deepEqual(encoded.map(value => value.databaseGeneration), [4, 4])
+  assert.equal((await journal.latest()).workspace.projects[0].tasks[0].text, 'second')
+})

@@ -5,7 +5,7 @@ const pkg = require('../../package.json')
 module.exports = {
   ...pkg.build,
   extraResources: [
-    { from: 'build/backend', to: 'backend', filter: ['vietlatex-backend.exe'] },
+    { from: 'build/backend', to: 'backend', filter: ['vietlatex-backend.exe', 'vietlatex-store.exe'] },
     { from: 'tools/pandoc', to: 'pandoc', filter: ['pandoc.exe', 'COPYING*', 'COPYRIGHT*', 'provenance.json'] },
   ],
   win: {

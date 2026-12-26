@@ -1,17 +1,34 @@
 import { useEffect, useRef } from 'react'
+import { createWorkspaceChanges } from '../../services/workspace/WorkspaceChanges.js'
 import { updateWorkspaceTask, writeWorkspaceData } from '../../services/workspace/WorkspaceData.js'
 
 // ProseMirror replaces the root node on every document edit. Selection and
 // decoration updates reuse it. Hold only the latest JSON per live editor,
-// never a JSON tree for every node retained in the undo history.
+// never a JSON tree for every node retained in the undo history. Blocks that did
+// not change keep their JSON object, which is how a save finds the changed ones.
 const snapshots = new WeakMap()
 export function editorSnapshot(editor) {
   const doc = editor.state.doc
   const cached = snapshots.get(editor)
   if (cached?.doc === doc) return cached.json
-  const json = editor.getJSON()
+  const json = (cached && documentJson(doc, cached)) || editor.getJSON()
   snapshots.set(editor, { doc, json })
   return json
+}
+
+/** `doc.toJSON()` with the blocks of an earlier state it still has, or null without any. */
+export function documentJson(doc, earlier) {
+  const old = earlier.doc.content.content, blocks = doc.content.content, known = earlier.json.content
+  if (!old?.length || !blocks?.length || known?.length !== old.length) return null
+  const shorter = Math.min(old.length, blocks.length)
+  let start = 0, end = 0
+  while (start < shorter && old[start] === blocks[start]) start += 1
+  while (end < shorter - start && old[old.length - 1 - end] === blocks[blocks.length - 1 - end]) end += 1
+  return { ...doc.copy().toJSON(), content: [
+    ...known.slice(0, start),
+    ...blocks.slice(start, blocks.length - end).map(block => block.toJSON()),
+    ...known.slice(known.length - end),
+  ] }
 }
 
 const SAVE_FAILED = 'Không thể lưu tiến trình trên máy. Hãy kiểm tra dung lượng ổ đĩa rồi thử lại.'
@@ -44,6 +61,8 @@ export function useWorkspacePersistence({
   const workspaceDirtyRef = useRef(false)
   const workspaceWriteQueueRef = useRef(Promise.resolve())
   const preferences = useRef({})
+  const changesRef = useRef(null)
+  changesRef.current ??= createWorkspaceChanges()
   const persistWorkspaceRef = useRef(null)
   persistWorkspaceRef.current = force => {
     const save = async () => {
@@ -75,7 +94,7 @@ export function useWorkspacePersistence({
       }
       let nativeSaved = false
       if (window.desktopAPI?.saveWorkspace) {
-        try { nativeSaved = (await window.desktopAPI.saveWorkspace(workspace))?.saved === true }
+        try { nativeSaved = (await changesRef.current.save(workspace, window.desktopAPI.saveWorkspace))?.saved === true }
         catch (error) { console.error('Không thể ghi bản sao tiến trình cục bộ:', error) }
       }
       const preference = (key, value, json = true) => {

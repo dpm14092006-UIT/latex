@@ -75,6 +75,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("GET /api/environment", s.environment)
 	mux.HandleFunc("POST /api/compile", s.compile)
+	mux.HandleFunc("PUT /api/files/{hash}", s.storeFile)
 	mux.HandleFunc("GET /api/positions/{digest}", s.positions)
 	mux.HandleFunc("POST /api/word/import", s.importWord)
 	mux.HandleFunc("POST /api/word/export", s.exportWord)
@@ -188,6 +189,26 @@ func (s *Service) compile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Length", strconv.Itoa(len(pdf)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(pdf)
+}
+
+// storeFile takes the bytes of one file that later compiles name by its hash.
+func (s *Service) storeFile(w http.ResponseWriter, r *http.Request) {
+	hash := r.PathValue("hash")
+	if storedHash("file:"+hash) == "" {
+		writeServiceError(w, appError(http.StatusBadRequest, "Mã tệp không hợp lệ."))
+		return
+	}
+	err := s.latex.files.put(hash, http.MaxBytesReader(w, r.Body, maxOneAssetBytes))
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		writeDecodeError(w, err)
+		return
+	}
+	if err != nil {
+		s.writeFailure(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Service) importWord(w http.ResponseWriter, r *http.Request) {
@@ -363,6 +384,9 @@ func writeServiceError(w http.ResponseWriter, err error) {
 	}
 	if appErr.line > 0 {
 		body["line"] = appErr.line
+	}
+	if len(appErr.missing) > 0 {
+		body["missing"] = appErr.missing
 	}
 	if appErr.status == http.StatusServiceUnavailable {
 		w.Header().Set("Retry-After", "3")

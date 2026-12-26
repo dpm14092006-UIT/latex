@@ -1,5 +1,6 @@
 // A backup is a complete workspace. Its label belongs to the snapshot UUID,
-// never a document title, and must not mutate the backup or pin it on disk.
+// never a document title, and must not mutate the backup or pin it on disk. The
+// database keeps labels too; the page's own list stays for older versions.
 const LABEL_KEY = 'vietlatex-version-labels-v1'
 export const MAX_VERSION_LABEL = 80
 
@@ -7,11 +8,13 @@ export function versionLabel(value) {
   return typeof value === 'string' ? value.trim().replace(/\s+/gu, ' ').normalize('NFC').slice(0, MAX_VERSION_LABEL) : ''
 }
 
-export function readVersionLabels(storage, backups) {
+export function readVersionLabels(storage, backups, store) {
   let raw
   try { raw = JSON.parse(storage.getItem(LABEL_KEY) || '{}') } catch { raw = {} }
-  return Object.fromEntries(backups.flatMap(({ id }) => {
-    const label = versionLabel(raw?.[id])
+  return Object.fromEntries(backups.flatMap(({ id, label: stored }) => {
+    const own = versionLabel(raw?.[id])
+    if (own && stored === '') void store?.(id, own)?.catch?.(() => {}) // From before the database.
+    const label = own || versionLabel(stored)
     return label ? [[id, label]] : []
   }))
 }

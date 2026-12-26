@@ -23,7 +23,7 @@ export default function WorkspaceBackups({ desktop, backups, labels, run, onLabe
         {backups.map(backup => <li key={backup.id}>
           <button type="button" className="history-backup" aria-expanded={opened === backup.id} onClick={() => setOpened(opened === backup.id ? '' : backup.id)}>
             <strong>{labels[backup.id] || historyTime(backup.createdAt)}</strong>
-            <small>{[labels[backup.id] && historyTime(backup.createdAt), backup.pinned && 'Đã ghim', formatSize(backup.size)].filter(Boolean).join(' · ')}</small>
+            <small>{[labels[backup.id] && historyTime(backup.createdAt), backup.pinned && 'Đã ghim', backup.size > 0 && formatSize(backup.size)].filter(Boolean).join(' · ')}</small>
           </button>
           {opened === backup.id && <div className="history-backup-tools">
             <VersionName label={labels[backup.id] || ''} onSave={value => onLabel(backup.id, value)} />

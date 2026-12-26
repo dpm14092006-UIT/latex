@@ -1,6 +1,7 @@
 import { MAX_LATEX_SOURCE_BYTES } from '../document/DocumentLimits.js'
 import { isValidDocument } from '../document/DocumentData.js'
 import { isValidBase64, matchesImageSignature } from '../workspace/ProjectAssets.js'
+import { imageValue, storedFile } from '../workspace/StoredFiles.js'
 import { importWordAst } from './WordImport.js'
 import { plain } from './PandocAst.js'
 import { abstractDefinition } from '../latex/DocumentLatex.js'
@@ -30,7 +31,7 @@ function hydrateLatexImages(value, knownImages) {
   if (!value || typeof value !== 'object') return
   if (value.t === 'Image' && Array.isArray(value.c) && Array.isArray(value.c[2])) {
     const target = value.c[2][0]
-    if (typeof target === 'string' && target && !/^data:image\//i.test(target)) {
+    if (typeof target === 'string' && target && !/^data:image\//i.test(target) && !storedFile(target)) {
       const normalized = sourceImageKey(target)
       const image = knownImages.get(normalized) || knownImages.get(normalized.split('/').pop())
       value.c[2][0] = image || ''
@@ -77,7 +78,7 @@ async function parseLatexSource(rawSource, editorImages, assets) {
     const mime = /\.png$/i.test(filename) ? 'png' : /\.jpe?g$/i.test(filename) ? 'jpeg' : ''
     const data = file?.data
     if (!mime || !isValidBase64(data) || !matchesImageSignature(mime, data)) continue
-    const image = `data:image/${mime};base64,${data}`
+    const image = imageValue(mime, data)
     const path = sourceImageKey(filename)
     knownImages.set(path, image)
     imageAliases.push({ path, image })

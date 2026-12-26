@@ -1,8 +1,39 @@
 # Kiến trúc dữ liệu và hệ thống mới
 
-Ngày lập: 25/12/2026, trên commit `219a3b0`. Trạng thái trên nhánh `xây-dựng-database`: **bản thiết kế ban đầu, được lưu lại để đối chiếu lịch sử**. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md); bản mới nhất của kế hoạch đó và `RUST-TEST-PLAN.md` nằm trên nhánh `nghiên-cứu-rust` (`8d97081`).
+Ngày lập: 25/12/2026, trên commit `219a3b0`. Trạng thái: **đã duyệt ngày 26/12/2026; đã chọn engine bằng số đo; D1 đến D4 và phần gửi tệp của D6 xong trên Windows, chưa chạy trên macOS**. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md); bản mới nhất của kế hoạch đó và `RUST-TEST-PLAN.md` nằm trên nhánh `nghiên-cứu-rust` (`8d97081`).
 
-## Đối chiếu lịch sử ngày 26/12/2026
+## Duyệt và tích hợp ngày 26/12/2026
+
+Người dùng đã duyệt triển khai trên nhánh `xây-dựng-database`. Nhánh này tiếp nhận bản triển khai `efa8f4e` từ `xây-dựng-database-rust`, giữ nguyên lịch sử commit. D1–D4 và phần truyền tệp bằng mã băm của D6 đã có mã; kết quả kiểm tra tích hợp được ghi ngay dưới. D5 đã duyệt nhưng còn phụ thuộc Tauri; phần thay backend của D6 còn phụ thuộc nhánh Rust. D7 đã duyệt, chưa triển khai trong đợt tích hợp kho dữ liệu này. Giữ đường lui JSON lúc đóng trong hai bản phát hành theo thiết kế hiện tại.
+
+## Kiểm chứng bản tích hợp ngày 26/12/2026
+
+Phạm vi đợt này là đưa kho đã triển khai vào nhánh `xây-dựng-database`, giữ giao diện và backend biên dịch Go hiện tại. Không thay vỏ Electron bằng Tauri hay coi D5, toàn bộ D6 và D7 là đã xong.
+
+Các lỗi được tái hiện rồi sửa trong lúc tích hợp:
+
+- Đóng kho sau khi ghi dự phòng có thể xuất JSON cũ, làm mất một lần lưu đã báo thành công. Khi còn bản dự phòng mới hơn, app không xuất JSON từ kho cũ; lần lưu tiếp phải gửi trọn workspace. Tải lại cửa sổ đồng bộ đúng bản dự phòng đã xác nhận trước khi đọc kho.
+- Nhật ký có cùng `savedAt`, hoặc đồng hồ lùi, có thể bị bỏ qua hoặc phát lại sau một lần ghi kho mới hơn. Mỗi lần ghi kho tăng `store.generation` trong cùng giao dịch với dữ liệu; mỗi lần lưu dự phòng được xác nhận có một nhật ký ghi ngay kèm generation. Nhật ký mới được sắp thứ tự ngay cả khi đồng hồ đứng yên. Kho ghi nhận dấu tệp JSON đã tồn tại trong giao dịch lưu để không nhập nhầm nó sau lần lưu mới và tắt đột ngột.
+- Bản sao SQLite qua kiểm tra cấu trúc vẫn có thể chứa văn bản nén hoặc generation hỏng. Trước khi nhận bản sao, app kiểm tra cả hai; không đạt thì thử bản sao cũ hơn. Sửa đổi mới hơn do bản app cũ ghi vào JSON vẫn được ưu tiên so với nhật ký trước đó.
+
+Kiểm tra trên Windows sau khi dọn mã:
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `npm run check` | Đạt: ngân sách kiến trúc, ESLint, Go vet/test, Node unit, 33 bài nâng cấp/đọc LaTeX và build Vite; dùng XeLaTeX và Pandoc thật |
+| `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` | Đạt; 83 bài Rust, trong đó 38 bài của kho |
+| Dựng release `vietlatex-store`, rồi `npm run test:unit` với `VIETLATEX_REQUIRE_STORE=1`, `VIETLATEX_KILL_ROUNDS=200` | 624 đạt, 0 lỗi, 3 bỏ qua theo điều kiện Windows (Unix signal/symlink); không bỏ qua kiểm thử kho |
+| `node scripts/run-ui-tests.mjs` | 36/36 đạt, không cần chạy lại |
+| `node tests/desktop/stored-pictures-desktop.mjs` | Hiện, chèn, chép, dán, xuất và biên dịch ảnh đạt trong app thật |
+| `node tests/desktop/quit-failure-desktop.mjs` | Lưu lỗi thì hủy thoát, giữ cửa sổ và backend hoạt động |
+| `node tests/benchmarks/history-bench.mjs` | 41 phiên bản, mở lịch sử 50 ms; nhập và đọc đủ 41 phiên bản |
+| `node tests/benchmarks/storage-soak.mjs --saves=1000` | Đạt phép so nội dung cuối phiên; số đo chi tiết chỉ in ra, không giữ thêm tệp kết quả trùng |
+
+Đã rà diff của các tệp nhập từ nhánh triển khai và các sửa lỗi bổ sung, giữ test hồi quy gọn, sửa dòng trắng thừa trong `rust/backend/Cargo.toml`, không thêm dependency, dữ liệu cá nhân, mã debug hoặc tệp sinh không cần thiết. CI phải đạt trên đúng commit của nhánh trước khi đưa vào `main`; các lượt CI của bản gốc bên dưới không thay cho kiểm tra commit tích hợp.
+
+Giới hạn còn lại: nếu tiến trình kho dừng giữa lần ghi rồi không mở lại được thì không biết generation cuối, nên nhật ký dự phòng đó vẫn theo quy tắc timestamp cũ. Khi vừa phải phục hồi từ bản sao cũ vừa gặp đồng hồ lùi, nhật ký có generation lớn hơn bản sao vẫn cần timestamp mới hơn để tự nhận; tệp hỏng và nhật ký được giữ để cứu dữ liệu. Chưa thử mất điện hay ổ đĩa đầy vật lý; bài kiểm hiện mô phỏng bằng tắt tiến trình và giới hạn trang SQLite. Kiểm ảnh trên gói Windows đã khóa gỡ lỗi vẫn là giới hạn nêu ở phần kiểm thử trước đó.
+
+## Đối chiếu lịch sử trước khi tích hợp
 
 - Phiên Claude `43d65cb0-ff2a-4639-b581-a335f403cff8` đã nhận yêu cầu triển khai database trên nhánh riêng. Bản thiết kế và các bài đo đã có trong commit `2442bf4` trên nhánh `xây-dựng-database-rust`; ba tệp benchmark trùng với commit đó; kế hoạch tổng đã có liên kết tới bản thiết kế này. Bản tài liệu còn sót ở đây vẫn ghi “chờ duyệt”, còn commit đó đã ghi “đã duyệt”.
 - Bản triển khai tiếp theo nằm trên nhánh `xây-dựng-database-rust`, tại thời điểm rà soát là `efa8f4e`. Xem kế hoạch trên nhánh đó để biết engine đã chọn, tiến độ D1–D7 và các giới hạn kiểm thử hiện tại. Các mục “chờ duyệt” bên dưới giữ lại trạng thái của đề xuất ban đầu, không mô tả tiến độ mới nhất.
@@ -11,12 +42,13 @@ Ngày lập: 25/12/2026, trên commit `219a3b0`. Trạng thái trên nhánh `xâ
 - Kiểm tra lại trên Windows: ESLint hai script benchmark đạt; cả hai benchmark chạy xong với mã thoát 0. Lượt đo engine cho trung vị lưu JSON 160,45 ms, bản vá SQLite FULL 0,55 ms; lượt đo IPC cho lưu toàn workspace 193,8 ms và bản vá qua main 1,1 ms. Giữ nguyên tệp kết quả ngày 25/12 để làm bằng chứng của bảng đo gốc, không ghi đè bằng lượt đo mới.
 - Giới hạn: đây là kiểm tra các bài đo của thiết kế, không phải kiểm thử nghiệm thu kho Rust. Không chạy lại các phép thử dữ liệu thật và JavaScript/Rust dùng chung tệp vốn dùng script một lần, không xác nhận kết quả CI/macOS trong lượt rà soát này. Không sửa mã ứng dụng hoặc triển khai thêm D1–D7.
 
+
 ## Kết luận
 
 1. **Chỗ chậm của phần lưu trữ là cách tổ chức dữ liệu, không phải ngôn ngữ.** App giữ mọi thứ trong một tệp JSON và ghi lại cả tệp sau mỗi lần ngừng gõ 0,3 giây. Trên máy này tệp nặng 15,6 MB, trong đó 95% là ảnh không hề đổi.
-2. **Dùng SQLite, một tệp `studio.db`.** Electron 45 đang dùng đã kèm SQLite 3.54.1 nên không thêm thư viện nào. Rust mở đúng tệp đó bằng `rusqlite`.
+2. **Kho dữ liệu viết bằng Rust, đặt trên SQLite, một tệp `studio.db`.** Đã đo năm engine nhúng bằng Rust: SQLite dùng ít RAM nhất và chiếm đĩa ngang mức thấp nhất, lưu dưới 1 ms.
 3. **Ba thay đổi về cấu trúc dữ liệu:** ảnh tách khỏi văn bản và gọi bằng mã băm; mỗi lần lưu chỉ gửi khối vừa đổi; mỗi bản lịch sử chỉ lưu tài liệu có thay đổi.
-4. **Làm trong Electron trước, Rust tiếp quản sau.** Người dùng được lợi ngay. Việc chuyển dữ liệu, phần rủi ro nhất, xong trước khi đổi khung sang Tauri.
+4. **Chỉ một bên hiểu dữ liệu: `rust/crates/store`.** Electron dùng chính kho Rust này, không viết bộ nhập thứ hai bằng JavaScript. Khi đổi khung sang Tauri, phần dữ liệu không phải làm lại.
 5. **Không nhanh hơn:** thời gian XeLaTeX chạy (1,4–1,8 giây), và độ trễ hiện chữ khi gõ ở tài liệu ngắn.
 
 ## Số đo
@@ -97,140 +129,61 @@ App chạy trên một máy, một người dùng, một tiến trình ghi. Tiê
 
 | Phương án | Kết quả | Lý do |
 |---|---|---|
-| **SQLite** | **Chọn** | Có sẵn trong Electron 45; Rust dùng `rusqlite` 0.44.0 kèm SQLite 3.55.0. Định dạng tệp ổn định, có công cụ mở và cứu dữ liệu |
-| SQL Server, PostgreSQL, MySQL | Loại | Phải cài và chạy một dịch vụ nền trên máy từng người dùng. Thế mạnh của chúng là nhiều máy cùng truy cập, app không cần |
-| redb 5.0, fjall 3.1 | Loại | Kho khóa–giá trị thuần Rust; Electron không đọc được nên không có đường chuyển tiếp. Phải tự viết quan hệ, chỉ mục, di trú |
-| LMDB (`heed` 0.23) | Loại | Đọc rất nhanh nhưng đọc không phải chỗ nghẽn; cần thêm mô-đun gốc cho Electron |
-| Turso (SQLite viết lại bằng Rust) | Chưa dùng | Chưa tới 1.0. Có thể xét lại sau vì hướng tới cùng định dạng tệp |
+| **SQLite** (`rusqlite` 0.44.0, kèm SQLite 3.55.0) | **Chọn** | Ít RAM nhất, lưu dưới 1 ms, có quan hệ và chỉ mục. Định dạng tệp ổn định, có công cụ mở và cứu dữ liệu |
+| redb 5.0.1 | Loại | RAM ngang SQLite khi giới hạn cache, nhưng tệp to gấp đôi, lưu chậm hơn; phải tự viết quan hệ, chỉ mục, di trú |
+| LMDB (`heed` 0.23.1) | Loại | Lưu và đọc nhanh nhất, nhưng mở mất hơn 20 ms và ánh xạ cả tệp vào RAM; không có quan hệ |
+| fjall 3.1.13 | Loại | Mở mất 30–370 ms, RAM gấp 5 lần SQLite, danh sách đọc chậm nhất |
+| Turso 0.8.4 (SQLite viết lại bằng Rust) | Chưa dùng | Chưa tới 1.0; RAM gấp 7–9 lần, chương trình nặng 19 MB so với 1,9 MB. Hướng tới cùng định dạng tệp nên có thể xét lại |
+| SQL Server, PostgreSQL, MySQL | Loại | Phải cài và chạy dịch vụ nền trên máy từng người dùng |
 | IndexedDB | Loại | Gắn với nhân trình duyệt của Electron, Tauri không đọc được |
-| Nhiều tệp JSON nhỏ | Loại | Không có giao dịch qua nhiều tệp; phải tự viết lại những gì SQLite đã có |
+| Nhiều tệp JSON nhỏ | Loại | Không có giao dịch qua nhiều tệp |
 
-Chưa đo tốc độ redb, fjall và LMDB. Chúng bị loại vì không đọc được từ cả hai phía, và một giao dịch SQLite đã chỉ mất 0,6 ms.
+### Số đo năm engine
 
-Hai điều cần biết về SQLite:
+Ngày 26/12/2026, cùng một bài viết bằng Rust, mỗi engine một tiến trình riêng, trung vị của 3 vòng xen kẽ. Cỡ dữ liệu gấp 10 lần không gian làm việc thật. Mọi engine đều đồng bộ xuống đĩa ở mỗi lần lưu.
 
-- Bản trước 3.51.3 có lỗi hiếm có thể làm hỏng tệp khi nhiều kết nối cùng ghi ở chế độ WAL. Cả hai bản nói trên đều mới hơn. App nên từ chối chạy với bản cũ hơn.
-- `node:sqlite` trong Node 24 được ghi là "Release candidate" (1.2). Chỉ một tệp được phép gọi trực tiếp tới nó, để thay được khi cần.
+| | SQLite, cache 256 KiB | redb, 1 MiB | LMDB | fjall, 1 MiB | Turso, 1 MiB |
+|---|---:|---:|---:|---:|---:|
+| Mở | 3,5 ms | 2,9 ms | 26 ms | 366 ms | 10,8 ms |
+| Lưu một đoạn | 0,71 ms | 1,25 ms | 0,36 ms | 0,56 ms | 0,72 ms |
+| Danh sách tài liệu | 31 µs | 30 µs | 17 µs | 139 µs | 103 µs |
+| Nội dung một tài liệu | 24 µs | 4 µs | 7 µs | 12 µs | 40 µs |
+| 41 bản lịch sử | 1,8 ms | 1,6 ms | 1,2 ms | 1,4 ms | 3,6 ms |
+| Một ảnh | 0,37 ms | 0,27 ms | 0,18 ms | 0,26 ms | 2,2 ms |
+| RAM riêng khi xong | **2,3 MB** | 3,2 MB | 7,0 MB | 11,1 MB | 14,9 MB |
+| RAM thường trú | **6,2 MB** | 6,6 MB | 120 MB | 15,0 MB | 14,8 MB |
+| Ổ đĩa | 137 MB | 279 MB | 137 MB | 261 MB | 136 MB |
+
+- Các engine khóa–giá trị đọc từng mục nhanh hơn vài chục micro giây. Người dùng không thấy được khoảng đó.
+- Máy đang bận lúc đo, chỉ còn 1,1 GB RAM trống. So sánh giữa các engine vẫn dùng được vì chạy xen kẽ; số tuyệt đối có thể tốt hơn trên máy rảnh.
+- Cache SQLite 256 KiB đo ngang bản mặc định 2 MB, nên chọn 256 KiB.
+
+Số gốc: [engines-20261226.json](../../tests/benchmarks/results/engines-20261226.json). Chạy lại: `node rust/bench/engines/run.mjs --build`.
+
+Bản SQLite trước 3.51.3 có lỗi hiếm có thể làm hỏng tệp khi nhiều kết nối cùng ghi ở chế độ WAL. Bản đi kèm `rusqlite` mới hơn.
 
 ## Thiết kế cơ sở dữ liệu
 
-Một tệp `studio.db` trong thư mục dữ liệu hiện có. Schema dưới đây đã chạy thử trong RAM với 41 bản sao lưu thật: 443 lượt tài liệu nhập vào phần lịch sử rồi xuất ra giống hệt bản gốc. Bản mới nhất cũng nhập được vào phần đang soạn, nội dung khớp ở cả 11 tài liệu.
+Một tệp `studio.db` trong thư mục dữ liệu hiện có. Schema nằm ở một nơi duy nhất: [0001_initial.sql](../../rust/crates/store/migrations/0001_initial.sql).
 
-```sql
--- Hai dòng đầu phải đứng trước mọi lệnh khác: tệp đã có trang đầu tiên thì
--- SQLite bỏ qua chúng mà không báo lỗi.
-PRAGMA page_size      = 8192;
-PRAGMA auto_vacuum    = INCREMENTAL;
-PRAGMA journal_mode   = WAL;
-PRAGMA application_id = 0x564C5331;      -- "VLS1"
+| Bảng | Giữ gì |
+|---|---|
+| `folder`, `document` | Cây thư mục và các thuộc tính ngắn của tài liệu. Danh sách đọc từ đây, không chạm tới nội dung |
+| `part` | Nội dung, tách theo loại (thân bài, mã LaTeX riêng, thiết lập, ghi chú), nén zstd |
+| `edit` | Bản vá khối kể từ lần gộp gần nhất (dùng từ D4) |
+| `blob`, `file` | Byte của ảnh và tệp kèm theo, gọi bằng SHA-256; tên tệp kèm theo của từng tài liệu |
+| `version` | Một trạng thái trọn vẹn của một tài liệu, không trùng nhau |
+| `snapshot`, `snapshot_version` | Mỗi bản sao lưu: khung không gian làm việc và danh sách phiên bản |
+| `setting`, `personal_word` | Thiết lập, từ điển cá nhân |
 
--- Đang soạn ------------------------------------------------------------
-CREATE TABLE folder (
-  id                 TEXT PRIMARY KEY,
-  name               TEXT NOT NULL,
-  kind               TEXT NOT NULL DEFAULT 'documents' CHECK (kind IN ('documents', 'cv')),
-  position           INTEGER NOT NULL,
-  active_document_id TEXT REFERENCES document(id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED,
-  spelling_words     TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(spelling_words)),
-  symbol_meanings    TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(symbol_meanings))
-) STRICT, WITHOUT ROWID;
+Khác bản nháp ngày 25/12:
 
-CREATE TABLE document (
-  id                TEXT PRIMARY KEY,
-  folder_id         TEXT NOT NULL REFERENCES folder(id) ON DELETE CASCADE,
-  position          INTEGER NOT NULL,
-  title             TEXT NOT NULL,
-  revision          INTEGER NOT NULL DEFAULT 0,
-  updated_at        INTEGER NOT NULL,
-  cv_master_id      TEXT REFERENCES document(id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED,
-  template_id       TEXT NOT NULL DEFAULT '',
-  uses_source       INTEGER NOT NULL DEFAULT 0 CHECK (uses_source IN (0, 1)),
-  has_source_backup INTEGER NOT NULL DEFAULT 0 CHECK (has_source_backup IN (0, 1)),
-  source_trusted    INTEGER NOT NULL DEFAULT 1 CHECK (source_trusted IN (0, 1)),
-  in_compilation    INTEGER NOT NULL DEFAULT 1 CHECK (in_compilation IN (0, 1)),
-  page_break_before INTEGER NOT NULL DEFAULT 0 CHECK (page_break_before IN (0, 1)),
-  is_placeholder    INTEGER NOT NULL DEFAULT 0 CHECK (is_placeholder IN (0, 1))
-) STRICT, WITHOUT ROWID;
-CREATE INDEX document_by_folder ON document(folder_id, position);
-CREATE INDEX document_by_master ON document(cv_master_id) WHERE cv_master_id IS NOT NULL;
+- Thêm cột `extra` ở `folder` và `document`. Trường nào không có cột, hoặc có giá trị mà cột không giữ được đúng từng ký tự, được giữ nguyên văn ở đây.
+- `snapshot_document` thành `snapshot_version`: mã tài liệu đã có trong `version`, không cần ghi hai lần.
+- `media_type` đọc từ chính các byte, không theo lời khai. Một ảnh vừa nằm trong trang vừa là tệp kèm theo vì vậy vẫn chỉ có một hàng.
+- Thêm chỉ mục cho mọi khóa ngoại, để xóa một tài liệu không phải quét cả bảng.
 
-CREATE TABLE part (                      -- nội dung, mỗi phần chỉ ghi khi chính nó đổi
-  id          INTEGER PRIMARY KEY,
-  document_id TEXT NOT NULL REFERENCES document(id) ON DELETE CASCADE,
-  kind        TEXT NOT NULL CHECK (kind IN ('body', 'source', 'settings', 'notes')),
-  revision    INTEGER NOT NULL,          -- phần 'body': đã gộp các bản vá tới số này
-  content     BLOB NOT NULL,             -- UTF-8 nén zstd
-  UNIQUE (document_id, kind)
-) STRICT;
-
-CREATE TABLE edit (                      -- bản vá khối sau lần gộp gần nhất
-  document_id TEXT NOT NULL REFERENCES document(id) ON DELETE CASCADE,
-  revision    INTEGER NOT NULL,
-  patch       TEXT NOT NULL,             -- {"from":3,"remove":1,"insert":[…]}
-  PRIMARY KEY (document_id, revision)
-) STRICT, WITHOUT ROWID;
-
--- Ảnh và tệp kèm theo ---------------------------------------------------
-CREATE TABLE blob (
-  id         INTEGER PRIMARY KEY,
-  hash       BLOB NOT NULL UNIQUE CHECK (length(hash) = 32),  -- SHA-256
-  media_type TEXT NOT NULL,
-  width      INTEGER,
-  height     INTEGER,
-  created_at INTEGER NOT NULL,
-  bytes      BLOB NOT NULL               -- để cuối: đọc các cột trên không chạm tới ảnh
-) STRICT;
-
-CREATE TABLE file (
-  document_id TEXT NOT NULL REFERENCES document(id) ON DELETE CASCADE,
-  position    INTEGER NOT NULL,
-  filename    TEXT NOT NULL COLLATE NOCASE,
-  blob_hash   BLOB NOT NULL REFERENCES blob(hash),
-  PRIMARY KEY (document_id, filename)
-) STRICT, WITHOUT ROWID;
-
--- Lịch sử ---------------------------------------------------------------
-CREATE TABLE version (                   -- một trạng thái trọn vẹn của một tài liệu
-  id           INTEGER PRIMARY KEY,
-  document_id  TEXT NOT NULL,            -- cố ý không khóa ngoại: xóa tài liệu vẫn khôi phục được
-  content_hash BLOB NOT NULL CHECK (length(content_hash) = 32),
-  updated_at   INTEGER NOT NULL,
-  title        TEXT NOT NULL,
-  content      BLOB NOT NULL,            -- JSON nén zstd, ảnh chỉ còn mã băm
-  UNIQUE (document_id, content_hash)
-) STRICT;
-
-CREATE TABLE snapshot (                  -- thay cho một tệp trong backups/
-  id         TEXT PRIMARY KEY,           -- giữ mã cũ nên ghim và nhãn cũ vẫn đúng
-  created_at INTEGER NOT NULL,
-  reason     TEXT NOT NULL CHECK (reason IN ('auto', 'manual', 'before_restore', 'before_update', 'imported')),
-  pinned     INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
-  label      TEXT NOT NULL DEFAULT '',
-  workspace  TEXT NOT NULL CHECK (json_valid(workspace))  -- cây thư mục và mẫu, không có nội dung
-) STRICT, WITHOUT ROWID;
-CREATE INDEX snapshot_by_time ON snapshot(created_at DESC);
-
-CREATE TABLE snapshot_document (
-  snapshot_id TEXT NOT NULL REFERENCES snapshot(id) ON DELETE CASCADE,
-  document_id TEXT NOT NULL,
-  version_id  INTEGER NOT NULL REFERENCES version(id),
-  PRIMARY KEY (snapshot_id, document_id)
-) STRICT, WITHOUT ROWID;
-CREATE INDEX snapshot_document_history ON snapshot_document(document_id, version_id);
-CREATE INDEX snapshot_document_version ON snapshot_document(version_id);
-
--- Thiết lập -------------------------------------------------------------
-CREATE TABLE setting (
-  key   TEXT PRIMARY KEY,
-  value TEXT NOT NULL CHECK (json_valid(value))
-) STRICT, WITHOUT ROWID;
-
-CREATE TABLE personal_word (word TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
-
-PRAGMA user_version = 1;
-```
-
-Mỗi kết nối còn đặt: `foreign_keys=ON`, `synchronous=FULL`, `busy_timeout=5000`; trên macOS thêm `fullfsync=ON` và `checkpoint_fullfsync=ON`.
+Mỗi kết nối đặt `locking_mode=EXCLUSIVE`, `foreign_keys=ON`, `synchronous=FULL`, `busy_timeout=5000`, `fullfsync=ON`, `checkpoint_fullfsync=ON` (hai mục cuối chỉ có tác dụng trên macOS), `cache_size=-256`, `wal_autocheckpoint=256`, `journal_size_limit=4 MiB`. `page_size` và `auto_vacuum` phải đặt trước mọi lệnh khác khi tạo tệp, nếu không SQLite bỏ qua mà không báo.
 
 ### Vì sao như vậy
 
@@ -244,7 +197,7 @@ Mỗi kết nối còn đặt: `foreign_keys=ON`, `synchronous=FULL`, `busy_time
 
 ### Dọn dữ liệu thừa
 
-- Ảnh không còn nơi nào nhắc tới được xóa **lúc mở app, trước khi trang nhận dữ liệu**, và chỉ khi đã hơn 24 giờ. Làm lúc khác có thể xóa ảnh mà Ctrl+Z còn cần.
+- Ảnh không còn nơi nào nhắc tới được xóa **lúc mở app, trước khi trang nhận dữ liệu**, mỗi ngày một lần, và chỉ khi đã hơn 24 giờ. Làm lúc khác có thể xóa ảnh mà Ctrl+Z còn cần.
 - Tìm ảnh còn dùng bằng cách quét nội dung thay vì đếm tham chiếu. Bộ đếm sai một lần là mất ảnh; quét thì luôn đúng, và toàn bộ văn bản của 71 phiên bản chưa tới 1 MB khi nén.
 - `PRAGMA incremental_vacuum` chạy khi rảnh để trả dung lượng.
 
@@ -280,7 +233,7 @@ Giao thức lưu:
 2. Kho kiểm `baseRevision` bằng số hiện có, ghi `edit` cùng `document` trong một giao dịch, rồi trả số mới.
 3. Số không khớp thì kho từ chối và trang gửi cả tài liệu. Mọi sai lệch tự sửa bằng cách này.
 4. Gửi lại một lần đã ghi thì khóa chính `(document_id, revision)` chặn ghi trùng.
-5. Đủ 200 bản vá hoặc 256 KB, hoặc khi chuyển tài liệu và đóng app, kho gộp chúng vào `part` rồi xóa. Gộp tài liệu 300 khối mất khoảng 3 ms.
+5. Đủ 200 bản vá hoặc 128 KB sau khi nén, hoặc khi chuyển tài liệu và đóng app, kho gộp chúng vào `part` rồi xóa. Gộp tài liệu 300 khối mất khoảng 3 ms.
 
 Vì mỗi lần lưu đã bền vững, `recovery-journal/` không còn việc để làm.
 
@@ -321,8 +274,8 @@ React + Tiptap
    │  window.desktopAPI: saveDocument, loadDocument, listVersions, compile
    │  (mỗi lần gửi vài trăm byte; ảnh và PDF đi bằng byte thô)
    ▼
-Lớp vỏ: Electron hôm nay, Tauri sau này; chỉ kiểm quyền và chuyển lệnh
-   ├── luồng kho   một kết nối ghi duy nhất, mọi lần ghi xếp hàng tại đây
+Lớp vỏ: Electron hôm nay (gọi tiến trình kho Rust), Tauri sau này (gọi thẳng); chỉ kiểm quyền và chuyển lệnh
+   ├── kho Rust   một kết nối ghi duy nhất, mọi lần ghi xếp hàng tại đây
    │        └── studio.db (WAL) ── kết nối chỉ đọc cho lịch sử, tìm kiếm, ảnh
    ├── biên dịch   hàng đợi, gộp yêu cầu trùng, XeLaTeX chờ sẵn
    └── mạng        DOI, Gemini, Zotero, cập nhật
@@ -334,7 +287,7 @@ Lớp vỏ: Electron hôm nay, Tauri sau này; chỉ kiểm quyền và chuyển
 | Mỗi thao tác của người dùng là một giao dịch | Không có trạng thái nửa vời |
 | Tắt app theo thứ tự: trang gửi nốt, kho gộp và đóng, rồi mới thoát | Giữ cam kết hiện có |
 | Khóa Gemini không vào CSDL | Vẫn ở kho khóa của hệ điều hành |
-| Một thư mục `migrations/*.sql` dùng chung cho JavaScript và Rust | Hai bản không thể hiểu khác nhau về schema |
+| Chỉ `rust/crates/store` mở `studio.db` | Schema, di trú và bộ kiểm tra chỉ có một bản |
 
 **Mở app.** Đọc danh sách, văn bản của mọi tài liệu, rồi hiện trang; ảnh tải khi cuộn tới. Toàn bộ văn bản thật chỉ 0,7 MB nên chưa cần tải từng tài liệu. Nhờ vậy phần React đang giữ cả không gian làm việc trong bộ nhớ không phải viết lại ngay.
 
@@ -353,21 +306,22 @@ Lớp vỏ: Electron hôm nay, Tauri sau này; chỉ kiểm quyền và chuyển
 
 **Một tệp duy nhất là điểm yếu mới.** Trước đây hỏng một tệp còn 41 tệp khác. Vì vậy:
 
-- mỗi ngày một bản sao đầy đủ bằng `VACUUM INTO` vào `backups/`, giữ 7 bản (86 ms cho 11 MB);
-- `quick_check` lúc mở app (11 ms cho 11 MB), và kiểm bản sao ngay sau khi tạo;
+- mỗi ngày một bản sao đầy đủ bằng `VACUUM INTO` vào `backups/studio-<ngày>.db`, giữ 7 bản; bản của hôm nay được làm mới sau mỗi 10 phút có lưu (84 ms cho 11 MB), thưa hơn khi kho lớn;
+- kiểm toàn bộ (`integrity_check`, liên kết, định nghĩa bảng) lúc mở app, mỗi ngày một lần, sau phiên không đóng sạch, hoặc khi nạp thấy dữ liệu hỏng; và kiểm bản sao ngay sau khi tạo;
+- CSDL hỏng thì lấy bản sao mới nhất còn tốt, cùng cả lịch sử trong đó, rồi lấy tiếp phần mới hơn từ `workspace-v1.json` nếu có. Trường hợp xấu nhất mất phần gõ từ bản sao gần nhất: tối đa 10 phút với kho cỡ 11 MB;
 - bản sao chỉ được coi là có khi đã đồng bộ xuống đĩa và đổi tên xong, như cách làm hiện nay.
 
-**Thư mục mạng và thư mục đồng bộ đám mây.** `user-data-location.json` cho phép đặt dữ liệu ở bất kỳ đâu. WAL không chạy đúng trên ổ mạng, nên khi phát hiện ổ mạng phải dùng `journal_mode=TRUNCATE`. Với thư mục OneDrive hoặc iCloud thì cảnh báo. Cả hai trường hợp chưa thử.
+**Thư mục mạng và thư mục đồng bộ đám mây.** `user-data-location.json` cho phép đặt dữ liệu ở bất kỳ đâu. WAL không chạy đúng trên ổ mạng vì cần tệp `-shm` dùng chung bộ nhớ. Kho đặt `locking_mode=EXCLUSIVE` trước lần đọc đầu tiên, nên SQLite không tạo tệp đó nữa; không cần dò loại ổ. Máy thứ hai mở cùng thư mục được báo tệp đang bị khóa và dừng, thay vì cùng ghi. Đã thử qua SMB (`\\localhost`) trên Windows: trọn bộ kiểm thử kho đạt, gồm 60 lần tắt đột ngột; một lần lưu mất 1,7 ms so với 1,3 ms trên ổ trong máy. Chưa thử với một máy chủ khác thật sự, và chưa thử OneDrive hay iCloud.
 
 ## Chuyển dữ liệu cũ và quay lui
 
 1. Mở `workspace-v1.json`, áp nhật ký khôi phục nếu mới hơn, qua đúng bộ kiểm tra hiện có.
 2. Ghi vào `studio.db.new`, xuất ngược ra và so với bản gốc. Lệch bất kỳ trường nào thì dừng, app tiếp tục dùng JSON và báo lỗi.
 3. Khớp thì đổi tên thành `studio.db`. **Không xóa tệp cũ nào.**
-4. Nhập các bản sao lưu cũ ở nền, giữ mã, ghim và nhãn. 41 bản thật mất khoảng 6 giây.
+4. Nhập các bản sao lưu cũ ở nền, giữ mã, ghim và nhãn. 41 bản thật mất 3 giây.
 5. Chuyển `localStorage` và `spellcheck-v1.json` vào `setting` và `personal_word`. Việc này cũng gỡ một điều kiện của giai đoạn 2 trong kế hoạch Rust.
 
-Bản sao lưu cũ có thể chứa thêm một bản chép tài liệu đang mở ở gốc tệp (15 trong 41 bản, 39 MB). Cả 15 bản đều giống hệt tài liệu tương ứng nên bỏ được; nếu gặp bản khác thì phải giữ thành một phiên bản riêng.
+Bản sao lưu cũ có thể chứa thêm một bản chép tài liệu đang mở ở gốc tệp (15 trong 41 bản, 39 MB). Bộ nhập giữ cả phần này để xuất ngược ra đúng từng byte; vì giống hệt tài liệu tương ứng nên không tốn thêm chỗ.
 
 **Quay lui.** Trong hai bản phát hành đầu, app ghi thêm `workspace-v1.json` kiểu cũ mỗi lần đóng. Bản app cũ mở lên thấy đúng trạng thái lần đóng cuối. App mới nhớ dấu của tệp nó đã ghi; dấu khác nghĩa là bản cũ đã sửa, khi đó tạo bản chụp rồi nhập phần mới hơn.
 
@@ -379,17 +333,209 @@ Mỗi bước dùng được riêng, quay lại được, và phải đạt trê
 
 | Bước | Việc | Trạng thái | Đạt khi | Ứng với kế hoạch Rust |
 |---|---|---|---|---|
-| D1 | Schema, bộ nhập và xuất ngược, thử với dữ liệu hỏng. App chưa dùng tới | Chờ duyệt | Mọi mẫu cũ nhập rồi xuất giống hệt; 41 bản thật cũng vậy | Song song giai đoạn 0–1 |
-| D2 | Ảnh gọi bằng mã băm; lưu từng tài liệu vào CSDL; ghi JSON kiểu cũ khi đóng | Chờ duyệt | Lưu với 15 MB dưới 10 ms; tắt đột ngột 200 lần không mất lần lưu đã báo xong; dán ra Word, `.vls`, xuất Word vẫn có ảnh | Trước giai đoạn 2 |
-| D3 | Lịch sử theo phiên bản, nhập bản sao lưu cũ, nhãn và ghim | Chờ duyệt | Khôi phục được tài liệu đã xóa; mở lịch sử 41 bản dưới 200 ms | Trước giai đoạn 2 |
-| D4 | Bản vá khối, bỏ `recovery-journal/` | Chờ duyệt | Gõ ngẫu nhiên 100.000 lần sửa, gộp lại giống hệt tài liệu trong trang | Trước giai đoạn 3 |
-| D5 | `crates/store` mở cùng tệp | Chờ duyệt | JavaScript ghi, Rust đọc và ngược lại đều đúng, cả khi còn WAL chưa gộp | Giai đoạn 2 |
-| D6 | Biên dịch nhận mã băm, bỏ HTTP | Chờ duyệt | Yêu cầu trúng bộ nhớ đệm có 20 MB tệp dưới 10 ms, so với 807 ms | Giai đoạn 3 |
-| D7 | Sinh LaTeX theo khối, giữ kết quả của khối không đổi | Chờ duyệt | Giống từng ký tự với bản hiện nay trên mọi mẫu; dưới 10 ms với 3.000 khối | Giai đoạn 5 |
+| D1 | Schema, bộ nhập và xuất ngược, thử với dữ liệu hỏng. App chưa dùng tới | **Xong trên Windows**, còn macOS | Mọi mẫu cũ nhập rồi xuất giống hệt; 41 bản thật cũng vậy | `crates/store` |
+| D2 | App lưu từng tài liệu vào CSDL qua tiến trình kho Rust; ảnh đã lưu gửi bằng mã băm; ghi JSON kiểu cũ khi đóng | **Xong trên Windows**, còn macOS | Lưu với 15 MB ghi dưới 0,2 MB; tắt đột ngột 200 lần không mất lần lưu đã báo xong; kho không chạy được thì app vẫn dùng JSON | Trước giai đoạn 2 |
+| D2b | Trang giữ ảnh bằng mã băm và tải khi cần, thay vì giữ `data:` trong RAM | **Xong trên Windows**, còn macOS | Mở với 15 MB không chép ảnh vào trang; dán ra Word, `.vls`, xuất Word vẫn có ảnh | Trước giai đoạn 2 |
+| D3 | Lịch sử theo phiên bản, nhập bản sao lưu cũ, nhãn và ghim | **Xong trên Windows**, còn macOS | Khôi phục được tài liệu đã xóa; mở lịch sử 41 bản dưới 200 ms | Trước giai đoạn 2 |
+| D4 | Bản vá khối, bỏ `recovery-journal/` | **Xong trên Windows**, còn macOS | Gõ ngẫu nhiên 100.000 lần sửa, gộp lại giống hệt tài liệu trong trang | Trước giai đoạn 3 |
+| D5 | Tauri gọi thẳng `crates/store`, bỏ tiến trình riêng | Đã duyệt; chờ vỏ Tauri | Cùng bộ kiểm thử của kho đạt khi gọi từ Tauri; mở được tệp do bản Electron ghi | Giai đoạn 2 |
+| D6 | Biên dịch nhận mã băm, bỏ HTTP | **Nhận mã băm: xong trên Windows với backend Go.** Bỏ HTTP thì chờ backend Rust | Yêu cầu trúng bộ nhớ đệm có 20 MB tệp dưới 10 ms, so với 807 ms | Giai đoạn 3 |
+| D7 | Sinh LaTeX theo khối, giữ kết quả của khối không đổi | Đã duyệt; chưa triển khai | Giống từng ký tự với bản hiện nay trên mọi mẫu; dưới 10 ms với 3.000 khối | Giai đoạn 5 |
 
-**D2 mang lại phần lớn lợi ích.** Sau D2 một lần lưu tài liệu 300 khối đã còn khoảng 3 ms. D4 chỉ đáng làm khi có tài liệu dài: ở 3.000 khối trang mất 8 ms để xuất cả tài liệu, ở 10.000 khối là 31 ms.
+### Kết quả D1
+
+Mã nằm ở [rust/crates/store](../../rust/crates/store/). Kiểm ngày 26/12/2026 trên Windows:
+
+- **Dữ liệu thật, chỉ đọc:** 41 bản sao lưu (475,8 MB) nhập vào rồi xuất ra, **không lệch byte nào**. CSDL nặng 7,3 MB. Nhập mất 3 giây, xuất và so mất 2 giây.
+- **RAM:** cao nhất 10,1 MB trong cả lượt đó. JSON được đọc theo dòng chảy, mỗi lúc chỉ giữ một ảnh.
+- **Không gian làm việc thật:** 6 thư mục, 10 tài liệu, 58 ms, không bỏ sót mục nào.
+- **Lịch sử:** liệt kê 36 phiên bản mất 0,9 ms.
+- **18 kiểm thử đạt:** tệp cắt ở 59 vị trí, tệp hỏng, tệp đang bị khóa, chọn giữa tệp chính, bản sao lưu và nhật ký, 96 mẫu ngẫu nhiên, câu truy vấn phải dùng chỉ mục. `clippy -D warnings` sạch.
+
+Còn lại: chưa chạy trên macOS, nên chi phí `F_FULLFSYNC` chưa biết. Ổ mạng đã thử sau đó, xem [An toàn dữ liệu](#an-toàn-dữ-liệu); thư mục đồng bộ đám mây thì chưa.
+
+### Kết quả D2
+
+Đo trong app thật ngày 26/12/2026, hồ sơ tạm có 10 tài liệu, 32 ảnh, 15 MB; bản cũ là commit `0a95907`, chạy xen kẽ. Số gốc: [workspace-desktop-20261226.json](../../tests/benchmarks/results/workspace-desktop-20261226.json). Chạy lại: `node tests/benchmarks/workspace-desktop-bench.mjs`.
+
+| | Bản cũ | Bản mới |
+|---|---:|---:|
+| Tiến trình đo được ghi ra mỗi lần lưu | 20–22 MB | 0,09 MB |
+| Tiến trình chính đứng khi lưu | 76–84 ms | không thấy (17 ms là độ mịn của phép đo) |
+| Trang đứng khi lưu | 23–25 ms | 6 ms (gần độ mịn 4 ms của phép đo) |
+| Từ lúc trang báo "Đang lưu" tới "Đã lưu", gồm khoảng chờ ngừng gõ | 815–839 ms | 600–617 ms |
+| Đọc lại cả không gian làm việc | 317–395 ms | 141–143 ms |
+| RAM riêng: tiến trình chính | 141–241 MB | 108–127 MB |
+| RAM riêng: trang | 100–102 MB | 96 MB |
+| RAM riêng: tiến trình kho | không có | 1,6 MB |
+
+Số byte ghi gồm cả dữ liệu đi qua ống giữa các tiến trình và nhật ký khôi phục của bản cũ. Máy chỉ còn khoảng 1 GB RAM trống lúc đo; mỗi bản đo 2–3 lượt.
+
+Cách làm:
+
+- Tài liệu không đổi được gửi bằng mã, ảnh đã lưu gửi bằng mã băm. Kho không nhận ra thứ gì thì trang gửi lại toàn bộ, nên hai bên không thể lệch lâu.
+- Lịch sử lúc đó vẫn là các tệp trong `backups/`; D3 đã thay.
+- Lúc mở, nếu `workspace-v1.json` hoặc nhật ký mới hơn CSDL (bản app cũ vừa chạy), kho lấy phần mới hơn và giữ trạng thái kia thành bản sao lưu. CSDL hỏng thì được đổi tên giữ lại, kho dựng lại từ bản mới nhất.
+- Tiến trình kho không chạy được thì app lưu JSON như trước.
+
+Đã kiểm: 20 kiểm thử của kho, bộ kiểm thử đơn vị và Electron, 200 lần tắt cưỡng bức tiến trình kho, kiểm thử app thật (mở, lưu, đóng, mở lại, PDF, Word), bản đóng gói Windows. CI chạy kho cùng Electron trên Windows và macOS, nhưng nhánh chưa đẩy lên nên CI chưa chạy.
+
+Giới hạn:
+
+- App bị tắt cưỡng bức thì `workspace-v1.json` còn ở lần đóng trước; CSDL vẫn đủ, chỉ bản app cũ thấy trạng thái cũ hơn.
+- Từ điển cá nhân vẫn nằm ở `spellcheck-v1.json`; bản trong CSDL chưa dùng.
+- Dựng bộ cài cần Rust. Dựng để phát triển mà thiếu Rust thì chỉ cảnh báo và app dùng JSON.
+
+**D2 mang lại phần lớn lợi ích.** D4 chỉ đáng làm khi có tài liệu dài: ở 3.000 khối trang mất 8 ms để xuất cả tài liệu, ở 10.000 khối là 31 ms.
 
 Nếu dừng sau D3, app Electron vẫn hưởng trọn phần lưu, mở và lịch sử, dù có chuyển sang Tauri hay không.
+
+### Kết quả D2b
+
+Trang chỉ còn giữ tên `picture:<sha256>` và `file:<sha256>`; ảnh hiển thị qua `vietlatex://bundle/picture/<sha256>`. Mã ở [StoredFiles.js](../../src/services/workspace/StoredFiles.js). Cùng phép đo và cùng dữ liệu như D2 (10 tài liệu, 32 ảnh, 15 MB; 2 lượt, 10 lần sửa mỗi lượt):
+
+| | Sau D2 | Sau D2b |
+|---|---:|---:|
+| Đọc cả không gian làm việc | 141–143 ms | 16–17 ms |
+| Từ lúc chạy app tới lúc gõ được | 1.599–1.627 ms | 1.122–1.334 ms |
+| RAM riêng: tiến trình chính | 108–127 MB | 83–84 MB |
+| RAM riêng: trang | 96 MB | 70–78 MB |
+| Đóng app | 377–575 ms | 294–339 ms |
+
+- Hai dạng `data:` và tên đều hợp lệ ở mọi nơi. Kho không dùng được thì ảnh mới ở lại trong tài liệu như trước.
+- Word, Markdown, `.vls`, gói LaTeX và nội dung chép ra ngoài đều mang theo byte thật. Thiếu một tệp thì dừng xuất và báo, không xuất thiếu.
+- Lúc biên dịch, tiến trình chính đổi tên thành byte rồi mới gọi backend Go. Khóa bộ nhớ đệm PDF ở trang đổi một lần, nên lần mở đầu tiên sau khi nâng cấp phải biên dịch lại.
+- Không lưu được vào kho trong lúc trang giữ tên thì chỉ ghi nhật ký khôi phục, không ghi tên vào `workspace-v1.json` vì bản app cũ không đọc được. Lần mở sau kho tự lấy lại.
+- Ảnh mất khỏi kho không chặn việc mở tài liệu: tên được giữ lại và ảnh hiện lại khi có tệp.
+
+Kiểm trong app thật bằng `npm run test:pictures:desktop`: hiện, chèn, chép, dán, xuất bốn dạng, tạo PDF, đóng, mở lại, khôi phục từ lịch sử.
+
+### Kết quả D3
+
+Bản lưu nằm trong CSDL thay cho tệp JSON 15–20 MB ghi mỗi hai phút. Đo với 41 bản lưu, tài liệu đổi ở mọi bản, 15 MB ([history-bench.mjs](../../tests/benchmarks/history-bench.mjs), 3 lượt):
+
+| Việc | Thời gian |
+|---|---:|
+| Mở lịch sử của một tài liệu: hỏi kho và dựng 41 phiên bản ở trang | 61–65 ms |
+| Tạo một bản lưu | 9–10 ms |
+| Sao cả CSDL (11 MB) vào `backups/` | 80–86 ms |
+
+- Lịch giữ bản như trước: 15 bản mới nhất, bản cuối của 12 giờ và 14 ngày gần nhất, bản ghim không tính. Bỏ mức trần 1 GB vì không còn cần.
+- Không gian làm việc không đổi thì không tạo bản tự động.
+- Tệp `backups/snapshot-*.json` cũ được nhập ở nền sau khi mở app, mới nhất trước, và nằm yên tới khi hết hạn theo lịch trên, đúng như trước đây. Tệp không đọc được thì để nguyên.
+- Nhãn và ghim nằm trong CSDL. `localStorage` và tệp `.pin` vẫn được ghi để bản app cũ còn thấy.
+- Tài liệu đã xóa còn trong mọi bản lưu trước đó; tài liệu nhập lại với mã mới được tìm theo tên.
+
+Giới hạn: danh sách bản lưu không còn ghi dung lượng từng bản, vì chúng dùng chung dữ liệu. Bản app cũ không thấy các bản lưu tạo sau khi nâng cấp.
+
+### Kết quả D4
+
+Trang gửi `documentEdit: { base, from, remove, size, insert }` thay cho cả thân bài khi ít hơn nửa số khối đổi. Đo ngày 26/12/2026, trung vị 55 lần sửa một đoạn, qua tiến trình kho thật:
+
+| Số khối | Trang chuẩn bị | Kho ghi | Gửi đi |
+|---:|---:|---:|---:|
+| 300 | 0,9 → 0,07 ms | 3,4 → 1,2 ms | 96 KB → 0,5 KB |
+| 3.000 | 8,5 → 0,17 ms | 18,8 → 1,2 ms | 960 KB → 0,5 KB |
+| 10.000 | 30,2 → 0,48 ms | 60,2 → 1,3 ms | 3,2 MB → 0,5 KB |
+
+Trong app thật, mỗi lần lưu ghi ra 93 → 35 KB với tài liệu 120 khối, và 39 KB với tài liệu 3.000 khối.
+
+- Ảnh chụp JSON của trình soạn thảo dùng lại đối tượng của khối không đổi, nên phần tìm khối đổi chỉ là so địa chỉ. Biên dịch và các chỗ khác đọc ảnh chụp này cũng được lợi.
+- Kho kiểm số phiên bản gốc, vị trí và số khối sau khi sửa **trước khi ghi**. Sai bất kỳ mục nào thì từ chối, trang gửi lại cả tài liệu.
+- Gộp vào thân bài khi đủ 200 bản vá hoặc 128 KB sau khi nén, và khi đóng app. Không gộp lúc chuyển tài liệu vì đọc lại vẫn nhanh.
+- 100.000 lần sửa ngẫu nhiên: phía kho so từng ký tự với mẫu ở mỗi lần gộp, phía trang so từng khối. Thêm 250 lần sửa qua CSDL thật, có đóng và mở lại.
+- `recovery-journal/` không còn được ghi khi kho chạy. Mã vẫn giữ cho đường lui dùng tệp JSON và để nhận chỉnh sửa của bản app cũ.
+
+### Kết quả D6, phần nhận mã băm
+
+Yêu cầu biên dịch mang `"data": "file:<sha256>"`. Backend tra bộ nhớ đệm PDF trước; cần chạy XeLaTeX mà thiếu tệp thì trả `409` cùng danh sách `missing`, tiến trình chính gửi byte thô qua `PUT /api/files/<sha256>` rồi gọi lại. Mã ở [file_store.go](../../backend/internal/service/file_store.go) và [backend-client.cjs](../../electron/app/backend-client.cjs). Backend Rust nên giữ đúng quy ước này.
+
+Đo ngày 26/12/2026 với 20 MB tệp kèm theo, cùng một bản backend, chỉ khác cách gửi:
+
+| | base64 trong JSON | Mã băm |
+|---|---:|---:|
+| PDF đã có trong bộ nhớ đệm (trung vị 5 lần) | 520 ms | 1,0 ms |
+| Sửa chữ rồi biên dịch lại (trung vị, 2 lượt × 9 lần) | 2.104 và 2.144 ms | 1.748 và 1.545 ms |
+| Bộ nhớ Go lớn nhất quan sát được | 48 MB | 3 MB |
+
+- Tệp nằm trong thư mục tạm của phiên, tối đa 96 MB, bỏ tệp lâu không dùng nhất, xóa khi backend dừng. Mất thư mục giữa chừng thì backend xin gửi lại.
+- Byte được băm lại lúc nhận; sai mã thì từ chối. Các giới hạn số tệp, dung lượng và định dạng ảnh vẫn như cũ.
+- Mỗi lần biên dịch chép tệp sang thư mục làm việc, không dùng liên kết cứng, vì TeX có thể ghi vào tệp trong thư mục đó.
+- Tài liệu còn giữ `data:` (kho không chạy) vẫn gửi base64 như trước.
+
+### Nạp dữ liệu khi có nhiều tài liệu
+
+Dữ liệu đi từ kho tới trang ở dạng byte JSON và chỉ được phân tích một lần, ở trang. Trước đó tiến trình chính phân tích, rồi Electron và lớp preload mỗi bên chép lại từng đối tượng. Trang cũng chỉ kiểm tra dữ liệu một lần và giữ một bản trong RAM. Đo trong app thật ngày 26/12/2026, 300 tài liệu × 120 đoạn (15 MB chữ); sau khi sửa đo 2 lượt:
+
+| | Trước | Sau |
+|---|---:|---:|
+| Đọc cả không gian làm việc | 640 ms | 296–307 ms |
+| Từ lúc chạy app tới lúc gõ được | 1.991 ms | 1.631–1.674 ms |
+| RAM riêng: tiến trình chính | 182 MB | 76–114 MB |
+| RAM riêng: trang | 179 MB | 164–166 MB |
+
+Với 10 tài liệu thì không đổi đáng kể (17 ms). Trang vẫn nạp nội dung của mọi tài liệu. Nạp khi cần sẽ bớt thêm khoảng 100 MB ở mức 300 tài liệu, nhưng 30 tệp trong `src/` đang đọc `task.document` của tài liệu không mở (tham chiếu chéo, rà soát dự án, ghép PDF); chưa làm vì dữ liệu thật mới có khoảng 1.000 khối.
+
+### Mở kho lớn
+
+Kho 162 MB (100 tài liệu, 400 ảnh, 40 bản lưu): bước mở kho giảm từ 424–436 ms xuống 36–41 ms, lần đầu trong ngày 188 ms. Trước đó mỗi lần mở đều đọc mọi trang của tệp, quét toàn bộ lịch sử để tìm ảnh thừa và băm lại `workspace-v1.json`. Tệp JSON giờ được nhận ra bằng dung lượng và giờ sửa; hai giá trị đó khác mới phải băm.
+
+Đổi lại, một trang hỏng mà việc mở và nạp không đụng tới có thể một ngày sau mới bị phát hiện. Hỏng ở phần được nạp thì vẫn phát hiện ngay, và kho tự lấy lại từ bản sao gần nhất.
+
+Hai việc khác cũng lớn dần theo dung lượng, đo với cùng kho 162 MB:
+
+- **Tệp JSON kiểu cũ ghi lúc đóng** mất 1,4–2,0 giây vì chứa mọi ảnh dạng base64. Nội dung không đổi so với lần ghi trước (không tính giờ lưu) thì bỏ qua, còn 65 ms. Có sửa thì vẫn phải ghi, cho tới khi hết hai bản phát hành cần đường lui.
+- **Bản sao định kỳ** mất 1,15 giây và lần lưu phải chờ. Khoảng cách giữa hai bản giờ ít nhất gấp 1.000 lần thời gian sao: kho 11 MB vẫn 10 phút, kho 162 MB khoảng 19 phút.
+
+### Đọc sẵn lúc mở app
+
+Kho được khởi động và đọc dữ liệu ngay khi app sẵn sàng, trong lúc cửa sổ còn đang dựng. Trước đó việc này chỉ bắt đầu khi trang hỏi. Đo 4 lượt mỗi bên bằng [startup-profile.mjs](../../tests/benchmarks/startup-profile.mjs), tài liệu 120 đoạn: trang chờ dữ liệu 99–115 ms → 0 ms; tới lúc gõ được 1.311–1.382 ms → 1.182–1.310 ms. Phần còn lại chủ yếu là Electron khởi động (khoảng 170 ms) và trang dựng giao diện lần đầu (một tác vụ khoảng 400 ms).
+
+Hồ sơ CPU của trang (120 đoạn, nạp lại 7 lượt) cho thấy hơn nửa tác vụ đó, khoảng 165 ms, là trình duyệt dàn trang lần đầu, bị tính cho plugin đánh số mục vì nó hỏi vị trí con trỏ đầu tiên. Bỏ hẳn plugin chỉ đổi trung vị từ 265 còn 254 ms, trong mức dao động giữa các lượt (213–309 ms), nên không sửa gì ở đây.
+
+### Dùng lâu trong một phiên
+
+Đo bằng [storage-soak.mjs](../../tests/benchmarks/storage-soak.mjs): tài liệu 600 đoạn, mỗi lần lưu đổi một đoạn, cứ 60 lần lưu tạo một bản lưu. Sau 10.000 lần:
+
+| | Đầu phiên | Cuối phiên |
+|---|---:|---:|
+| Một lần lưu, trung vị | 1,08 ms | 1,19 ms |
+| `studio.db` | 1,08 MB | 1,08 MB |
+| `studio.db-wal` | 2,1 MB | 2,2 MB |
+| RAM riêng của `vietlatex-store` | 2,4 MB | 2,2 MB (cao nhất 4,0) |
+
+Đọc lại đúng từng ký tự. Ở lượt đó có vài lần lưu mất tới 153 ms; hai lượt sau, tổng 16.000 lần, chậm nhất 23 ms và không trùng với lúc gộp bản vá hay tạo bản lưu. Chưa rõ nguyên nhân, nhiều khả năng do việc khác trên máy dùng ổ đĩa.
+
+### Kho bị hỏng một phần
+
+Bài [damage.rs](../../rust/crates/store/tests/damage.rs) làm hỏng ngẫu nhiên một bit hoặc cả một khối 4 KB (toàn số 0 hoặc dữ liệu lạ) trong tệp kho, mở như app mở, rồi so nội dung mọi tài liệu. Nửa số lượt rơi vào lần mở có kiểm hằng ngày, nửa kia là lần mở bình thường. Trước khi sửa, 13 trên 600 lượt hỏng một bit nạp chữ sai mà không báo. Các chỗ đã sửa:
+
+| Hỏng ở đâu | Trước | Giờ |
+|---|---|---|
+| Văn bản đã nén, bản vá | Chữ sai lọt vào tài liệu; `quick_check` của SQLite cũng không thấy | Có mã kiểm zstd 4 byte; bản vá cũng được nén |
+| Chỉ mục | Tài liệu hiện trống, biến mất, hoặc mang nội dung của tài liệu khác | Đếm lại lúc đọc; dựng lại chỉ mục từ bảng, không mất gì |
+| Bảng bản vá | Các sửa đổi gần nhất biến mất, tài liệu lùi về nội dung cũ | Mỗi tài liệu ghi số bản vá đang chờ, đọc thiếu là biết |
+| Định nghĩa bảng, chuỗi không phải UTF-8, thiết lập không phải JSON | Lỗi chung chung, không quay về bản sao | Nhận ra là hỏng và quay về bản sao |
+
+Sau khi sửa: 19.500 lượt hỏng một bit, rồi 7.000 lượt trộn cả hai kiểu, không lượt nào nội dung tài liệu sai mà không báo. CI chạy 150 lượt; `VIETLATEX_DAMAGE_ROUNDS` đổi con số này. Lần kiểm hằng ngày giờ so cả chỉ mục và định nghĩa bảng: 209–276 ms với kho 162 MB; lần mở khác 42–48 ms; một lần lưu vẫn khoảng 1 ms.
+
+Còn lại: tên tài liệu và các trường ngắn không có mã kiểm, vì quay về bản sao để sửa một chữ trong tên sẽ mất nhiều hơn được.
+
+Khi phải quay về bản sao, app còn lấy lại từ tệp hỏng những tài liệu còn nguyên và mới hơn bản sao ([salvage.rs](../../rust/crates/store/src/salvage.rs)), kèm ảnh của chúng. Chỉ tài liệu thật sự hỏng mới lùi về bản sao. Thử 5.000 lượt với bản sao cũ hơn kho: 1.532 lượt phải quay về bản sao, trong đó 807 lượt giữ được bản mới nhất của ít nhất 11 trên 12 tài liệu; mọi tài liệu ở mọi lượt đều là bản mới nhất hoặc bản trong bản sao. Tài liệu đã xóa sau bản sao gần nhất có thể hiện lại. Tệp hỏng được giữ lại với tên `studio.db.damaged-…`.
+
+### Ổ đĩa đầy
+
+Bài kiểm Rust giới hạn số trang của kho rồi nới từng trang một, nên lần lưu bị chặn ở mọi điểm có thể: lần nào cũng báo ổ đầy, dữ liệu cũ còn nguyên, và lưu lại được khi có chỗ. Bài Electron cho kho và tệp JSON cùng báo ổ đầy: lần lưu báo lỗi chứ không báo đã lưu, có chỗ thì lưu tiếp được. Trên trang, app hiện cảnh báo, thử lại mỗi 1,5 giây và không đóng cửa sổ khi chưa lưu được. Đây là ổ đầy mô phỏng bằng giới hạn của SQLite, chưa thử trên một ổ đĩa đầy thật.
+
+### Kiểm thử giao diện khi đã dịch Rust
+
+Vite theo dõi cả 12.000 tệp trong `rust/**/target`, nên trang phát triển tải mất 5,9–6,0 giây (có lượt tới 9,4) và bài `project-review` luôn quá hạn. Đã cho Vite bỏ qua thư mục `rust`: còn 2,3–2,5 giây. Chỉ ảnh hưởng lúc phát triển, không ảnh hưởng bản cài.
+
+### Đã kiểm tra tới đâu
+
+Trên Windows ngày 26/12/2026: 447 bài kiểm thử trang, 163 bài Electron và công cụ, 36 bài giao diện, toàn bộ kiểm thử Rust và Go, so khớp Go–Rust, 10 bài desktop, bài nâng cấp từ bản cũ, 200 lần tắt đột ngột. Gói Windows dựng được và qua bước xác minh. Bài chính tả đạt trên bản đóng gói, gồm lưu, đóng và mở lại từ kho.
+
+CI của bản gốc `efa8f4e` đã đạt cả Windows và macOS: [Rust checks](https://github.com/dpm14092006-UIT/latex/actions/runs/51889770338), [Quality checks](https://github.com/dpm14092006-UIT/latex/actions/runs/51889770454). Bản tích hợp có sửa lỗi mới phải chạy lại CI riêng. Chưa kiểm: chèn và xuất ảnh trên bản Windows **đã đóng gói**, vì bản đó khóa tham số gỡ lỗi mà bài kiểm dùng để điều khiển app; cùng bài này đạt trên bản dựng chưa đóng gói.
 
 ### Cần sửa trong kế hoạch Rust
 
@@ -402,14 +548,19 @@ Chưa sửa tệp trên nhánh `nghiên-cứu-rust`; đề nghị cập nhật k
 | `store::workspace`, `store::journal` | Chỉ còn bộ nhập dữ liệu cũ; phần còn lại là `studio.db` |
 | Giai đoạn 2, "đọc và ghi đúng hồ sơ do bản Electron tạo" | Hai bản dùng chung một tệp CSDL và chung các tệp di trú |
 | "Tauri đổi dữ liệu thành JSON ngay trên luồng gõ" | Hết là rủi ro: bản vá khoảng 450 byte |
-| P6 trong kế hoạch kiểm thử | Đầu vào biên dịch nên nhận mã băm ngay từ đầu. Nhánh đang viết `crates/compile` (chưa commit lúc lập bản này), nên báo sớm cho phiên đó |
+| P6 trong kế hoạch kiểm thử | Bản Go trên nhánh này đã nhận mã băm; `crates/compile` phải nhận cùng giao thức, xem ngay dưới |
+
+**Khi gộp hai nhánh** (thử gộp ngày 26/12/2026 bằng `git merge-tree`):
+
+- Git chỉ báo xung đột ở `rust/Cargo.toml` và `rust/Cargo.lock`. `Cargo.toml` giữ cả hai phần: `crates/store`, `exclude`, `[profile.release]` của nhánh này và `zlib-rs.opt-level` của nhánh Rust. `Cargo.lock` để Cargo sinh lại.
+- Git **không** báo việc này: `crates/compile` được chép từ bản Go trước khi có giao thức tệp theo mã băm. App trên nhánh này gửi mọi ảnh và tệp đã lưu bằng `file:<sha256>`, nên nếu dùng bản Rust chưa cập nhật thì tài liệu có ảnh không biên dịch được. Trước khi thay Go, bản Rust cần hai điều: `POST /api/compile` nhận `"data": "file:<sha256>"` và trả `409` cùng `missing` khi thiếu tệp; `PUT /api/files/<sha256>` nhận byte thô, sai mã băm thì từ chối. Các ca cần đạt nằm ở `backend/internal/service/file_store_test.go`.
 
 ## Rủi ro
 
 | Rủi ro | Cách giảm |
 |---|---|
 | Sót một trong 21 tệp có xử lý khối ảnh, gây mất ảnh khi xuất | Kiểm tra tĩnh cấm `data:image` ngoài lớp chuyển đổi; thử từng đường xuất với ảnh thật |
-| `node:sqlite` đổi giao diện ở bản Electron sau | Gói trong một tệp; D5 thay bằng Rust |
+| Tiến trình kho Rust không chạy được trên máy người dùng (thiếu tệp, bị phần mềm diệt virus chặn) | App báo rõ và tiếp tục dùng JSON; tệp cũ còn nguyên |
 | Lỗi trong bộ nhập dữ liệu | So ngược trước khi dùng; không xóa tệp cũ |
 | `page_size` và `auto_vacuum` bị bỏ qua khi đặt sai thứ tự | Đã gặp khi thử schema này; test đọc lại hai giá trị sau khi tạo |
 | macOS chậm hơn vì `F_FULLFSYNC` | Đo trên máy Mac thật ở D1, trước khi chọn nhịp lưu |
@@ -419,12 +570,13 @@ Chưa sửa tệp trên nhánh `nghiên-cứu-rust`; đề nghị cập nhật k
 - **Lưu từng phím.** Nhịp 0,3 giây đủ ngắn; ghi dày hơn chỉ hao đĩa.
 - **Tách trích dẫn BibTeX thành bảng.** Chuỗi BibTeX người dùng nhập là bản gốc; tách ra rồi ghép lại có thể làm đổi nó.
 - **Thùng rác, đồng bộ, mã hóa tệp.** Là tính năng mới, không thuộc đợt này.
-- **ORM.** Khoảng 30 câu SQL viết tay dễ kiểm hơn, và dùng chung được giữa hai ngôn ngữ.
+- **ORM.** Khoảng 30 câu SQL viết tay dễ kiểm hơn.
 
 ## Cần quyết định
 
-1. Làm D1–D3 trong Electron trước, hay chờ bản Rust. Khuyến nghị: làm trước.
-2. Có ghi `workspace-v1.json` kiểu cũ lúc đóng app trong hai bản phát hành không. Khuyến nghị: có. Đổi lại, mỗi lần đóng app chậm thêm khoảng 0,3 giây.
+Đã quyết ngày 26/12/2026: kho viết bằng Rust, làm D1 rồi D2 ngay, trên nhánh `xây-dựng-database-rust`.
+
+Đợt tích hợp trên `xây-dựng-database` giữ việc ghi `workspace-v1.json` kiểu cũ lúc đóng app trong hai bản phát hành. Chỉ xuất từ kho khi kho đã bắt kịp mọi lần lưu được xác nhận; nếu đang lưu dự phòng thì giữ nguyên bản JSON/nhật ký mới hơn.
 
 ## Nguồn
 

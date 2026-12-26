@@ -5,6 +5,7 @@ import { normalizeDocumentContent } from '../document/RichTextFormats.js'
 import { sanitizeSettings } from '../document/DocumentSettings.js'
 import { sanitizePersonalWords } from '../spellcheck/SpellcheckSettings.js'
 import { MAX_ASSETS, MAX_TOTAL_ASSET_BYTES, base64ByteLength, validateAssets } from './ProjectAssets.js'
+import { imageSource } from './StoredFiles.js'
 import { MAX_DOCUMENT_IMAGES, MAX_TOTAL_DOCUMENT_IMAGE_BYTES } from '../document/DocumentLimits.js'
 import { sanitizeMathSymbolMeanings } from '../math/MathSymbolCatalog.js'
 import { isCvProject, linkCvTasks } from './CvWorkspace.js'
@@ -81,10 +82,7 @@ function documentNodeCounts(node) {
     nodes += 1
     if (current?.type === 'imageBlock') {
       images += 1
-      if (typeof current.attrs?.src === 'string') {
-        const match = /^data:image\/(?:png|jpeg);base64,/.exec(current.attrs.src)
-        if (match) imageBytes += base64ByteLength(current.attrs.src.slice(match[0].length))
-      }
+      imageBytes += base64ByteLength(imageSource(current.attrs?.src)?.data)
     }
     if (Array.isArray(current?.content)) for (const child of current.content) pending.push(child)
   }

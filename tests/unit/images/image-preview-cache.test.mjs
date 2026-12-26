@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { acquireImagePreview, imageDimensionsFromDataUrl, imagePreviewCacheStats } from '../../../src/services/images/ImagePreviewCache.js'
+import { acquireImagePreview, imageDimensions, imagePreviewCacheStats } from '../../../src/services/images/ImagePreviewCache.js'
 
 function pngDataUrl(width, height, seed = 0) {
   const bytes = new Uint8Array(28)
@@ -24,10 +24,10 @@ function orientedJpegDataUrl(width, height, orientation) {
 }
 
 test('image dimension hints parse PNG, JPEG and EXIF orientation and reject unsupported/oversized data', () => {
-  assert.deepEqual(imageDimensionsFromDataUrl(pngDataUrl(1280, 640)), { width: 1280, height: 640 })
-  assert.deepEqual(imageDimensionsFromDataUrl(orientedJpegDataUrl(600, 400, 6)), { width: 400, height: 600 })
-  assert.equal(imageDimensionsFromDataUrl('data:image/webp;base64,UklGRg=='), null)
-  assert.equal(imageDimensionsFromDataUrl(`data:image/png;base64,${'A'.repeat(700 * 1024)}`), null)
+  assert.deepEqual(imageDimensions(pngDataUrl(1280, 640)), { width: 1280, height: 640 })
+  assert.deepEqual(imageDimensions(orientedJpegDataUrl(600, 400, 6)), { width: 400, height: 600 })
+  assert.equal(imageDimensions('data:image/webp;base64,UklGRg=='), null)
+  assert.equal(imageDimensions(`data:image/png;base64,${'A'.repeat(700 * 1024)}`), null)
 })
 
 test('preview decoding is shared, resized, limited by cache bytes and concurrent to two decodes', async t => {

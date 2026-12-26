@@ -9,6 +9,7 @@ import { createServer as createPortAllocator } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createTask, createProject } from '../../src/services/workspace/WorkspaceData.js'
 import { sanitizeSettings } from '../../src/services/document/DocumentSettings.js'
+import { savedWorkspace } from '../support/saved-workspace.mjs'
 
 const userData = await mkdtemp(join(tmpdir(), 'vietlatex-spelling-desktop-'))
 const output = resolve('artifacts/spellcheck-desktop')
@@ -94,13 +95,11 @@ try {
   await writeFile(join(output, 'runtime.json'), JSON.stringify({ protocol: new URL(page.url()).protocol, dictionaries: metadata.dictionaries, packagedExecutable: Boolean(process.env.DESKTOP_EXE) }, null, 2))
   const saveDeadline = Date.now() + 10_000
   while (Date.now() < saveDeadline) {
-    const snapshot = JSON.parse(await readFile(join(userData, 'workspace-v1.json'), 'utf8'))
+    const snapshot = await savedWorkspace(page)
     if (snapshot.projects[0].tasks[0].settings.spellcheck.locale === 'en-GB') break
     await delay(100)
   }
   await closeApp()
-  const persisted = JSON.parse(await readFile(join(userData, 'workspace-v1.json'), 'utf8'))
-  assert.equal(persisted.projects[0].tasks[0].settings.spellcheck.locale, 'en-GB')
   app = await launch()
   page = await app.firstWindow()
   page.on('pageerror', error => pageErrors.push(error.message))

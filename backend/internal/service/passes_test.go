@@ -144,8 +144,8 @@ func TestFirstPassEvidenceStartsAnotherPass(t *testing.T) {
 	}{
 		{"plain text", head + `\begin{document}\section{A}\label{a}Text\end{document}`, nil, 1},
 		{"bookmarks", head + `\usepackage{hyperref}\begin{document}\section{A}Text\end{document}`, nil, 2},
-		{"reference in a file", head + `\begin{document}\section{A}\label{a}\input{chapter}\end{document}`, []fileAsset{{"chapter.tex", []byte(`See \ref{a}`)}}, 2},
-		{"contents in a file", head + `\begin{document}\input{front}\section{B}Text\end{document}`, []fileAsset{{"front.tex", []byte(`\tableofcontents`)}}, 2},
+		{"reference in a file", head + `\begin{document}\section{A}\label{a}\input{chapter}\end{document}`, []fileAsset{{filename: "chapter.tex", data: []byte(`See \ref{a}`)}}, 2},
+		{"contents in a file", head + `\begin{document}\input{front}\section{B}Text\end{document}`, []fileAsset{{filename: "front.tex", data: []byte(`\tableofcontents`)}}, 2},
 		{"position on the page", head + `\usepackage{tikz}\begin{document}\begin{tikzpicture}[remember picture,overlay]\node at (current page.center){X};\end{tikzpicture}\end{document}`, nil, 2},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -164,7 +164,7 @@ func TestFirstPassEvidenceStartsAnotherPass(t *testing.T) {
 // compile gives, in fewer passes when nothing it refers to has moved.
 func TestSeededCompileMatchesCleanCompile(t *testing.T) {
 	s := newRealCompiler(t)
-	refs := fileAsset{"refs.bib", []byte("@book{knuth,author={Donald Knuth},title={The TeXbook},year={1984},publisher={AW}}\n@book{lamport,author={Leslie Lamport},title={LaTeX},year={1994},publisher={AW}}")}
+	refs := fileAsset{filename: "refs.bib", data: []byte("@book{knuth,author={Donald Knuth},title={The TeXbook},year={1984},publisher={AW}}\n@book{lamport,author={Leslie Lamport},title={LaTeX},year={1994},publisher={AW}}")}
 	document := func(text, more string) string {
 		return `\documentclass{article}\usepackage{hyperref}\begin{document}\tableofcontents\section{One}\label{one}` + text + ` \cite{knuth} See \ref{two}.` + more + `\section{Two}\label{two}End \ref{one}.\bibliographystyle{plain}\bibliography{refs}\end{document}`
 	}
@@ -177,7 +177,7 @@ func TestSeededCompileMatchesCleanCompile(t *testing.T) {
 		{"typing", document("Text edited", ""), refs, 1},
 		{"new section", document("Text", `\section{Added}`), refs, 3},
 		{"new citation", document("Text", `\cite{lamport}`), refs, 3},
-		{"edited bibliography", document("Text", ""), fileAsset{"refs.bib", bytes.ReplaceAll(refs.data, []byte("TeXbook"), []byte("Book of TeX"))}, 3},
+		{"edited bibliography", document("Text", ""), fileAsset{filename: "refs.bib", data: bytes.ReplaceAll(refs.data, []byte("TeXbook"), []byte("Book of TeX"))}, 3},
 	} {
 		seeded, passes := compileCounting(t, s, test.latex, false, test.file)
 		clean, cleanPasses := compileCounting(t, s, test.latex, true, test.file)

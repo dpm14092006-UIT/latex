@@ -12,6 +12,7 @@ import { toLatex } from '../../src/services/latex/DocumentSerializer.js'
 import { normalizeTextColor } from '../../src/services/document/RichTextFormats.js'
 import { documentEndKey, primaryKey } from '../support/platform-keys.mjs'
 import { openMenu } from '../support/sheet-ui.mjs'
+import { savedWorkspace } from '../support/saved-workspace.mjs'
 
 const output = resolve('artifacts/dark-text-pdf')
 const userData = await mkdtemp(join(tmpdir(), 'vietlatex-dark-text-'))
@@ -154,7 +155,7 @@ try {
   }, undefined, { timeout: 45000 })
   await page.screenshot({ path: join(output, 'dark-typing-pdf.png') })
   await page.waitForTimeout(600)
-  const saved = await page.evaluate(() => window.desktopAPI.loadWorkspace())
+  const saved = await savedWorkspace(page)
   assertAutomaticForeground(saved.projects[0].tasks[0].document)
   assert.deepEqual(saved.projects[0].tasks[0].document, darkDocument, 'saved document retains typed content and repaired colors')
   assert.deepEqual(errors, [])

@@ -5,6 +5,7 @@ import { textIn, inferredHeading, withoutPrefix } from '../document/DocumentHead
 import { imageLatex } from './LatexImages.js'
 import { latexEscape } from './LatexPrimitives.js'
 import { renderLatexTable } from './LatexTables.js'
+import { imageSource } from '../workspace/StoredFiles.js'
 import { curlyQuotes } from './TypographicQuotes.js'
 
 // Table captions, notes and footnotes are plain text in which `$…$` marks inline math, as
@@ -150,14 +151,14 @@ export function nodeLatex(node, context = { images: [] }) {
   if (node.type === 'codeBlock') return `\\begin{quote}\\ttfamily\\raggedright\n${textIn(node).split('\n').map(line => `\\mbox{${latexEscape(line).replace(/ /g, '\\ ').replace(/\t/g, '\\ \\ \\ \\ ')}}\\par`).join('\n')}\n\\end{quote}\n`
 
   if (node.type === 'imageBlock') {
-    const match = String(node.attrs?.src || '').match(/^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/)
-    if (!match) return ''
+    const image = imageSource(node.attrs?.src)
+    if (!image) return ''
 
-    const extension = match[1] === 'png' ? 'png' : 'jpg'
+    const extension = image.mime === 'png' ? 'png' : 'jpg'
     const filename = `image-${context.images.length + 1}.${extension}`
     const caption = String(node.attrs?.caption || '').replace(/\s+/gu, ' ').trim()
     const label = safeLabel(node.attrs?.label)
-    context.images.push({ filename, data: match[2], ...(caption ? { caption } : {}), ...(label ? { label } : {}) })
+    context.images.push({ filename, data: image.data, ...(caption ? { caption } : {}), ...(label ? { label } : {}) })
     const { graphic, captionLine } = imageLatex({ filename, caption, label })
     return context.inTable ? `{${graphic}${captionLine}}` : String.raw`\begin{center}
 ${graphic}${captionLine}

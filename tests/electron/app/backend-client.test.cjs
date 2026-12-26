@@ -195,3 +195,26 @@ test('startup failure kills a backend that ignores SIGTERM', { skip: process.pla
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+test('files a compile only names are sent when the backend lacks them', async t => {
+  const client = await startGoBackend({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs() })
+  t.after(() => client.terminate())
+  const calls = [], hash = 'a'.repeat(64)
+  let kept = false
+  client.request = async (path, options) => {
+    calls.push([path, options.body])
+    if (path !== '/api/compile') { kept = true; return {} }
+    if (!kept) throw Object.assign(new Error('thiếu'), { status: 409, missing: [hash] })
+    return new Response('%PDF-')
+  }
+  const images = [{ filename: 'image-1.png', data: `file:${hash}` }]
+  const compile = readFile => client.compileLatex('x', images, 'id', undefined, false, undefined, readFile)
+  await assert.rejects(compile(async () => undefined), /image-1\.png/)
+  calls.length = 0
+  for (let index = 0; index < 2; index++) assert.equal(Buffer.from(await compile(async asked => Buffer.from(asked))).toString(), '%PDF-')
+  assert.deepEqual(calls.map(([path]) => path), ['/api/compile', `/api/files/${hash}`, '/api/compile', '/api/compile'])
+  assert.equal(calls[1][1].toString(), hash)
+  kept = false
+  client.request = async path => { if (path === '/api/compile') throw Object.assign(new Error('thiếu'), { missing: [hash] }) }
+  await assert.rejects(compile(async () => Buffer.alloc(1)), /thiếu/, 'a backend that never keeps the file ends the attempt')
+})

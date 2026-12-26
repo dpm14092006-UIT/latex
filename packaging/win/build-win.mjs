@@ -17,6 +17,7 @@ const node = (script, args = [], env) => run(process.execPath, [join(root, scrip
 
 try { await access(join(root, 'tools', 'pandoc', 'pandoc.exe')) } catch { await node('packaging/win/setup-pandoc.mjs') }
 await node('scripts/build-backend.mjs')
+await node('scripts/build-store.mjs', ['--required'])
 await node('node_modules/vite/bin/vite.js', ['build'], { ...process.env, BUILD_DESKTOP_APP: 'true' })
 await node('node_modules/electron-builder/cli.js', ['--config', join('packaging', 'win', 'electron-builder.config.cjs'), '--win', dirOnly ? 'dir' : 'nsis', '--x64', '--publish', 'never'])
 await node('packaging/win/verify-win-package.mjs')

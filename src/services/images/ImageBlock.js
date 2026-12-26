@@ -1,6 +1,10 @@
 import { Node, mergeAttributes } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
-import { acquireImagePreview, imageDimensionsFromDataUrl, imagePreviewCacheStats } from './ImagePreviewCache.js'
+import { DOMSerializer } from '@tiptap/pm/model'
+import { Plugin } from '@tiptap/pm/state'
+import { acquireImagePreview, imageDimensions, imagePreviewCacheStats } from './ImagePreviewCache.js'
+import { bytesToBase64 } from '../workspace/ProjectAssets.js'
+import { imageAddress, storedFile } from '../workspace/StoredFiles.js'
 
 if (typeof window !== 'undefined' && window.desktopAPI?.testImagePreviewMode) {
   globalThis.__vietlatexTestImagePreviewCacheStats = imagePreviewCacheStats
@@ -24,6 +28,19 @@ function documentImageCount(doc) {
   return count
 }
 
+// The browser asks for the copied content right now and cannot wait.
+function readImageNow(address) {
+  try {
+    const request = new XMLHttpRequest()
+    request.open('GET', address, false)
+    request.overrideMimeType('text/plain; charset=x-user-defined')
+    request.send()
+    if (request.status !== 200) return ''
+    const bytes = Uint8Array.from(request.responseText, char => char.charCodeAt(0) & 0xff)
+    return `data:${request.getResponseHeader('Content-Type')};base64,${bytesToBase64(bytes)}`
+  } catch { return '' }
+}
+
 export const ImageBlock = Node.create({
   name: 'imageBlock',
   group: 'block',
@@ -31,12 +48,37 @@ export const ImageBlock = Node.create({
   draggable: true,
   addAttributes() {
     return {
-      src: { default: null, parseHTML: element => (element.querySelector('img') || element).getAttribute('src') },
+      src: {
+        default: null,
+        parseHTML: element => {
+          const image = element.querySelector('img') || element
+          const stored = image.getAttribute('data-picture')
+          return storedFile(stored) ? stored : image.getAttribute('src')
+        },
+        renderHTML: ({ src }) => storedFile(src) ? { src: imageAddress(src), 'data-picture': src } : { src },
+      },
       alt: { default: '', parseHTML: element => (element.querySelector('img') || element).getAttribute('alt') || '' },
       filename: { default: '', rendered: false },
       caption: { default: '', rendered: false, parseHTML: element => element.querySelector('figcaption')?.textContent || '' },
       label: { default: '', parseHTML: element => (element.querySelector('img') || element).getAttribute('data-label') || '', renderHTML: attrs => attrs.label ? { 'data-label': attrs.label } : {} },
     }
+  },
+  // Other programs cannot read this app's own addresses, so what is copied or
+  // dragged out carries the pictures themselves.
+  addProseMirrorPlugins() {
+    const serializer = DOMSerializer.fromSchema(this.editor.schema)
+    return [new Plugin({
+      props: {
+        clipboardSerializer: {
+          serializeFragment(fragment, options, target) {
+            const result = serializer.serializeFragment(fragment, options, target)
+            for (const image of result.querySelectorAll('img[data-picture]')) image.src = readImageNow(image.getAttribute('src')) || image.src
+            return result
+          },
+          serializeNode: (node, options) => serializer.serializeNode(node, options),
+        },
+      },
+    })]
   },
   parseHTML() { return [{ tag: 'figure[data-latex-image]' }, { tag: 'img[data-latex-image]' }] },
   renderHTML({ node, HTMLAttributes }) {
@@ -78,7 +120,7 @@ export const ImageBlock = Node.create({
         if (!originalSrc || disposed || (usePreview && !near)) return
         const requestGeneration = ++generation
         if (!usePreview) {
-          image.src = originalSrc
+          image.src = imageAddress(originalSrc)
           return
         }
         acquireImagePreview(originalSrc).then(lease => {
@@ -90,9 +132,9 @@ export const ImageBlock = Node.create({
           if (lease) {
             previewLease = lease
             image.src = lease.url
-          } else image.src = originalSrc
+          } else image.src = imageAddress(originalSrc)
         }).catch(() => {
-          if (!disposed && near && requestGeneration === generation) image.src = originalSrc
+          if (!disposed && near && requestGeneration === generation) image.src = imageAddress(originalSrc)
         })
       }
       const setNear = isNear => {
@@ -113,7 +155,7 @@ export const ImageBlock = Node.create({
           generation++
           releasePreview()
           image.removeAttribute('src')
-          const dimensions = imageDimensionsFromDataUrl(originalSrc)
+          const dimensions = imageDimensions(originalSrc)
           usePreview = Boolean(previewAllowed && (testPreviewMode === 'thumbnail' || Math.max(dimensions?.width || 0, dimensions?.height || 0) > MIN_PREVIEW_SOURCE_EDGE))
           if (usePreview && !previewObserved) {
             previewObserver.observe(image)
@@ -162,7 +204,7 @@ export const ImageBlock = Node.create({
         const failedPreview = previewLease
         previewLease = null
         failedPreview.release({ invalidate: true })
-        image.src = originalSrc
+        image.src = imageAddress(originalSrc)
       }
       caption.addEventListener('input', onInput)
       caption.addEventListener('focus', onFocus)
