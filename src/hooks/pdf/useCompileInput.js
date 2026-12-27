@@ -3,20 +3,15 @@ import { editorSnapshot } from '../workspace/useWorkspacePersistence.js'
 import { assetBudgetError, bytesToBase64 } from '../../services/workspace/ProjectAssets.js'
 import { bibtexForCompile, parseBibtex, resolveCitationStyle } from '../../services/citations/Bibliography.js'
 import { CITATION_REFRESH } from '../../services/document/AcademicNodes.js'
-import { toLatex } from '../../services/latex/DocumentSerializer.js'
+import { createLatexSerializer } from '../../services/latex/DocumentSerializer.js'
 import { reconcileSource } from '../editor/useSourceConversion.js'
 import { estimateSourcePages } from '../../services/pdf/PdfCompileScheduler.js'
 
 // One result shared by preview and immediate export. A task/settings/template
 // change replaces the cache. Never retain all previous documents or titles.
 export function createSerializer(templateSource, settings) {
-  let previous
-  return (doc, title) => {
-    if (previous && previous.doc === doc && previous.title === title) return previous.value
-    const value = toLatex(doc, title, templateSource, settings)
-    previous = { doc, title, value }
-    return value
-  }
+  const serialize = createLatexSerializer()
+  return (doc, title) => serialize(doc, title, templateSource, settings)
 }
 
 // The deferred snapshot is for display. Explicit export must read

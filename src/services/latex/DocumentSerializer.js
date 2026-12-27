@@ -3,4 +3,4 @@ export { starter, builtInTemplates, defaultDocumentTemplate, builtInDocumentTemp
 export { textIn, normalizeHeadingNode, normalizeHeadingBlocks, normalizeDocumentHeadings, imageStats } from '../document/DocumentHeadings.js'
 export { reconcileEditorImagesIntoLatexSource } from './LatexImages.js'
 export { looksLikeFormula, normalizeInlineMath, delimitedMathReplacements, normalizeDocumentDelimiters } from './DocumentMathNormalizer.js'
-export { toLatex } from './DocumentLatex.js'
+export { toLatex, createLatexSerializer } from './DocumentLatex.js'

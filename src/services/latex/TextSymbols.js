@@ -34,6 +34,9 @@ for (let number = 1; number <= 20; number += 1) symbols.set(String.fromCodePoint
 
 export const FALLBACK_SYMBOLS = [...symbols.keys()]
 const pattern = new RegExp(`[${FALLBACK_SYMBOLS.join('')}]`, 'gu')
+const present = new RegExp(pattern.source, 'u')
+
+export const hasFallbackSymbols = text => present.test(String(text ?? ''))
 // Names TeX looks up: an active character inside one would not be a name anymore.
 const names = /\\(?:cite\w*|nocite|ref|eqref|pageref|autoref|label|bibitem|hyperlink|hypertarget|includegraphics|input|include|bibliography|addbibresource|href|url|nolinkurl)\*?(?:\[[^\]]*\])*\{[^{}]*\}/gu
 const helper = String.raw`\protected\def\vietlatexsymbol#1#2{\ifmmode#2\else\iffontchar\font#1 \char#1 \else\ensuremath{#2}\fi\fi}`

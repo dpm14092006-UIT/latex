@@ -1,0 +1,142 @@
+{
+  "date": "2026-12-27",
+  "method": "30 samples after 5 warm-up edits; alternating baseline/incremental order; exact output comparison outside timing",
+  "datasets": [
+    {
+      "node": "24.15.0",
+      "platform": "win32",
+      "dataset": "prose",
+      "samples": 30,
+      "results": [
+        {
+          "blocks": 3000,
+          "template": "default",
+          "baseline": {
+            "medianMs": 52.19,
+            "p95Ms": 61.33
+          },
+          "incremental": {
+            "medianMs": 5.56,
+            "p95Ms": 6.95
+          }
+        },
+        {
+          "blocks": 3000,
+          "template": "ieee-conference",
+          "baseline": {
+            "medianMs": 56.57,
+            "p95Ms": 63.84
+          },
+          "incremental": {
+            "medianMs": 5.95,
+            "p95Ms": 7.26
+          }
+        },
+        {
+          "blocks": 3000,
+          "template": "research-report",
+          "baseline": {
+            "medianMs": 54.01,
+            "p95Ms": 59.52
+          },
+          "incremental": {
+            "medianMs": 5.77,
+            "p95Ms": 6.23
+          }
+        },
+        {
+          "blocks": 3000,
+          "template": "research-article",
+          "baseline": {
+            "medianMs": 54.04,
+            "p95Ms": 61.34
+          },
+          "incremental": {
+            "medianMs": 5.79,
+            "p95Ms": 6.41
+          }
+        },
+        {
+          "blocks": 3000,
+          "template": "ieee-journal",
+          "baseline": {
+            "medianMs": 54.16,
+            "p95Ms": 59.91
+          },
+          "incremental": {
+            "medianMs": 5.9,
+            "p95Ms": 6.86
+          }
+        }
+      ]
+    },
+    {
+      "node": "24.15.0",
+      "platform": "win32",
+      "dataset": "mixed",
+      "samples": 30,
+      "results": [
+        {
+          "blocks": 3000,
+          "template": "default",
+          "baseline": {
+            "medianMs": 57.08,
+            "p95Ms": 71.03
+          },
+          "incremental": {
+            "medianMs": 5.7,
+            "p95Ms": 6.38
+          }
+        },
+        {
+          "blocks": 3000,
+          "template": "ieee-conference",
+          "baseline": {
+            "medianMs": 55.84,
+            "p95Ms": 65.18
+          },
+          "incremental": {
+            "medianMs": 5.57,
+            "p95Ms": 12.23
+          }
+        },
+        {
+          "blocks": 3000,
+          "template": "research-report",
+          "baseline": {
+            "medianMs": 55.34,
+            "p95Ms": 61.97
+          },
+          "incremental": {
+            "medianMs": 5.48,
+            "p95Ms": 11.17
+          }
+        },
+        {
+          "blocks": 3000,
+          "template": "research-article",
+          "baseline": {
+            "medianMs": 55,
+            "p95Ms": 68.03
+          },
+          "incremental": {
+            "medianMs": 5.63,
+            "p95Ms": 8.14
+          }
+        },
+        {
+          "blocks": 3000,
+          "template": "ieee-journal",
+          "baseline": {
+            "medianMs": 57.99,
+            "p95Ms": 65.94
+          },
+          "incremental": {
+            "medianMs": 5.82,
+            "p95Ms": 13.6
+          }
+        }
+      ]
+    }
+  ]
+}

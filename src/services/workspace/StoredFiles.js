@@ -5,10 +5,19 @@
 const REFERENCE = /^(?:picture|file):([0-9a-f]{64})$/u
 const DATA_IMAGE = /^data:image\/(png|jpeg);base64,(?=[A-Za-z0-9+/=]+$)/u
 const known = new Map()
+let revision = 0
+
+export const storedFilesRevision = () => revision
 
 /** Takes what the store tells about files: [hash, bytes, media type, width, height]. */
 export function rememberFiles(files = []) {
-  for (const [hash, bytes, mediaType, width, height] of files) known.set(hash, { hash, bytes, mediaType, width, height })
+  for (const [hash, bytes, mediaType, width, height] of files) {
+    const old = known.get(hash)
+    if (!old || old.bytes !== bytes || old.mediaType !== mediaType || old.width !== width || old.height !== height) {
+      known.set(hash, { hash, bytes, mediaType, width, height })
+      revision += 1
+    }
+  }
 }
 
 /** What is known of the file a value names; undefined for any other value. */

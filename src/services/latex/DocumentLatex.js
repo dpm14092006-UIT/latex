@@ -1,7 +1,7 @@
 import { bibliographyStyleName, citationNumbers, citationOccurrences, isAuthorYearStyle, parseBibtex, resolveCitationStyle, stripLatex } from '../citations/Bibliography.js'
 import { normalizeDocumentSpacing } from '../document/DocumentSpacing.js'
 import { sanitizeSettings } from '../document/DocumentSettings.js'
-import { defaultDocumentTemplate } from '../document/DocumentTemplates.js'
+import { defaultDocumentTemplate, builtInDocumentTemplates } from '../document/DocumentTemplates.js'
 import { inferredHeading, textIn, normalizeDocumentHeadings } from '../document/DocumentHeadings.js'
 import { isChaptered } from '../document/References.js'
 import { latexEscape, ensureLatexPackage } from './LatexPrimitives.js'
@@ -10,6 +10,10 @@ import { curlyQuotes, withCurlyQuotes } from './TypographicQuotes.js'
 import { withSymbolFallbacks } from './TextSymbols.js'
 import { editorImageAnchors } from './LatexImages.js'
 import { normalizeBibliographyMathNodes } from './DocumentMathNormalizer.js'
+import { incrementalLatex } from './IncrementalLatex.js'
+import { storedFilesRevision } from '../workspace/StoredFiles.js'
+
+const packageScanFrames = new Set([defaultDocumentTemplate, ...builtInDocumentTemplates.map(item => item.source)])
 
 function normalizeReferenceMatch(value) {
   return String(value || '')
@@ -179,17 +183,37 @@ function draftBlockIndexes(source, normalized) {
 }
 
 export function toLatex(doc, title, templateSource = defaultDocumentTemplate, documentSettings = {}) {
+  return serializeLatex(doc, title, templateSource, documentSettings)
+}
+
+/** Reuses blocks of immutable editor snapshots; mutable JSON uses toLatex. */
+export function createLatexSerializer() {
+  const cache = incrementalLatex()
+  let previous
+  return (doc, title, templateSource = defaultDocumentTemplate, documentSettings = {}) => {
+    const settingsKey = JSON.stringify(sanitizeSettings(documentSettings)), revision = storedFilesRevision()
+    if (previous && previous.doc === doc && previous.title === title && previous.templateSource === templateSource
+      && previous.settingsKey === settingsKey && previous.revision === revision) return previous.value
+    const value = serializeLatex(doc, title, templateSource, documentSettings, cache)
+    previous = { doc, title, templateSource, settingsKey, revision, value }
+    return value
+  }
+}
+
+function serializeLatex(doc, title, templateSource, documentSettings, cache) {
   const settings = sanitizeSettings(documentSettings)
   const source = String(templateSource || defaultDocumentTemplate)
   const chaptered = isChaptered(source)
   const citationStyle = resolveCitationStyle(settings.citationStyle, source)
-  const spaced = withCurlyQuotes(normalizeBibliographyMathNodes(normalizeDocumentSpacing(doc)))
-  const normalized = normalizeDocumentHeadings(spaced)
+  const prepared = cache?.normalize(doc)
+  const spaced = prepared?.spaced ?? withCurlyQuotes(normalizeBibliographyMathNodes(normalizeDocumentSpacing(doc)))
+  const normalized = prepared?.normalized ?? normalizeDocumentHeadings(spaced)
   const blocks = normalized?.content || []
-  const draftIndexes = draftBlockIndexes(spaced?.content || [], blocks)
+  const draftIndexes = prepared ? prepared.draftIndexes : draftBlockIndexes(spaced?.content || [], blocks)
   const hasCitations = citationOccurrences(normalized).some(keys => keys.length > 0)
   const manualCitationReuse = prepareManualCitationReuse(normalized, settings.bibliography, citationStyle)
   const context = { images: [], settings, citationStyle, ieee: source.includes('IEEEtran'), twoColumn: /IEEEtran|twocolumn/.test(source), chaptered, tableIndex: 0, tableLabels: new Set(), ...manualCitationReuse }
+  cache?.begin(context, source, storedFilesRevision())
   const needsAutomaticBibliography = Boolean(settings.bibliography.trim() && hasCitations && !context.reusesManualBibliography)
   let inManualBibliography = false
   const pieces = blocks.map((node, index) => {
@@ -201,20 +225,25 @@ export function toLatex(doc, title, templateSource = defaultDocumentTemplate, do
     const anchors = (context.manualReferenceTargetsByIndex.get(index) || [])
       .map(target => `\\hypertarget{${target}}{}`)
       .join('')
-    const rendered = anchors + nodeLatex(node, context)
+    if (anchors) cache?.addCommands(anchors)
+    const rendered = anchors + (cache ? cache.render(node, context) : nodeLatex(node, context))
     if (inManualBibliography && node.type === 'paragraph' && textIn(node).trim()) {
       return `\\begin{samepage}\n${rendered.trim()}\n\\par\n\\end{samepage}\n`
     }
     return rendered
   })
+  const sourceInfo = cache ? pieces.map((piece, index) => cache.sourceInfo(blocks[index], piece)) : null
   // Text that already uses these characters keeps them; it just gets no line map.
   const markable = blocks.length <= BLOCK_MARK_LIMIT && (!draftIndexes || draftIndexes.length === blocks.length)
-    && ![source, title, settings.author, settings.date, settings.abstract, ...pieces].some(text => String(text ?? '').search(BLOCK_MARKS) !== -1)
-  const body = (markable
-    ? pieces.map((piece, index) => piece.trim() ? String.fromCodePoint(BLOCK_MARK + (draftIndexes ? draftIndexes[index] : index)) + piece : piece)
+    && ![source, title, settings.author, settings.date, settings.abstract, ...(cache ? [] : pieces)].some(text => String(text ?? '').search(BLOCK_MARKS) !== -1)
+    && (!cache || !cache.hasMarkers())
+  const flatBody = cache && markable && pieces.length > 0 && cache.safeBody() && packageScanFrames.has(source)
+    && !cache.needsSymbols(title) && sourceInfo.every(info => info.latex)
+  let body = flatBody ? String.fromCodePoint(BLOCK_MARK) : (markable
+    ? pieces.map((piece, index) => (sourceInfo ? sourceInfo[index].latex : piece.trim()) ? String.fromCodePoint(BLOCK_MARK + (draftIndexes ? draftIndexes[index] : index)) + piece : piece)
     : pieces).join('')
-    .replace(/(?:[\t ]*\r?\n){3,}/g, '\n\n')
-    .trim()
+  if (!flatBody) body = body.replace(/(?:[\t ]*\r?\n){3,}/g, '\n\n')
+  body = body.trim()
   let template = fitTemplateHeading(source, normalized, settings.automaticHeadings)
   if (settings.abstractEnabled && !template.includes('{{abstract}}')) {
     if (/\\begin\{abstract\}[\s\S]*?\\end\{abstract\}/.test(template)) template = template.replace(/\\begin\{abstract\}[\s\S]*?\\end\{abstract\}/, '{{abstract}}')
@@ -234,46 +263,73 @@ export function toLatex(doc, title, templateSource = defaultDocumentTemplate, do
   let latex = template.replace(/\{\{([^{}]+)\}\}/g, (placeholder, key) =>
     Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : placeholder,
   )
+  // Built-in frames and ordinary blocks expose cached command-presence
+  // signals. Raw document controls, marker collisions and custom frames keep
+  // the general path, where commands may span unusual template boundaries.
+  const inspected = flatBody
+    ? template.replace(/\{\{([^{}]+)\}\}/g, (placeholder, key) => key === 'content' ? cache.packageSignals()
+      : Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : placeholder)
+    : null
+  const inspect = () => inspected ?? latex
   if (settings.abstractEnabled) {
     latex = latex.replace(/\\begin\{document\}/, () => `${abstractDefinition}\n\\begin{document}`)
   }
-  if (/\\(?:includegraphics|resizebox)\b/.test(latex)) latex = ensureLatexPackage(latex, 'graphicx')
-  if (/\\(?:href|hyperlink|hypertarget|url|nolinkurl|ref|label|vietlatextablelabel|cite\w*)\b/.test(latex)) {
+  if (/\\(?:includegraphics|resizebox)\b/.test(inspect())) latex = ensureLatexPackage(latex, 'graphicx')
+  if (/\\(?:href|hyperlink|hypertarget|url|nolinkurl|ref|label|vietlatextablelabel|cite\w*)\b/.test(inspect())) {
     latex = ensureLatexPackage(latex, 'hyperref')
-    if (!/\\hypersetup\s*\{[^}]*\b(?:pdfborder|colorlinks)\s*=/is.test(latex)) {
+    if (!/\\hypersetup\s*\{[^}]*\b(?:pdfborder|colorlinks)\s*=/is.test(inspect())) {
       latex = latex.replace(/\\begin\{document\}/i, '\\hypersetup{pdfborder={0 0 0}}\n\\begin{document}')
     }
   }
-  if (/\\nolinkurl\s*\{/.test(latex)) {
+  if (/\\nolinkurl\s*\{/.test(inspect())) {
     latex = ensureLatexPackage(latex, 'url')
-    if (!/\\urlstyle\s*\{/i.test(latex)) latex = latex.replace(/\\begin\{document\}/i, '\\urlstyle{rm}\n\\begin{document}')
+    if (!/\\urlstyle\s*\{/i.test(inspect())) latex = latex.replace(/\\begin\{document\}/i, '\\urlstyle{rm}\n\\begin{document}')
   }
-  if (/\\(?:toprule|midrule|bottomrule)\b/.test(latex)) latex = ensureLatexPackage(latex, 'booktabs')
-  if (/\\(?:toprule|midrule|bottomrule|arraybackslash|extrarowheight)\b/.test(latex)) latex = ensureLatexPackage(latex, 'array')
-  if (/\\rowcolor\b/.test(latex)) {
+  if (/\\(?:toprule|midrule|bottomrule)\b/.test(inspect())) latex = ensureLatexPackage(latex, 'booktabs')
+  if (/\\(?:toprule|midrule|bottomrule|arraybackslash|extrarowheight)\b/.test(inspect())) latex = ensureLatexPackage(latex, 'array')
+  if (/\\rowcolor\b/.test(inspect())) {
     latex = ensureLatexPackage(latex, 'xcolor')
     latex = ensureLatexPackage(latex, 'colortbl')
   }
-  if (/\\begin\{longtable\}/.test(latex)) latex = ensureLatexPackage(latex, 'longtable')
-  if (/\\vietlatextablelabel\s*\{/.test(latex)) latex = ensureLatexDefinition(latex, 'vietlatextablelabel', manualTableLabelDefinition)
-  if (/\\multirow\b/.test(latex)) latex = ensureLatexPackage(latex, 'multirow')
+  if (/\\begin\{longtable\}/.test(inspect())) latex = ensureLatexPackage(latex, 'longtable')
+  if (/\\vietlatextablelabel\s*\{/.test(inspect())) latex = ensureLatexDefinition(latex, 'vietlatextablelabel', manualTableLabelDefinition)
+  if (/\\multirow\b/.test(inspect())) latex = ensureLatexPackage(latex, 'multirow')
   if (needsAutomaticBibliography) {
     latex = latex.replace(/\\end\{document\}/, () => citationStyle === 'apa' ? '\\printbibliography\n\\end{document}' : `\\bibliographystyle{${bibliographyStyleName(citationStyle)}}\n\\bibliography{references}\n\\end{document}`)
     latex = ensureCitationPackages(latex, citationStyle)
   }
-  if (/\\vietlatexstrike\s*\{/.test(latex)) latex = ensureLatexDefinition(latex, 'vietlatexstrike', strikethroughDefinition)
-  if (/\\(?:textcolor|vietlatexhl)\b/.test(latex)) latex = ensureLatexPackage(latex, 'xcolor')
-  if (/\\vietlatexhl\s*\{/.test(latex)) latex = ensureLatexDefinition(latex, 'vietlatexhl', highlightDefinition)
-  latex = withSymbolFallbacks(latex, needsAutomaticBibliography ? settings.bibliography : '')
+  if (/\\vietlatexstrike\s*\{/.test(inspect())) latex = ensureLatexDefinition(latex, 'vietlatexstrike', strikethroughDefinition)
+  if (/\\(?:textcolor|vietlatexhl)\b/.test(inspect())) latex = ensureLatexPackage(latex, 'xcolor')
+  if (/\\vietlatexhl\s*\{/.test(inspect())) latex = ensureLatexDefinition(latex, 'vietlatexhl', highlightDefinition)
+  if (!cache || cache.needsSymbols(title)) latex = withSymbolFallbacks(latex, needsAutomaticBibliography ? settings.bibliography : '')
   // Each block with the LaTeX it became, so an edited source can give untouched blocks back as they were.
   const sourceBlocks = []
   pieces.forEach((piece, index) => {
     const node = draftIndexes ? blocks[index] : doc.content[index]
-    if (piece.trim()) sourceBlocks.push({ latex: piece.replace(/(?:[\t ]*\r?\n){3,}/g, '\n\n').trim(), paragraph: piece.endsWith('\n\n'), nodes: [node] })
+    if (sourceInfo ? sourceInfo[index].latex : piece.trim()) sourceBlocks.push({
+      ...(sourceInfo ? { latex: sourceInfo[index].latex, paragraph: sourceInfo[index].paragraph }
+        : { latex: piece.replace(/(?:[\t ]*\r?\n){3,}/g, '\n\n').trim(), paragraph: piece.endsWith('\n\n') }), nodes: [node],
+    })
     // A typed reference list that gives way to the BibTeX one prints nothing but stays in the draft.
     else if (sourceBlocks.length && textIn(node).trim()) sourceBlocks.at(-1).nodes.push(node)
   })
-  const blockLines = markable ? takeBlockLines(latex) : null
-  if (markable) latex = latex.replace(BLOCK_MARKS, '')
-  return { latex, blockLines, sourceBlocks, images: context.images, imageAnchors: editorImageAnchors(normalized) }
+  let blockLines
+  if (flatBody) {
+    // In a built-in frame without raw document controls, the final passes
+    // only change the preamble. Cached newline counts replace a manuscript
+    // scan, and the single marked body can be removed in one slice.
+    const at = latex.indexOf(body)
+    let line = (latex.slice(0, at).match(/\n/g) || []).length + 1
+    blockLines = []
+    sourceInfo.forEach((info, index) => {
+      blockLines[draftIndexes ? draftIndexes[index] : index] ??= line
+      line += info.newlines
+    })
+    latex = latex.slice(0, at) + sourceInfo.map(info => info.collapsed).join('').trimEnd() + latex.slice(at + body.length)
+  } else {
+    blockLines = markable ? takeBlockLines(latex) : null
+    if (markable) latex = latex.replace(BLOCK_MARKS, '')
+  }
+  return { latex, blockLines, sourceBlocks, images: context.images,
+    imageAnchors: cache && !cache.hasImageNodes(blocks) ? [] : editorImageAnchors(normalized) }
 }

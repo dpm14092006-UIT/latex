@@ -4,7 +4,7 @@ Ngày lập: 25/12/2026, trên commit `219a3b0`. Trạng thái: **đã duyệt n
 
 ## Duyệt và tích hợp ngày 26/12/2026
 
-Người dùng đã duyệt triển khai trên nhánh `xây-dựng-database`. Nhánh này tiếp nhận bản triển khai `efa8f4e` từ `xây-dựng-database-rust`, giữ nguyên lịch sử commit. D1–D4 và phần truyền tệp bằng mã băm của D6 đã có mã; kết quả kiểm tra tích hợp được ghi ngay dưới. D5 đã duyệt nhưng còn phụ thuộc Tauri; phần thay backend của D6 còn phụ thuộc nhánh Rust. D7 đã duyệt, chưa triển khai trong đợt tích hợp kho dữ liệu này. Giữ đường lui JSON lúc đóng trong hai bản phát hành theo thiết kế hiện tại.
+Người dùng đã duyệt triển khai trên nhánh `xây-dựng-database`. Nhánh này tiếp nhận bản triển khai `efa8f4e` từ `xây-dựng-database-rust`, giữ nguyên lịch sử commit. D1–D4 và phần truyền tệp bằng mã băm của D6 đã có mã; kết quả kiểm tra tích hợp được ghi ngay dưới. D5 đã duyệt nhưng còn phụ thuộc Tauri; phần thay backend của D6 còn phụ thuộc nhánh Rust. D7 được triển khai tiếp ngày 27/12/2026; xem kết quả D7 bên dưới. Giữ đường lui JSON lúc đóng trong hai bản phát hành theo thiết kế hiện tại.
 
 ## Kiểm chứng bản tích hợp ngày 26/12/2026
 
@@ -340,7 +340,19 @@ Mỗi bước dùng được riêng, quay lại được, và phải đạt trê
 | D4 | Bản vá khối, bỏ `recovery-journal/` | **Xong trên Windows**, còn macOS | Gõ ngẫu nhiên 100.000 lần sửa, gộp lại giống hệt tài liệu trong trang | Trước giai đoạn 3 |
 | D5 | Tauri gọi thẳng `crates/store`, bỏ tiến trình riêng | Đã duyệt; chờ vỏ Tauri | Cùng bộ kiểm thử của kho đạt khi gọi từ Tauri; mở được tệp do bản Electron ghi | Giai đoạn 2 |
 | D6 | Biên dịch nhận mã băm, bỏ HTTP | **Nhận mã băm: xong trên Windows với backend Go.** Bỏ HTTP thì chờ backend Rust | Yêu cầu trúng bộ nhớ đệm có 20 MB tệp dưới 10 ms, so với 807 ms | Giai đoạn 3 |
-| D7 | Sinh LaTeX theo khối, giữ kết quả của khối không đổi | Đã duyệt; chưa triển khai | Giống từng ký tự với bản hiện nay trên mọi mẫu; dưới 10 ms với 3.000 khối | Giai đoạn 5 |
+| D7 | Sinh LaTeX theo khối, giữ kết quả của khối không đổi | **Đã triển khai; kiểm chứng Windows bên dưới.** CI phải đạt trước khi lên main | Giống từng ký tự với bản hiện nay trên mọi mẫu; dưới 10 ms với 3.000 khối | Giai đoạn 5 |
+
+### Kết quả D7 ngày 27/12/2026
+
+Triển khai trên `xây-dựng-database`, sau mốc tích hợp `dee20fd`. Chỉ cập nhật `main` bằng đúng commit đã vượt qua kiểm thử nhánh và CI.
+
+- `createLatexSerializer()` tái sử dụng kết quả theo khối của snapshot editor bất biến, tích hợp vào `useCompileInput`. `toLatex` vẫn hỗ trợ JSON sửa tại chỗ và làm đối chứng; hai đường dùng chung thuật toán ghép tài liệu. Không thêm dependency hoặc đổi giao diện.
+- WeakMap giữ chuẩn hóa, render và thông tin dòng theo khối; mỗi instance chỉ giữ một kết quả toàn tài liệu gần nhất bằng tham chiếu mạnh. Thay settings/template/trích dẫn hoặc metadata tệp sẽ cập nhật ngữ cảnh. Tái sử dụng khối vẫn phát lại số ảnh, số bảng và tập nhãn đúng thứ tự.
+- Với mẫu dựng sẵn, nội dung thông thường được ghép sau các bước sửa preamble; thông tin lệnh và số dòng lấy từ từng khối. Mẫu tùy chỉnh, ký tự đánh dấu riêng, ký hiệu cần font fallback hoặc lệnh TeX điều khiển tài liệu dùng đường tổng quát để giữ nguyên kết quả.
+- 10 nhóm regression so mọi trường `latex`, `images`, `imageAnchors`, `sourceBlocks`, `blockLines`: các mẫu dựng sẵn, chèn/xóa/đổi thứ tự/nhân đôi khối, ảnh/bảng/trích dẫn, bibliography thủ công, mẫu tùy chỉnh, metadata ảnh đổi và 150 lần sửa có seed. Đã so riêng với `toLatex` lấy từ Git trước sửa; các module đối chứng tạm đã được xóa.
+- Bộ đơn vị: **634 đạt, 3 bỏ qua theo nền tảng**, không lỗi. Architecture budget và ESLint toàn repo đạt; bộ LaTeX hẹp sau cleanup **56/56 đạt**. Bộ UI **36/36 đạt**, 3 bài cần lượt chạy lại sau HMR/tối ưu dependency. `npm run test:upgrade` **33/33 đạt**, có PDF thật qua XeLaTeX và Word qua Pandoc. Bản dựng desktop đạt; dựng lại kho bằng `node scripts/build-store.mjs --required` với toolchain tại `D:/Rust` rồi chạy `stored-pictures-desktop.mjs` đạt: hiển thị/chèn/copy/paste/xuất/biên dịch ảnh theo mã băm. Đã rà toàn bộ diff, không giữ module tạm hoặc dữ liệu benchmark trùng.
+- Benchmark tái hiện: `node tests/benchmarks/incremental-latex-bench.mjs` và thêm `--rich`; 350/3.000 khối, 5 mẫu, mỗi mẫu 30 lần sửa một khối sau 5 lượt làm nóng, đảo thứ tự đo và so đầu ra ngoài vùng tính giờ. Kết quả 3.000 khối trên Node 24.15.0/Windows: prose **5,56–5,95 ms trung vị** (cũ 52,19–56,57 ms); hỗn hợp ảnh/bảng/toán/định dạng **5,48–5,82 ms trung vị** (cũ 55,00–57,99 ms). Tóm tắt đo tại [d7-20261227.json](../../tests/benchmarks/results/d7-20261227.json).
+- Giới hạn: ngưỡng dưới 10 ms được kiểm ở **trung vị**, không phải giới hạn từng lần gọi; p95 prose 6,23–7,26 ms, hỗn hợp 6,38–13,60 ms. Đây là số đo serializer trên dữ liệu tổng hợp, không phải toàn bộ độ trễ gõ/phát PDF. Lần đầu, thay ngữ cảnh diện rộng và đường tổng quát có thể phải quét lại tài liệu. Kết quả tốc độ chưa được đo trên macOS/Linux; CI kiểm chức năng theo workflow hiện tại.
 
 ### Kết quả D1
 
