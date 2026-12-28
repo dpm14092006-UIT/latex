@@ -7,7 +7,7 @@ import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { createCanvas } from '@napi-rs/canvas'
 import { toLatex } from '../../src/services/latex/DocumentSerializer.js'
 import { createProject, createTask } from '../../src/services/workspace/WorkspaceData.js'
-import { startGoBackendForTests } from '../support/go-backend-test-client.mjs'
+import { startBackendForTests } from '../support/backend-test-client.mjs'
 
 const output = process.env.TABLE_RENDER_OUTPUT || 'artifacts/table-form-fix'
 await mkdir(output, { recursive: true })
@@ -27,7 +27,7 @@ const table = {
 const doc = { type: 'doc', content: [paragraph('Model forecast'), { type: 'blockMath', attrs: { latex: formula } }, table,
   { type: 'paragraph', content: [{ type: 'inlineMath', attrs: { latex: 'x^2+1' } }] },
 ] }
-const backend = await startGoBackendForTests()
+const backend = await startBackendForTests()
 let server, browser
 try {
   for (const style of ['default', 'grid', 'academic']) {

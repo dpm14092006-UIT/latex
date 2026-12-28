@@ -3,7 +3,8 @@
 ## Cấu trúc thư mục
 
 ```text
-backend/                  dịch vụ Go (cmd/ là điểm vào, internal/service là một package)
+rust/                     backend (backend/ là điểm vào, crates/ là các phần) và kho dữ liệu
+backend/                  bản Go cũ, chỉ để đối chiếu
 electron/
   main.cjs, preload.cjs   điểm vào của tiến trình desktop
   app/                    giao thức nội bộ, backend client, cập nhật, trợ năng, liên kết ngoài
@@ -50,7 +51,7 @@ docs/                     guides/, development/, releases/
 | Trạng thái và thao tác React | `src/hooks/<khu vực>/` | `tests/ui/` |
 | Phần mở rộng Tiptap, dàn trang bản thảo | `src/editor/` | `tests/unit/editor/` |
 | Tệp, IPC, mạng, tiến trình | `electron/<nhóm>/`; riêng hệ điều hành thì `electron/platform/` | `tests/electron/<nhóm>/` |
-| Biên dịch, Word, DOI | `backend/internal/service/` | tệp `_test.go` cạnh mã |
+| Biên dịch, Word, DOI | `rust/crates/compile/` | `tests/` trong từng crate, `rust/compare` |
 | Đóng gói, triển khai | `packaging/` | `tests/tooling/` |
 | Lệnh build, phát hành | `scripts/` | `tests/tooling/` |
 
@@ -62,7 +63,7 @@ CodeMirror / .tex / ZIP → source thủ công → nguồn được chọn
                                                  ↓
                              tài nguyên + ảnh + thư mục tạm
                                                  ↓
-                         Electron IPC → Go / HTTP loopback → Go
+                         Electron IPC → Rust / HTTP loopback → Rust
                                                  ↓
                            hàng đợi → XeLaTeX → BibTeX nếu cần
                                                  ↓
@@ -79,23 +80,23 @@ workspace ↔ atomic store + backups / ZIP .vls
 - `WorkspaceDialog` (`src/components/editor/DocumentDialogs.jsx`), `AbstractSettings.jsx`: thiết lập khung mẫu trước khi tạo dự án/tài liệu. Settings giữ `abstractEnabled` và `abstract`; serializer chèn `{{abstract}}` sau maketitle, trước mục lục/nội dung và cố định heading căn giữa, body căn đều. Mẫu cũ chưa có placeholder được chèn hoặc thay khối abstract khi bật cấu hình. Bản thảo hiển thị frontmatter riêng; Word xuất nội dung tóm tắt trước các block chính.
 - `src/services/latex/DocumentSerializer.js`: escape văn bản/code/liên kết, math LaTeX, bảng longtable/tabular, span ô, nhãn, tham chiếu, chú thích, BibTeX.
 - `src/services/workspace/ProjectAssets.js`, `ArchiveService.js`: assets base64, đường dẫn tương đối, giới hạn ZIP, .vls và gói source.
-- `src/services/exchange/WordDocument.js`, `backend/internal/service/word.go`: ánh xạ AST qua Pandoc, OMML; hàng đợi, giới hạn/timeout, thư mục tạm; Pandoc sandbox; từ chối raw nodes/ảnh ngoài khi xuất.
+- `src/services/exchange/WordDocument.js`, `rust/crates/compile/src/word.rs`: ánh xạ AST qua Pandoc, OMML; hàng đợi, giới hạn/timeout, thư mục tạm; Pandoc sandbox; từ chối raw nodes/ảnh ngoài khi xuất.
 - `src/components/editor/SourceEditor.jsx`: CodeMirror tải lười, history theo tài liệu, dòng lỗi.
 - `src/services/tables/TableStyles.js`, `src/components/editor/TableLibrary.jsx`, `src/styles/table-library.css`: thư viện bảng. Node `table` lưu kiểu đường kẻ (học thuật/lưới/sọc/tiêu đề tô nền/tối giản/không kẻ), cỡ chữ, giãn dòng, độ rộng, vị trí chú thích, tiêu đề đậm; ô dùng `align` của Tiptap. Giá trị qua whitelist, mặc định null để bảng cũ giữ nguyên JSON và LaTeX. `StyledTableView` phản chiếu kiểu lên bản thảo. Gõ `1. ` không còn tự tạo danh sách (`ManualOrderedList`). Chi tiết: [TABLE-LIBRARY](../guides/TABLE-LIBRARY.md).
 - `src/services/document/RichTextExtensions.js`, `RichTextFormats.js`: định dạng kiểu Word — chỉ số trên/dưới, màu chữ, tô sáng, cỡ chữ, ngắt trang. Màu/cỡ chỉ nhận giá trị trong bảng màu/danh sách cỡ; CSS dán từ Word/web được chuẩn hóa về hex/cỡ gần nhất hoặc bỏ. LaTeX: `\textsuperscript`/`\textsubscript`, `\textcolor[HTML]` (xcolor), `\fontsize`, tô sáng bằng `\colorbox` từng từ (không cần soul), `\newpage`. Word: Superscript/Subscript, Span `mark` → highlight; ngắt trang là RawBlock openxml duy nhất backend chấp nhận. Màu chữ và cỡ chữ chưa xuất sang .docx (Pandoc không hỗ trợ).
 - `src/services/document/AcademicNodes.js`, `src/services/citations/CitationNode.js`: citation/crossReference/footnote và label heading/equation. Node `citation` giữ một hoặc nhiều khóa (`key` phân tách bằng dấu phẩy); plugin `citationNumbers` tính nhãn hiển thị ([1–3] hoặc (Tác giả, năm)) từ toàn bộ tài liệu + danh mục trong `editor.storage.citation`, main.jsx làm mới khi BibTeX/kiểu đổi.
 - `src/services/citations/Bibliography.js`, `src/components/citations/ReferencesDialog.jsx`: phân tích BibTeX, đánh số theo thứ tự xuất hiện (unsrt/IEEEtran) hoặc theo tác giả (plain), nhập DOI/danh sách [1]…/APA, cảnh báo khóa thiếu/trùng/chưa dùng. Kiểu trích dẫn (`settings.citationStyle`): auto, unsrt, ieee, plain, apa (`csquotes` + `[backend=biber,style=apa,natbib=true]{biblatex}` + `\citep`), authoryear (`[round]{natbib}` + plainnat); kiểu số dùng gói `cite` để gộp dải. `bibtexForCompile` thêm `note={\url{…}}` (unsrt/plain) hoặc `url` (IEEE) từ DOI khi biên dịch, không sửa BibTeX gốc. Ctrl+Shift+C mở hộp thoại; trích dẫn chèn sau vùng chọn, gộp vào trích dẫn liền trước; bấm vào trích dẫn để sửa.
-- `src/services/latex/TextSymbols.js`, `TypographicQuotes.js`: ký hiệu Latin Modern không có được định nghĩa dự phòng ở phần đầu tài liệu, chỉ khi bài dùng tới; dấu nháy thẳng thành cặp nháy, trừ trong mã. Ký tự vẫn thiếu được backend đọc từ log (`layout.go`) và báo qua `X-Vietlatex-Layout` dạng `glyph:u:<mã hex>:<dòng>`.
+- `src/services/latex/TextSymbols.js`, `TypographicQuotes.js`: ký hiệu Latin Modern không có được định nghĩa dự phòng ở phần đầu tài liệu, chỉ khi bài dùng tới; dấu nháy thẳng thành cặp nháy, trừ trong mã. Ký tự vẫn thiếu được backend đọc từ log (`layout.rs`) và báo qua `X-Vietlatex-Layout` dạng `glyph:u:<mã hex>:<dòng>`.
 - `src/services/latex/LatexReadback.js`: đọc mã LaTeX đã sửa về bản thảo. `toLatex().sourceBlocks` ghi mỗi khối đã sinh ra đoạn mã nào; đoạn còn nguyên trong mã thì trả lại đúng nút cũ, phần còn lại được viết lại thành dạng Pandoc đọc được. Đổi cách sinh bảng, khối mã, căn lề hoặc tô nền thì phải chạy `tests/integration/latex-readback.test.mjs`.
-- `backend/internal/service/doi.go`: `POST /api/doi` tra BibTeX qua doi.org (content negotiation), chỉ theo redirect HTTPS tới resolver DOI/Crossref/DataCite, timeout 15 giây, tối đa 256 KB. Xuất Word dùng `--citeproc` với CSL nhúng (`csl/numeric.csl`, `csl/apa.csl`); tác giả–năm dùng CSL mặc định của Pandoc.
+- `rust/crates/net`: `POST /api/doi` tra BibTeX qua doi.org (content negotiation), chỉ theo redirect HTTPS tới resolver DOI/Crossref/DataCite, timeout 15 giây, tối đa 256 KB. Xuất Word dùng `--citeproc` với CSL nhúng (`csl/numeric.csl`, `csl/apa.csl`); tác giả–năm dùng CSL mặc định của Pandoc.
 - `src/services/document/References.js`, `src/editor/ReferenceNumbers.js`, `src/components/editor/ReferenceDialogs.jsx`: danh sách đích của tham chiếu chéo, nhãn tự tạo và số hiện trong bản thảo; số chỉ để xem, LaTeX vẫn dùng `\label`/`\ref`.
 - `src/components/shared/Dialog.jsx`, `src/styles/dialogs.css`: khung chung của hộp thoại. `src/components/editor/FindBar.jsx`, `src/editor/FindHighlight.js`: tìm và thay thế trong bản thảo.
 - `src/components/app/StudioManager.jsx`: quản lý tài liệu, backup, trang/tác giả, tài nguyên, học thuật, chẩn đoán.
 - `electron/storage/workspace-store.cjs`: tệp tạm rồi rename, hàng đợi ghi, backup và phục hồi. Khi mở workspace, xóa tệp ghi tạm đúng mẫu đã cũ hơn 24 giờ; giữ lại tệp mới để không đụng vào lần ghi đang hoạt động. `workspace-v1.json` trong userData, backup trong thư mục backups.
 - `electron/main.cjs`, `electron/app/app-protocol.cjs`, `electron/preload.cjs`: IPC kiểm tra frame gốc, context isolation/sandbox, tắt Node integration, CSP khi đóng gói, chặn điều hướng ngoài; whitelist trợ giúp. Giao diện đóng gói đi qua `vietlatex://bundle`, chỉ đọc tệp nằm trong `dist`.
-- `backend/internal/service`: dịch vụ Go cho HTTP, xác thực đầu vào, cache LRU PDF, hàng đợi biên dịch, quản lý tiến trình XeLaTeX/BibTeX/Pandoc và dọn thư mục tạm. Mỗi lệnh ngoài chạy trong một vùng chứa cả cây tiến trình: process group trên macOS/Linux, Job Object (kill-on-close) trên Windows (`process_unix.go`, `process_windows.go`). Hủy hoặc hết giờ dừng cả cây; lệnh kết thúc bình thường thì helper còn sót (ví dụ launcher biber của MiKTeX) cũng bị dừng để không giữ thư mục làm việc. Trên Windows, backend chết thì hệ điều hành tự dừng các tiến trình con. Xóa thư mục làm việc thử lại tối đa khoảng 0,8 giây khi file còn bị antivirus/indexer giữ (`process.go`).
-- `electron/app/backend-client.cjs`: Electron khởi chạy Go như tiến trình riêng, dùng cổng loopback ngẫu nhiên và token nội bộ; khi thoát hủy lượt đang chạy rồi dừng dịch vụ.
-- `scripts/run-web.mjs`, `vite.config.js`: web dev/preview chạy Go ở loopback:4317; proxy Vite thêm token ở phía máy chủ.
+- `rust/backend`, `rust/crates/compile`, `rust/crates/platform`: dịch vụ HTTP, xác thực đầu vào, cache LRU PDF, hàng đợi biên dịch, quản lý tiến trình XeLaTeX/BibTeX/Pandoc và dọn thư mục tạm. Mỗi lệnh ngoài chạy trong một vùng chứa cả cây tiến trình: process group trên macOS/Linux, Job Object (kill-on-close) trên Windows (`process.rs`). Hủy hoặc hết giờ dừng cả cây; lệnh kết thúc bình thường thì helper còn sót (ví dụ launcher biber của MiKTeX) cũng bị dừng để không giữ thư mục làm việc. Trên Windows, backend chết thì hệ điều hành tự dừng các tiến trình con. Xóa thư mục làm việc thử lại tối đa khoảng 0,8 giây khi file còn bị antivirus/indexer giữ (`process.go`).
+- `electron/app/backend-client.cjs`: Electron khởi chạy backend như tiến trình riêng, dùng cổng loopback ngẫu nhiên và token nội bộ; khi thoát hủy lượt đang chạy rồi dừng dịch vụ.
+- `scripts/run-web.mjs`, `vite.config.js`: web dev/preview chạy backend ở loopback:4317; proxy Vite thêm token ở phía máy chủ.
 
 ## Tính nhất quán và khôi phục
 
@@ -124,7 +125,7 @@ Không phân tích LaTeX tùy ý ngược sang Tiptap. Word chỉ chuyển cấu
 
 Setup Pandoc kiểm tra SHA-256 và giữ giấy phép. Vite đóng gói font MathLive cục bộ. Builder dùng thư mục tạm theo phiên bản để tránh lỗi đường dẫn workspace có dấu, rồi copy installer và SHA-256 về release-desktop/mac hoặc release-desktop/win.
 
-Toolchain được ghim bằng package-lock/npm ci, Node 22.13+ (CI dùng Node 24), Go 1.26.8+ (`backend/go.mod` ghim toolchain 1.26.12, Go tự tải khi cần), ESLint flat config và React Hooks rules. Backend Go chỉ dùng thư viện chuẩn; CI biên dịch backend cho Linux và chạy lint/backend tests, Vite/Rolldown production build cùng npm audit. Desktop đóng gói helper riêng theo nền tảng; macOS universal ghép hai binary bằng lipo. `test:desktop:dist` chạy production renderer trong Electron dev binary qua giao thức nội bộ.
+Toolchain được ghim bằng package-lock/npm ci, Node 22.13+ (CI dùng Node 24), Rust (`rust/rust-toolchain.toml`), ESLint flat config và React Hooks rules. Thư viện Rust ghim bằng `rust/Cargo.lock`; CI biên dịch backend cho Linux và chạy lint/backend tests, Vite/Rolldown production build cùng npm audit. Desktop đóng gói helper riêng theo nền tảng; macOS universal ghép hai binary bằng lipo. `test:desktop:dist` chạy production renderer trong Electron dev binary qua giao thức nội bộ.
 
 Tests: backend, serializer, math paste, XeLaTeX/BibTeX, Word OMML roundtrip, load và Electron smoke. Desktop test dùng VIETLATEX_USER_DATA trỏ mkdtemp, không mở hồ sơ thật. Bản macOS universal được kiểm tra chữ ký ad-hoc, kiến trúc và runtime Apple Silicon theo quy trình trong docs/guides/MAC-INSTALLER.md. Chạy trên Intel, Developer ID/notarization và Docker runtime chưa được xác minh.
 

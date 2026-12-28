@@ -8,7 +8,7 @@ module.exports = {
   ...pkg.build,
   electronFuses: { ...pkg.build.electronFuses, resetAdHocDarwinSignature: true },
   extraResources: [
-    { from: 'build/backend', to: 'backend', filter: ['vietlatex-backend', 'vietlatex-store'] },
+    { from: 'build/backend', to: 'backend', filter: ['vietlatex-backend', 'vietlatex-store', 'third-party-rust.md'] },
     { from: 'tools/pandoc', to: 'pandoc', filter: ['**/*', '!**/*.exe'] },
   ],
   mac: {

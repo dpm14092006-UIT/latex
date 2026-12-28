@@ -1,7 +1,7 @@
 // Compiles serializer output containing historically fragile constructs with real XeLaTeX.
 import assert from 'node:assert/strict'
 import { builtInDocumentTemplates, toLatex } from '../../src/services/latex/DocumentSerializer.js'
-import { startGoBackendForTests } from '../support/go-backend-test-client.mjs'
+import { startBackendForTests } from '../support/backend-test-client.mjs'
 
 const text = (value, marks) => ({ type: 'text', text: value, ...(marks ? { marks } : {}) })
 const paragraph = (...content) => ({ type: 'paragraph', ...(content.length ? { content } : {}) })
@@ -36,7 +36,7 @@ const doc = {
 }
 
 const bibliography = '@article{smith2026, author={Smith, Jane}, title={Research Methods}, journal={Journal of Studies}, year={2026}}'
-const backend = await startGoBackendForTests()
+const backend = await startBackendForTests()
 try {
   const cases = [
     { name: 'mẫu mặc định', source: undefined },

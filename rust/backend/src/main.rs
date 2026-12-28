@@ -1,4 +1,4 @@
-//! Drop-in stand-in for the Go backend, which the installers still ship.
+//! Compiles documents and converts Word files for the app, over loopback HTTP.
 
 use std::io::Write;
 use std::net::{SocketAddr, ToSocketAddrs};

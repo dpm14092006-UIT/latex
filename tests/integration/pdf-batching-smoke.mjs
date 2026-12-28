@@ -2,14 +2,14 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { startGoBackendForTests } from '../support/go-backend-test-client.mjs'
+import { startBackendForTests } from '../support/backend-test-client.mjs'
 
 let server, browser, backend
 let startThird, releaseHeld, compileStarted, compileEnded
 const requests = [], errors = [], compileErrors = []
 let completed = false
 try {
-  backend = await startGoBackendForTests()
+  backend = await startBackendForTests()
   server = await createServer({ server: { host: '127.0.0.1', port: 0 } })
   await server.listen()
   browser = await chromium.launch({ ...(process.env.PDF_SMOKE_BROWSER && process.env.PDF_SMOKE_BROWSER !== 'chromium' ? { channel: process.env.PDF_SMOKE_BROWSER } : {}), headless: true })
@@ -127,7 +127,7 @@ try {
   const durations = duringCompile.map(sample => sample.ms).sort((a, b) => a - b)
   const percentile = rank => durations.length ? Number(durations[Math.ceil(rank * durations.length) - 1].toFixed(2)) : null
   const report = {
-    metric: 'Chromium keydown to editor DOM mutation during a Go backend compile request, small document',
+    metric: 'Chromium keydown to editor DOM mutation during a backend compile request, small document',
     compileMs: compileEnded - compileStarted, typed: samples.length, duringCompile: durations.length,
     medianMs: percentile(.5), p95Ms: percentile(.95),
   }

@@ -7,12 +7,10 @@ import { fileURLToPath } from 'node:url'
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const executable = join(root, 'build', 'backend', process.platform === 'win32' ? 'vietlatex-backend.exe' : 'vietlatex-backend')
 
-export async function startGoBackendForTests({ env = {} } = {}) {
+export async function startBackendForTests({ env = {} } = {}) {
   const token = randomBytes(32).toString('hex')
-  // Optional source-mode backend for development.
   const overrideExecutable = process.env.VIETLATEX_TEST_BACKEND_EXE
-  const goRun = !overrideExecutable && process.env.VIETLATEX_TEST_BACKEND === 'go-run'
-  const child = spawn(goRun ? 'go' : overrideExecutable || executable, [...(goRun ? ['-C', 'backend', 'run', './cmd/vietlatex-backend'] : []), '--listen=127.0.0.1:0'], {
+  const child = spawn(overrideExecutable || executable, ['--listen=127.0.0.1:0'], {
     cwd: root,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, ...env, VIETLATEX_API_TOKEN: token, VIETLATEX_APP_PATH: root },
@@ -38,10 +36,10 @@ export async function startGoBackendForTests({ env = {} } = {}) {
         try { resolveReady(JSON.parse(output.slice(0, newline))) } catch (error) { reject(error) }
       })
       child.once('error', reject)
-      child.once('exit', (code, signal) => reject(new Error(`Go backend exited early (${code ?? signal}): ${stderr}`)))
+      child.once('exit', (code, signal) => reject(new Error(`Backend exited early (${code ?? signal}): ${stderr}`)))
       }),
       new Promise((_, reject) => {
-        startupTimeout = setTimeout(() => reject(new Error('Go backend startup timed out.')), 15_000)
+        startupTimeout = setTimeout(() => reject(new Error('Backend startup timed out.')), 15_000)
         startupTimeout.unref?.()
       }),
     ])
@@ -53,7 +51,7 @@ export async function startGoBackendForTests({ env = {} } = {}) {
   }
   if (ready?.event !== 'ready' || !/^127\.0\.0\.1:\d+$/.test(ready.address)) {
     child.kill()
-    throw new Error('Go backend returned an invalid ready address.')
+    throw new Error('Backend returned an invalid ready address.')
   }
 
   const baseUrl = `http://${ready.address}`

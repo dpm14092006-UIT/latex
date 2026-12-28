@@ -1,6 +1,6 @@
 // Opening the history of a document: 41 snapshots of 10 documents and 32
 // pictures (15 MB), as the page asks for it and turns it into versions.
-//   node scripts/build-store.mjs; node tests/benchmarks/history-bench.mjs
+//   node scripts/build-backend.mjs; node tests/benchmarks/history-bench.mjs
 import { randomBytes } from 'node:crypto'
 import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { createRequire } from 'node:module'

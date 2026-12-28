@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { startGoBackendForTests } from '../support/go-backend-test-client.mjs'
+import { startBackendForTests } from '../support/backend-test-client.mjs'
 
-const backend = await startGoBackendForTests()
+const backend = await startBackendForTests()
 try {
   await assert.rejects(() => backend.compileLatex(''), error => error.status === 400)
   await assert.rejects(() => backend.compileLatex('x'.repeat(800 * 1024 + 1)), error => error.status === 413)
@@ -21,7 +21,7 @@ Kiểm tra tiếng Việt trong ứng dụng desktop.
   const pdf = await backend.compileLatex(source)
   assert.equal(pdf.subarray(0, 5).toString('ascii'), '%PDF-')
   assert.ok(pdf.byteLength > 1000)
-  console.log(`Go + XeLaTeX smoke test passed: ${pdf.byteLength} byte PDF.`)
+  console.log(`Backend + XeLaTeX smoke test passed: ${pdf.byteLength} byte PDF.`)
 } finally {
   await backend.close()
 }

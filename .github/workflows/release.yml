@@ -44,7 +44,7 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup
       - run: npm run lint
-      - run: npm run test:go
+      - run: npm run test:rust
       - run: npm run test:unit
       - name: Build universal DMG
         shell: bash
@@ -89,7 +89,7 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup
       - run: npm run lint
-      - run: npm run test:go
+      - run: npm run test:rust
       - run: npm run test:updater
       - name: Build Windows installer
         shell: bash

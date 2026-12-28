@@ -1,7 +1,7 @@
 # Cài Viet LaTeX Studio trên MacBook
 
 Bộ cài: `release-desktop/mac/Viet-Latex-Studio-<phiên bản>-universal.dmg`.
-Bản universal chứa Electron, backend Go, Pandoc 3.11 và TeX Live 2026 (TinyTeX) cho Apple Silicon và Intel. Cần macOS 26 trở lên. Apple Silicon được kiểm thử trực tiếp; kiến trúc Intel được kiểm tra trong các binary, chưa chạy thử trên máy Intel.
+Bản universal chứa Electron, backend Rust, Pandoc 3.11 và TeX Live 2026 (TinyTeX) cho Apple Silicon và Intel. Cần macOS 26 trở lên. Apple Silicon được kiểm thử trực tiếp; kiến trúc Intel được kiểm tra trong các binary, chưa chạy thử trên máy Intel.
 
 Runtime đi kèm: Electron cần macOS 13+, Pandoc cần macOS 15+, Biber arm64 trong TinyTeX 2026.10 cần macOS 26+. Bộ cài universal khai báo macOS 26+ để mọi chức năng đi kèm hoạt động; đã kiểm thử trên macOS 26.5.1 Apple Silicon.
 
@@ -12,7 +12,7 @@ Runtime đi kèm: Electron cần macOS 13+, Pandoc cần macOS 15+, Biber arm64 
 3. Kéo **Viet Latex Studio.app** vào **Applications**, thay bản cũ nếu có.
 4. Mở ứng dụng trong Applications, mở lại tài liệu rồi chọn **Cập nhật PDF**.
 
-Không cần cài Node.js, Go, Pandoc hoặc MacTeX riêng để dùng các mẫu có sẵn, xuất PDF và chuyển đổi Word. Mẫu LaTeX tự thêm có thể yêu cầu gói hoặc font chưa có trong bộ TeX gọn. Khi cần dùng bộ TeX khác, có thể đặt `XELATEX_PATH` đến executable của MacTeX/TeX Live trong môi trường khởi chạy.
+Không cần cài Node.js, Rust, Pandoc hoặc MacTeX riêng để dùng các mẫu có sẵn, xuất PDF và chuyển đổi Word. Mẫu LaTeX tự thêm có thể yêu cầu gói hoặc font chưa có trong bộ TeX gọn. Khi cần dùng bộ TeX khác, có thể đặt `XELATEX_PATH` đến executable của MacTeX/TeX Live trong môi trường khởi chạy.
 
 Ứng dụng tự tìm công cụ khi mở bằng Finder. Cache TeX nằm trong `~/Library/Caches/vn.vietlatex.studio`; cấu hình TeX trong `~/Library/Application Support/vn.vietlatex.studio`. Workspace và sao lưu nằm trong hồ sơ Electron của người dùng, không nằm trong app hoặc DMG. Dùng **Tệp → Tải xuống → Gói sao lưu toàn bộ (.vls)** để xuất `.vls` khi chuyển máy.
 
@@ -22,7 +22,7 @@ Bản build cục bộ dùng chữ ký ad-hoc, chưa có Apple Developer ID ho�
 
 ## Build lại trên macOS
 
-Cần Node.js 24 LTS/npm 11, Go 1.26.8+ và Apple Command Line Tools (`xcode-select --install`).
+Cần Node.js 24 LTS/npm 11, Rust (rustup) và Apple Command Line Tools (`xcode-select --install`).
 
 ```bash
 unzip Viet-Latex-Studio-0.5.6-Mac-Build-Source.zip
@@ -37,7 +37,7 @@ Luồng build dùng lockfile npm, tải Pandoc có SHA-256 công bố và TinyTe
 ```bash
 npm ci
 npm run check
-npm run test:go:race
+npm run test:rust
 npm run desktop:build:mac
 ```
 

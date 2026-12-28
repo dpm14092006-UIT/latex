@@ -1,5 +1,5 @@
 // Thousands of saves in one session: does the database grow, slow down or take
-// more memory? Needs the store (node scripts/build-store.mjs):
+// more memory? Needs the store (node scripts/build-backend.mjs):
 //   node tests/benchmarks/storage-soak.mjs [--saves=10000]
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'

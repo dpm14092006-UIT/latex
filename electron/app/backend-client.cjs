@@ -66,7 +66,7 @@ class GoBackendClient {
     }
     if (!response.ok) {
       const result = await response.json().catch(() => null)
-      throw Object.assign(new Error(result?.error || `Backend Go trả về lỗi ${response.status}.`), {
+      throw Object.assign(new Error(result?.error || `Backend trả về lỗi ${response.status}.`), {
         status: response.status,
         log: result?.log,
         line: result?.line,
@@ -180,7 +180,7 @@ class GoBackendClient {
   }
 }
 
-function startGoBackend({ executable, cwd, appPath, resourcesPath, args = ['--listen=127.0.0.1:0'], signal }) {
+function startBackendProcess({ executable, cwd, appPath, resourcesPath, args = ['--listen=127.0.0.1:0'], signal }) {
   if (signal?.aborted) return Promise.reject(signal.reason)
   const token = randomBytes(32).toString('hex')
   const child = spawn(executable, args, {
@@ -196,15 +196,15 @@ function startGoBackend({ executable, cwd, appPath, resourcesPath, args = ['--li
       ...(resourcesPath ? { VIETLATEX_RESOURCES_PATH: resourcesPath } : {}),
     },
   })
-  child.stderr.on('data', chunk => console.error(`[Go backend] ${String(chunk).trimEnd()}`))
+  child.stderr.on('data', chunk => console.error(`[backend] ${String(chunk).trimEnd()}`))
   let settled = false
   // The startup listener is removed once settled; a later 'error' (for example a
   // failed kill) must not become an uncaught exception in the main process.
-  child.on('error', error => { if (settled) console.error('[Go backend] Lỗi tiến trình:', error.message) })
+  child.on('error', error => { if (settled) console.error('[backend] Lỗi tiến trình:', error.message) })
 
   return new Promise((resolve, reject) => {
     let output = ''
-    const startupTimer = setTimeout(() => finish(new Error('Backend Go khởi động quá thời gian chờ.')), 15_000)
+    const startupTimer = setTimeout(() => finish(new Error('Backend khởi động quá thời gian chờ.')), 15_000)
     startupTimer.unref?.()
 
     function finish(error, client) {
@@ -226,7 +226,7 @@ function startGoBackend({ executable, cwd, appPath, resourcesPath, args = ['--li
     function onOutput(chunk) {
       output += chunk.toString('utf8')
       const newline = output.indexOf('\n')
-      if ((newline < 0 ? output.length : newline) > 16_384) return finish(new Error('Backend Go gửi dữ liệu khởi động không hợp lệ.'))
+      if ((newline < 0 ? output.length : newline) > 16_384) return finish(new Error('Backend gửi dữ liệu khởi động không hợp lệ.'))
       if (newline < 0) return
       const line = output.slice(0, newline).trim()
       try {
@@ -237,20 +237,20 @@ function startGoBackend({ executable, cwd, appPath, resourcesPath, args = ['--li
         if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('cổng API không hợp lệ')
         finish(null, new GoBackendClient(child, address, token))
       } catch (error) {
-        finish(new Error(`Không đọc được tín hiệu khởi động backend Go: ${error.message}`))
+        finish(new Error(`Không đọc được tín hiệu khởi động backend: ${error.message}`))
       }
     }
 
     function onError(error) {
       if (process.platform === 'win32' && ['UNKNOWN', 'EPERM', 'EACCES'].includes(error.code)) {
-        finish(new Error(`Windows Application Control không cho chạy backend Go tại ${executable}. Hãy dùng bản backend được quản trị viên cho phép hoặc ký số theo chính sách máy. (${error.code})`))
+        finish(new Error(`Windows Application Control không cho chạy backend tại ${executable}. Hãy dùng bản backend được quản trị viên cho phép hoặc ký số theo chính sách máy. (${error.code})`))
         return
       }
-      finish(new Error(`Không chạy được backend Go (${executable}): ${error.message}`))
+      finish(new Error(`Không chạy được backend (${executable}): ${error.message}`))
     }
 
     function onExit(code, signal) {
-      finish(new Error(`Backend Go thoát trước khi sẵn sàng (mã ${code ?? signal}).`))
+      finish(new Error(`Backend thoát trước khi sẵn sàng (mã ${code ?? signal}).`))
     }
 
     function onAbort() { finish(signal.reason) }
@@ -263,4 +263,4 @@ function startGoBackend({ executable, cwd, appPath, resourcesPath, args = ['--li
   })
 }
 
-module.exports = { startGoBackend }
+module.exports = { startBackendProcess }

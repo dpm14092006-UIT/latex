@@ -576,7 +576,7 @@ CI của bản gốc `efa8f4e` đã đạt cả Windows và macOS: [Rust checks]
 
 - `rust/Cargo.toml` giữ cả hai phần; `Cargo.lock` do Cargo sinh lại, chỉ `thiserror` đổi phiên bản.
 - `crates/compile` nhận `file:<sha256>`, trả `409` cùng `missing`, có `PUT /api/files/<sha256>`. Kho tạm tối đa 96 MB; tệp đang được một lượt biên dịch dùng thì chưa bị xóa.
-- Bản chưa đóng gói chạy backend Rust khi đặt `VIETLATEX_DEV_BACKEND=rust`. Bộ cài vẫn dùng Go.
+- App và bộ cài dùng backend Rust.
 - Kết quả và giới hạn: [RUST-TEST-PLAN](RUST-TEST-PLAN.md#sau-khi-gộp-với-kho-dữ-liệu).
 
 ## Rủi ro

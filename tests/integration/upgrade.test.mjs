@@ -10,7 +10,7 @@ import { builtInDocumentTemplates, toLatex, normalizeDocumentDelimiters } from '
 import { validateAssets, safeAssetPath, bytesToBase64 } from '../../src/services/workspace/ProjectAssets.js'
 import { exportLatexProject, importWorkspace, importLatexProject, readZip } from '../../src/services/workspace/ArchiveService.js'
 import { toWordAst, importWordAst } from '../../src/services/exchange/WordDocument.js'
-import { startGoBackendForTests } from '../support/go-backend-test-client.mjs'
+import { startBackendForTests } from '../support/backend-test-client.mjs'
 import { bibtexForCompile, citationLabel, citationNumbers, parseBibtex } from '../../src/services/citations/Bibliography.js'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { unicodeScriptFormulas } from '../../src/services/math/MathInput.js'
@@ -19,8 +19,8 @@ import { manuscriptExtensions } from '../../src/editor/ManuscriptExtensions.js'
 import { numberReferences } from '../../src/editor/ReferenceNumbers.js'
 import { isValidDocument } from '../../src/services/document/DocumentData.js'
 const require = createRequire(import.meta.url)
-const goBackend = await startGoBackendForTests()
-after(() => goBackend.close())
+const backend = await startBackendForTests()
+after(() => backend.close())
 const { createWorkspaceStore } = require('../../electron/storage/workspace-store.cjs')
 const sample = () => ({ version: 1, projects: [createProject('Dự án thử', createTask('Công thức'))] })
 const text = value => ({ type: 'text', text: value })
@@ -41,7 +41,7 @@ test('automatically recognized Unicode chemical formulas compile with scripts in
   ])
   const { latex } = toLatex({ type: 'doc', content: [{ type: 'paragraph', content }] }, 'Recognized chemistry')
   assert.match(latex, /\$\\mathrm\{NO\}_\{2\}\$/)
-  const bytes = await goBackend.compileLatex(latex, [], { fresh: true })
+  const bytes = await backend.compileLatex(latex, [], { fresh: true })
   const printed = (await pdfText(bytes)).replace(/\s+/gu, '')
   assert.ok(printed.includes('NO2CO2H2O'), printed)
   // Math-mode extraction may emit the raised charge before the lower index.
@@ -53,7 +53,7 @@ test('automatically recognized Unicode chemical formulas compile with scripts in
 test('typed Unicode scripts retain their glyphs and baseline positions in a real PDF', async () => {
   const document = { type: 'doc', content: [paragraph('NO₂ CO₂ H₂O SO₄²⁻ m² xₜ ¹⁴C')] }
   const { latex } = toLatex(document, 'Unicode scripts')
-  const bytes = await goBackend.compileLatex(latex, [], { fresh: true })
+  const bytes = await backend.compileLatex(latex, [], { fresh: true })
   const loading = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true })
   try {
     const pdf = await loading.promise
@@ -183,7 +183,7 @@ test('real XeLaTeX compiles Vietnamese, links, code, tables, equation references
   const { latex } = toLatex(document, 'Bản kiểm tra', undefined, { author: 'Nguyễn Văn A', tableOfContents: true, bibliography })
   assert.doesNotMatch(latex, /Author Name|tikz-cd|\{\{content\}\}/)
   assert.match(latex, /\\label\{eq:one\}/)
-  const pdf = await goBackend.compileLatex(latex, [], { assets: [{ filename: 'references.bib', data: bytesToBase64(strToU8(bibliography)) }] })
+  const pdf = await backend.compileLatex(latex, [], { assets: [{ filename: 'references.bib', data: bytesToBase64(strToU8(bibliography)) }] })
   assert.equal(pdf.subarray(0, 5).toString(), '%PDF-')
 })
 
@@ -194,7 +194,7 @@ test('Word roundtrip preserves editable OMML math, links and a table', async () 
     { type: 'blockMath', attrs: { latex: '\\int_0^1 x^2\\,dx' } },
     { type: 'table', attrs: { caption: 'Kết quả so sánh mô hình', label: 'tab:models' }, content: [{ type: 'tableRow', content: [{ type: 'tableHeader', content: [paragraph('Cột 1')] }, { type: 'tableHeader', content: [paragraph('Cột 2')] }] }, { type: 'tableRow', content: [{ type: 'tableCell', content: [paragraph('A')] }, { type: 'tableCell', content: [paragraph('B')] }] }] },
   ] }
-  const exported = await goBackend.convertWord('export', toWordAst(document, 'Word test', { abstractEnabled: true, abstract: 'Abstract content preserved in Word.' }))
+  const exported = await backend.convertWord('export', toWordAst(document, 'Word test', { abstractEnabled: true, abstract: 'Abstract content preserved in Word.' }))
   const xml = strFromU8(unzipSync(exported.bytes)['word/document.xml'])
   assert.match(xml, /m:oMath/)
   assert.match(xml, /w:tbl/)
@@ -202,7 +202,7 @@ test('Word roundtrip preserves editable OMML math, links and a table', async () 
   assert.match(xml, /w:tblHeader/)
   const wordText = xml.replace(/<[^>]+>/g, '')
   assert.ok(wordText.indexOf('Abstract content preserved in Word.') < wordText.indexOf('Tài liệu tiếng Việt'))
-  const imported = await goBackend.convertWord('import', exported.bytes)
+  const imported = await backend.convertWord('import', exported.bytes)
   const value = await importWordAst(imported.ast)
   const serialized = JSON.stringify(value.document)
   assert.match(serialized, /inlineMath/)
@@ -227,8 +227,8 @@ test('Word binary roundtrip preserves nested lists, ordered-list start, links an
       { type: 'listItem', content: [paragraph('Mục cuối')] },
     ],
   }] }
-  const exported = await goBackend.convertWord('export', toWordAst(document, 'Nested list test'))
-  const imported = await goBackend.convertWord('import', exported.bytes)
+  const exported = await backend.convertWord('export', toWordAst(document, 'Nested list test'))
+  const imported = await backend.convertWord('import', exported.bytes)
   const { document: restored } = await importWordAst(imported.ast)
   const list = restored.content[0]
 
@@ -248,7 +248,7 @@ test('Word binary roundtrip preserves nested lists, ordered-list start, links an
 test('real PDF places a centered Abstract between title metadata and Introduction', async () => {
   const document = { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [text('Introduction')] }, paragraph('Main manuscript body.')] }
   const { latex } = toLatex(document, 'Frame title', undefined, { author: 'Group 1 Research Proposal', date: 'October 2026', abstractEnabled: true, abstract: 'Forecasting abstract content. ' + 'This study examines visual styles and forecasting methods across multiple seasons. '.repeat(8) })
-  const bytes = await goBackend.compileLatex(latex, [], { fresh: true })
+  const bytes = await backend.compileLatex(latex, [], { fresh: true })
   const loading = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true })
   const pdf = await loading.promise
   try {
@@ -272,12 +272,12 @@ test('APA same-year labels and BibTeX string expansion agree across editor, PDF 
   assert.equal(citationLabel(['beta'], numbers, byKey, 'apa'), '(Smith, 2025b)')
   const document = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'citation', attrs: { key: 'beta,alpha' } }] }] }
   const { latex } = toLatex(document, 'Year suffix', undefined, { bibliography, citationStyle: 'apa' })
-  const pdf = await goBackend.compileLatex(latex, [], { assets: [{ filename: 'references.bib', data: bytesToBase64(strToU8(bibtexForCompile(bibliography, 'apa'))) }], fresh: true })
+  const pdf = await backend.compileLatex(latex, [], { assets: [{ filename: 'references.bib', data: bytesToBase64(strToU8(bibtexForCompile(bibliography, 'apa'))) }], fresh: true })
   const printed = await pdfText(pdf)
   assert.match(printed, /2025a/)
   assert.match(printed, /2025b/)
   assert.match(printed, /Example Press/)
-  const word = await goBackend.convertWord('export', toWordAst(document, 'Year suffix', { bibliography, citationStyle: 'apa' }))
+  const word = await backend.convertWord('export', toWordAst(document, 'Year suffix', { bibliography, citationStyle: 'apa' }))
   const content = strFromU8(unzipSync(word.bytes)['word/document.xml']).replace(/<[^>]+>/g, '')
   assert.match(content, /2025a/)
   assert.match(content, /2025b/)
@@ -300,7 +300,7 @@ test('real PDFs retain manual journal captions and references without automatic 
         { type: 'imageBlock', attrs: { src: `data:image/png;base64,${png}`, caption: 'Figure ??? Forecast plot' } },
       ] }
       const { latex, images } = toLatex(document, 'Journal captions', source)
-      const printed = await pdfText(await goBackend.compileLatex(latex, images, { fresh: true }))
+      const printed = await pdfText(await backend.compileLatex(latex, images, { fresh: true }))
       assert.match(printed, /Manual reference: 5\.2\.2/)
       for (const caption of ['Table 5.2.2. Forecast comparison', 'Table ???. Pending title', 'Figure ??? Forecast plot']) {
         assert.equal(printed.split(caption).length - 1, 1, printed)
@@ -310,8 +310,8 @@ test('real PDFs retain manual journal captions and references without automatic 
       assert.equal((printed.match(/Table /g) || []).length, 2, 'an empty caption must not create another Table heading')
       if (!source && position === 'top') {
         const tableDocument = { type: 'doc', content: document.content.filter(node => node.type === 'table') }
-        const exported = await goBackend.convertWord('export', toWordAst(tableDocument, 'Journal captions'))
-        const converted = await goBackend.convertWord('import', exported.bytes)
+        const exported = await backend.convertWord('export', toWordAst(tableDocument, 'Journal captions'))
+        const converted = await backend.convertWord('import', exported.bytes)
         const imported = await importWordAst(converted.ast)
         const tables = imported.document.content.filter(node => node.type === 'table')
         assert.equal(tables[0].attrs.tableNumber, '5.2.2')
@@ -341,7 +341,7 @@ test('the draft shows the numbers that XeLaTeX prints for references and footnot
   const ieee = builtInDocumentTemplates.find(item => item.id === 'ieee-conference').source
   for (const [source, options] of [[undefined, {}], [ieee, { ieee: true }], [report, { chaptered: true }]].flatMap(([source, options]) => [true, false].map(automaticHeadings => [source, { ...options, automaticHeadings }]))) {
     const { latex, images } = toLatex(document, 'References', source, { automaticHeadings: options.automaticHeadings })
-    const printed = (await pdfText(await goBackend.compileLatex(latex, images, { fresh: true }))).replace(/\s+/gu, '')
+    const printed = (await pdfText(await backend.compileLatex(latex, images, { fresh: true }))).replace(/\s+/gu, '')
     const { targets, footnotes } = numberReferences(draft, options)
     const shown = new Map(targets.map(target => [target.label, target.number || target.name]))
     labels.forEach((label, index) => assert.ok(printed.includes(`Q${index}<${shown.get(label)}>`), `${label} is ${shown.get(label)} in the draft; PDF: ${printed}`))
@@ -357,7 +357,7 @@ test('real XeLaTeX paginates long tables and repeats headers in single-column an
   ] }] }
   for (const source of [undefined, builtInDocumentTemplates.find(item => item.id === 'ieee-conference').source]) {
     const { latex } = toLatex(document, 'Pagination', source)
-    const bytes = await goBackend.compileLatex(latex, [], { fresh: true })
+    const bytes = await backend.compileLatex(latex, [], { fresh: true })
     const loading = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true })
     const pdf = await loading.promise
     try {
@@ -374,19 +374,19 @@ test('real XeLaTeX paginates long tables and repeats headers in single-column an
 test('Word export accepts valid embedded images and rejects MIME mismatches', async () => {
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC'
   const document = { type: 'doc', content: [{ type: 'imageBlock', attrs: { src: `data:image/png;base64,${png}`, alt: 'Pixel', caption: 'Đồ thị A_B & 50%' } }] }
-  const exported = await goBackend.convertWord('export', toWordAst(document, 'Image test'))
+  const exported = await backend.convertWord('export', toWordAst(document, 'Image test'))
   assert.equal(Object.keys(unzipSync(exported.bytes)).filter(name => name.startsWith('word/media/')).length, 1)
-  const imported = await goBackend.convertWord('import', exported.bytes)
+  const imported = await backend.convertWord('import', exported.bytes)
   assert.equal(imported.ast.blocks[0].t, 'Figure')
   const caption = imported.ast.blocks[0].c[1][1].flatMap(block => block.c).filter(item => item.t === 'Str').map(item => item.c).join(' ')
   assert.equal(caption, 'Đồ thị A_B & 50%')
   const { latex, images } = toLatex(document, 'Image caption')
-  const pdf = await goBackend.compileLatex(latex, images)
+  const pdf = await backend.compileLatex(latex, images)
   assert.match(await pdfText(pdf), /Đồ thị A_B & 50%/u)
 
   const invalid = structuredClone(document)
   invalid.content[0].attrs.src = 'data:image/png;base64,/9j/4AAQ'
-  await assert.rejects(goBackend.convertWord('export', toWordAst(invalid, 'Image test')), /không khớp/)
+  await assert.rejects(backend.convertWord('export', toWordAst(invalid, 'Image test')), /không khớp/)
 })
 
 test('real XeLaTeX and Pandoc export narrative citations with authors in the sentence', async () => {
@@ -394,12 +394,12 @@ test('real XeLaTeX and Pandoc export narrative citations with authors in the sen
   const document = { type: 'doc', content: [{ type: 'paragraph', content: [text('Theo '), { type: 'citation', attrs: { key: 'sousa', mode: 'narrative' } }, text(', demand improves. '), { type: 'citation', attrs: { key: 'giri', mode: 'narrative' } }, text(' compared methods.')] }] }
   for (const citationStyle of ['apa', 'authoryear', 'unsrt']) {
     const { latex } = toLatex(document, 'Narrative', undefined, { bibliography, citationStyle })
-    const pdf = await goBackend.compileLatex(latex, [], { assets: [{ filename: 'references.bib', data: bytesToBase64(strToU8(bibliography)) }] })
+    const pdf = await backend.compileLatex(latex, [], { assets: [{ filename: 'references.bib', data: bytesToBase64(strToU8(bibliography)) }] })
     assert.equal(pdf.subarray(0, 5).toString(), '%PDF-')
     const printed = await pdfText(pdf)
     assert.match(printed, /Sousa/)
     assert.doesNotMatch(printed, /\[\?\]|\(\?\)/)
-    const exported = await goBackend.convertWord('export', toWordAst(document, 'Narrative', { bibliography, citationStyle }))
+    const exported = await backend.convertWord('export', toWordAst(document, 'Narrative', { bibliography, citationStyle }))
     const xml = strFromU8(unzipSync(exported.bytes)['word/document.xml'])
     const content = xml.replace(/<[^>]+>/g, '')
     assert.match(content, /Theo Sousa/)
@@ -414,7 +414,7 @@ test('compiled numeric PDF resolves underscore keys and prints the same 6, 7, 8 
   const bibliography = entries.map(entry => `@article{${entry.key},author={${entry.author}, A and Other, B and Third, C},title={Study},journal={Journal},year={2025}}`).join('\n')
   const document = { type: 'doc', content: [{ type: 'paragraph', content: entries.slice(0, 5).flatMap(entry => [{ type: 'citation', attrs: { key: entry.key } }, text(' ')]) }, { type: 'paragraph', content: entries.slice(5).flatMap(entry => [text(`${entry.author} et al. `), { type: 'citation', attrs: { key: entry.key } }, text(', ')]) }] }
   const { latex } = toLatex(document, 'Numeric regression', undefined, { bibliography, citationStyle: 'unsrt' })
-  const pdf = await goBackend.compileLatex(latex, [], { assets: [{ filename: 'references.bib', data: bytesToBase64(strToU8(bibtexForCompile(bibliography, 'unsrt'))) }] })
+  const pdf = await backend.compileLatex(latex, [], { assets: [{ filename: 'references.bib', data: bytesToBase64(strToU8(bibtexForCompile(bibliography, 'unsrt'))) }] })
   const printed = await pdfText(pdf)
   assert.match(printed, /Ma et al\.\s*\[6\]/)
   assert.match(printed, /Ding et al\.\s*\[7\]/)
@@ -429,11 +429,11 @@ test('the supplied grouped APA citation prints both works in PDF and Word withou
   const document = { type: 'doc', content: [{ type: 'paragraph', content: [text('Evidence '), { type: 'citation', attrs: { key: 'swami_2024,anitha_2025' } }, text('.')] }] }
   const settings = { bibliography, citationStyle: 'apa' }
   const { latex } = toLatex(document, 'APA grouped regression', undefined, settings)
-  const pdf = await goBackend.compileLatex(latex, [], { assets: [{ filename: 'references.bib', data: bytesToBase64(strToU8(bibtexForCompile(bibliography, 'apa'))) }] })
+  const pdf = await backend.compileLatex(latex, [], { assets: [{ filename: 'references.bib', data: bytesToBase64(strToU8(bibtexForCompile(bibliography, 'apa'))) }] })
   const printed = await pdfText(pdf)
   assert.match(printed, /Evidence \(Anitha & Neelakandan, 2025; Swaminathan & Venkitasubramony, 2024\)/)
   assert.doesNotMatch(printed, /\[\?\]|\[1\]/)
-  const exported = await goBackend.convertWord('export', toWordAst(document, 'APA grouped regression', settings))
+  const exported = await backend.convertWord('export', toWordAst(document, 'APA grouped regression', settings))
   const xml = strFromU8(unzipSync(exported.bytes)['word/document.xml'])
   const wordText = xml.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ')
   assert.match(wordText, /Evidence \(Anitha & Neelakandan, 2025; Swaminathan & Venkitasubramony, 2024\)/)
@@ -447,7 +447,7 @@ test('the compiler rejects unresolved citation warnings instead of returning a P
   const document = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'citation', attrs: { key: 'known,missing' } }] }] }
   for (const citationStyle of ['unsrt', 'apa']) {
     const { latex } = toLatex(document, 'Unresolved', undefined, { bibliography, citationStyle })
-    await assert.rejects(goBackend.compileLatex(latex, [], { assets: [{ filename: 'references.bib', data: bytesToBase64(strToU8(bibliography)) }] }), /Trích dẫn chưa được giải quyết/)
+    await assert.rejects(backend.compileLatex(latex, [], { assets: [{ filename: 'references.bib', data: bytesToBase64(strToU8(bibliography)) }] }), /Trích dẫn chưa được giải quyết/)
   }
 })
 
@@ -464,7 +464,7 @@ x = \hbox{\rule{260pt}{5pt}}
 \noindent\includegraphics[width=240pt,height=4pt]{image-1.png}
 \end{document}`
   for (const fresh of [true,false]) {
-    const response = await goBackend.request('/api/compile',{method:'POST',body:JSON.stringify({latex,fresh,images:[{filename:'image-1.png',data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC'}]})})
+    const response = await backend.request('/api/compile',{method:'POST',body:JSON.stringify({latex,fresh,images:[{filename:'image-1.png',data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC'}]})})
     const layout = response.headers.get('X-Vietlatex-Layout') || ''
     assert.equal(Buffer.from(await response.arrayBuffer()).subarray(0,5).toString(),'%PDF-')
     assert.match(layout,/table:h:/)
@@ -483,7 +483,7 @@ test('symbols, NFD Vietnamese and quotes typed as plain text all reach the PDF',
   ] }
   for (const template of [undefined, builtInDocumentTemplates.find(item => item.source.includes('IEEEtran')).source]) {
     const { latex } = toLatex(document, 'Hệ số β', template, { tableOfContents: !template })
-    const response = await goBackend.request('/api/compile', { method: 'POST', body: JSON.stringify({ latex, fresh: true, images: [] }) })
+    const response = await backend.request('/api/compile', { method: 'POST', body: JSON.stringify({ latex, fresh: true, images: [] }) })
     const line = latex.split('\n').findIndex(value => value.includes('😀')) + 1
     assert.equal(response.headers.get('X-Vietlatex-Layout'), `glyph:u:1F600:${line}`)
     const printed = (await pdfText(await response.arrayBuffer())).normalize('NFKC').replace(/\s+/gu, '')

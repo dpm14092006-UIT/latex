@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { appendFile, readFile, writeFile } from 'node:fs/promises'
 import { performance } from 'node:perf_hooks'
-import { startGoBackendForTests } from '../support/go-backend-test-client.mjs'
+import { startBackendForTests } from '../support/backend-test-client.mjs'
 
 // Measures uncached compile latency per document shape and throughput under
 // duplicate/parallel load. Run with: npm run test:bench
@@ -17,7 +17,7 @@ const cases = {
   },
 }
 
-const backend = await startGoBackendForTests()
+const backend = await startBackendForTests()
 const median = values => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]
 try {
   const report = {}

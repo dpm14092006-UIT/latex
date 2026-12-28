@@ -3,7 +3,7 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { createTask, createProject, editWorkspace } from '../../src/services/workspace/WorkspaceData.js'
 import { compileProject } from '../../src/services/workspace/ProjectCompilation.js'
 import { toLatex } from '../../src/services/latex/DocumentSerializer.js'
-import { startGoBackendForTests } from '../support/go-backend-test-client.mjs'
+import { startBackendForTests } from '../support/backend-test-client.mjs'
 
 const text = value => ({ type: 'text', text: value })
 const document = (title, formula, label) => ({ type: 'doc', content: [
@@ -23,7 +23,7 @@ const movedProject = moved.projects[0]
 const summary = compileProject(movedProject)
 assert.deepEqual(summary.errors, [])
 const serialization = toLatex(summary.document, summary.title, undefined, summary.settings)
-const backend = await startGoBackendForTests()
+const backend = await startBackendForTests()
 let loading
 try {
   const bytes = await backend.compileLatex(serialization.latex, serialization.images, { fresh: true })

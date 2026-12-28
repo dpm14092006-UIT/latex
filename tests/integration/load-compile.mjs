@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 import { performance } from 'node:perf_hooks'
-import { startGoBackendForTests } from '../support/go-backend-test-client.mjs'
+import { startBackendForTests } from '../support/backend-test-client.mjs'
 const source = text => String.raw`\documentclass{article}\begin{document}${text}\end{document}`
-const backend = await startGoBackendForTests()
+const backend = await startBackendForTests()
 const stats = async () => (await backend.stats()).compiler
 try {
 const { concurrency, maxQueue } = await stats()

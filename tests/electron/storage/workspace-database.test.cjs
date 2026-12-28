@@ -12,7 +12,7 @@ const { createWorkspaceStore } = require('../../../electron/storage/workspace-st
 
 const program = resolve(__dirname, '../../../build/backend', process.platform === 'win32' ? 'vietlatex-store.exe' : 'vietlatex-store')
 // CI builds the program first and sets this, so a missing one cannot pass there.
-const built = { skip: !existsSync(program) && !process.env.VIETLATEX_REQUIRE_STORE && 'chạy node scripts/build-store.mjs trước' }
+const built = { skip: !existsSync(program) && !process.env.VIETLATEX_REQUIRE_STORE && 'chạy node scripts/build-backend.mjs trước' }
 const task = (id, text) => ({ id, title: 'Đề tài', document: { type: 'doc', content: [{ type: 'text', text }] }, updatedAt: 1 })
 const workspace = (minute, tasks) => ({ version: 1, theme: 'dark', savedAt: `2026-01-01T01:${String(minute).padStart(2, '0')}:00.000Z`, projects: [{ id: 'p', name: 'Dự án', tasks }] })
 const running = new Set()

@@ -2,14 +2,14 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import { performance } from 'node:perf_hooks'
-import { startGoBackendForTests } from '../support/go-backend-test-client.mjs'
+import { startBackendForTests } from '../support/backend-test-client.mjs'
 
 // Includes JSON serialization, HTTP parsing and PDF transfer, as the app does.
 // Repeated requests must use cache without invoking XeLaTeX again. "named" sends
 // the files once and then only their hashes, "inline" sends them as base64.
 const rounds = Math.max(3, Number(process.env.BENCH_ROUNDS) || 9)
 const latex = String.raw`\documentclass{article}\usepackage{fontspec}\begin{document}Cached preview.\end{document}`
-const backend = await startGoBackendForTests({ env: { VIETLATEX_WARM_TEX: 'off' } })
+const backend = await startBackendForTests({ env: { VIETLATEX_WARM_TEX: 'off' } })
 const report = { measuredAt: new Date().toISOString(), platform: process.platform, rounds, cases: {} }
 if (process.env.VIETLATEX_TEST_BACKEND_EXE) {
   report.executable = process.env.VIETLATEX_TEST_BACKEND_EXE

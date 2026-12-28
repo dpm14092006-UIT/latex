@@ -1,4 +1,4 @@
-# Giao thức backend Go trên macOS và Windows
+# Giao thức backend trên macOS và Windows
 
 Backend được Electron khởi chạy với `--listen=127.0.0.1:0`. Biến môi trường `VIETLATEX_API_TOKEN` chứa token riêng, ít nhất 32 ký tự; Electron tạo token ngẫu nhiên cho từng tiến trình. Backend xóa biến này trước khi chạy TeX/Pandoc. `VIETLATEX_PARENT_PID` giúp backend dừng khi Electron mất đột ngột.
 

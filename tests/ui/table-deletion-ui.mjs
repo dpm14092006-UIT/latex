@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { createTask, createProject } from '../../src/services/workspace/WorkspaceData.js'
-import { startGoBackendForTests } from '../support/go-backend-test-client.mjs'
+import { startBackendForTests } from '../support/backend-test-client.mjs'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 
 const cell = (type, text) => ({ type, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
@@ -73,7 +73,7 @@ try {
     const { toLatex } = await import('/src/services/latex/DocumentSerializer.js')
     return toLatex(element.editor.getJSON(), 'Deleted rows').latex
   })
-  backend = await startGoBackendForTests()
+  backend = await startBackendForTests()
   const bytes = await backend.compileLatex(deletedRowsLatex, [], { fresh: true })
   const loading = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true })
   try {

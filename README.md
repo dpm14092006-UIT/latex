@@ -22,17 +22,17 @@ Cấu hình tổng quan:
 | --- | --- | --- |
 | Giao diện | Vite 8 + MathLive, CodeMirror, PDF.js | Đóng gói dùng giao thức `vietlatex://` |
 | Vỏ desktop | Electron (`electron/`) | Ứng dụng cục bộ cho macOS 26+ và Windows x64 |
-| Backend | Go, chỉ dùng thư viện chuẩn (`backend/`) | Cổng loopback ngẫu nhiên, token riêng |
+| Backend | Rust (`rust/`) | Cổng loopback ngẫu nhiên, token riêng |
 | Biên dịch | XeLaTeX, BibTeX/Biber (TeX Live gọn trên Mac; MiKTeX/TeX Live có sẵn trên Windows) | Shell escape tắt, tùy chọn sandbox Docker |
 | Word | Pandoc 3.11 đóng gói, CSL APA cục bộ | Nhập/xuất `.docx` |
-| Môi trường phát triển | Node.js 24 LTS, npm 11, Go 1.26.8+ | Xem mục *Phát triển và đóng gói* |
+| Môi trường phát triển | Node.js 24 LTS, npm 11, Rust (rustup) | Xem mục *Phát triển và đóng gói* |
 | Cập nhật | GitHub Releases | Xem [docs/guides/AUTO-UPDATE.md](docs/guides/AUTO-UPDATE.md) |
 
 Kiến trúc chi tiết: [docs/development/ARCHITECTURE.md](docs/development/ARCHITECTURE.md).
 
 ## Cài trên MacBook
 
-Mở `release-desktop/mac/Viet-Latex-Studio-<phiên bản>-universal.dmg`, kéo **Viet Latex Studio.app** vào **Applications** rồi mở app. Bộ cài universal dành cho macOS 26+, gồm Electron, backend Go, Pandoc và TeX Live gọn. Không cần Node/Go/MacTeX riêng để sử dụng các mẫu có sẵn, PDF và Word. Bản cục bộ có chữ ký ad-hoc, chưa notarize bằng Apple Developer ID.
+Mở `release-desktop/mac/Viet-Latex-Studio-<phiên bản>-universal.dmg`, kéo **Viet Latex Studio.app** vào **Applications** rồi mở app. Bộ cài universal dành cho macOS 26+, gồm Electron, backend Rust, Pandoc và TeX Live gọn. Không cần Node/Rust/MacTeX riêng để sử dụng các mẫu có sẵn, PDF và Word. Bản cục bộ có chữ ký ad-hoc, chưa notarize bằng Apple Developer ID.
 
 Chi tiết build/cài và giới hạn: [Bộ cài MacBook](docs/guides/MAC-INSTALLER.md).
 
@@ -48,7 +48,8 @@ Từ 0.5.7, app tự kiểm tra GitHub Releases và cài bản mới sau khi lư
 
 | Thư mục | Nội dung |
 | --- | --- |
-| `backend/` | Dịch vụ Go: biên dịch PDF, Word, DOI. Mã riêng nền tảng đặt theo quy ước `*_unix.go` / `*_windows.go` |
+| `rust/` | Backend và kho dữ liệu: biên dịch PDF, Word, DOI, `studio.db` |
+| `backend/` | Bản Go cũ, app không dùng nữa; giữ thêm một bản phát hành để đối chiếu với `rust/` |
 | `electron/` | Tiến trình desktop; phần riêng từng hệ điều hành ở `electron/platform/mac` và `electron/platform/win` |
 | `src/` | Giao diện React: `components`, `hooks`, `editor`, `services`, `styles`, `workers` |
 | `packaging/` | Đóng gói macOS và Windows (`packaging/mac`, `packaging/win`), biểu tượng và font, image Docker cho TeX (`packaging/tex-sandbox`) |
@@ -95,7 +96,7 @@ Word không bảo toàn tuyệt đối mọi bố cục: tham chiếu chéo xu�
 
 ## Phát triển và đóng gói
 
-Cần Node.js 24 LTS, npm 11 và Go 1.26.8+. Dùng macOS để tạo DMG universal; Linux chỉ phục vụ kiểm thử CI. Backend Go dùng thư viện chuẩn, không có module bên thứ ba.
+Cần Node.js 24 LTS, npm 11 và Rust (cài bằng rustup; `rust/rust-toolchain.toml` ghim phiên bản). Dùng macOS để tạo DMG universal; Linux chỉ phục vụ kiểm thử CI. Chỉ cần Go khi chạy kiểm thử của bản cũ và phần đối chiếu trong `rust/compare`.
 
 ```bash
 npm ci
@@ -151,7 +152,7 @@ npm run test:desktop
 npm run test:desktop:dist
 ```
 
-`npm run check` chạy kiểm tra ngân sách kích thước mã nguồn, lint, Go vet/unit, `test:unit`, kiểm thử nâng cấp với XeLaTeX/Word và production build. `test:unit` gồm mọi kiểm thử đơn vị, Electron và công cụ, không cần build backend. `npm run check:full` mở rộng sang các smoke/UI/Electron tests, lỗi ghi khi thoát, PDF batching, tải đột biến, stress 64 client × 8 yêu cầu, benchmark có ngưỡng và dependency audit. Các suite chạy tuần tự, lưu log và `report.json` trong `artifacts/full-check`; đặt `FULL_CHECK_OUTPUT` để đổi nơi lưu. Go race detector chạy trên macOS/Linux với C compiler của môi trường phát triển. Có thể chạy riêng bằng `npm run test:go:race`; CI Linux chạy bước này. Upgrade tests có XeLaTeX/BibTeX thật và DOCX roundtrip kiểm tra OMML. Desktop smoke dùng Playwright với hồ sơ tạm riêng: công thức, cấu hình, backup, source/PDF, tin cậy ZIP, nhân bản, lưu khi đóng/mở lại. `test:desktop:dist` kiểm tra production renderer qua `vietlatex://`; đặt `DESKTOP_EXE` để kiểm tra executable đóng gói. Đặt `DESKTOP_SMOKE_SCREENSHOTS=1` để hiển thị cửa sổ và lưu ảnh trong `artifacts/desktop-smoke`.
+`npm run check` chạy kiểm tra ngân sách kích thước mã nguồn, lint, `cargo test`, `test:unit`, kiểm thử nâng cấp với XeLaTeX/Word và production build. `test:unit` gồm mọi kiểm thử đơn vị, Electron và công cụ, không cần build backend (bài của kho dữ liệu được bỏ qua khi chưa build). `npm run check:full` mở rộng sang các smoke/UI/Electron tests, lỗi ghi khi thoát, PDF batching, tải đột biến, stress 64 client × 8 yêu cầu, benchmark có ngưỡng và dependency audit. Các suite chạy tuần tự, lưu log và `report.json` trong `artifacts/full-check`; đặt `FULL_CHECK_OUTPUT` để đổi nơi lưu. Go race detector chạy trên macOS/Linux với C compiler của môi trường phát triển. Có thể chạy riêng bằng `npm run test:go:race`; CI Linux chạy bước này. Upgrade tests có XeLaTeX/BibTeX thật và DOCX roundtrip kiểm tra OMML. Desktop smoke dùng Playwright với hồ sơ tạm riêng: công thức, cấu hình, backup, source/PDF, tin cậy ZIP, nhân bản, lưu khi đóng/mở lại. `test:desktop:dist` kiểm tra production renderer qua `vietlatex://`; đặt `DESKTOP_EXE` để kiểm tra executable đóng gói. Đặt `DESKTOP_SMOKE_SCREENSHOTS=1` để hiển thị cửa sổ và lưu ảnh trong `artifacts/desktop-smoke`.
 
 `test:ui` chạy mọi tệp trong `tests/ui`, hai đến bốn tệp một lúc tùy CPU (đặt `UI_TEST_JOBS` để đổi); thêm một phần tên để chạy riêng, ví dụ `npm run test:ui -- citation`. Lệnh dùng Chromium do Playwright quản lý; cài bằng `npx playwright install chromium`. GitHub Actions chạy Go vet/unit, lint, `test:unit`, `test:ui`, production build và audit dependency; Dependabot kiểm tra npm và GitHub Actions hằng tuần.
 

@@ -1,4 +1,4 @@
-// Sustained mixed-load test for the Go backend: many clients with retry/backoff, cache hits,
+// Sustained mixed-load test for the backend: many clients with retry/backoff, cache hits,
 // mid-flight cancellations, malformed and unauthorized requests, and a responsiveness probe.
 import assert from 'node:assert/strict'
 import { readdirSync } from 'node:fs'
@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { setTimeout as delay } from 'node:timers/promises'
-import { startGoBackendForTests } from '../support/go-backend-test-client.mjs'
+import { startBackendForTests } from '../support/backend-test-client.mjs'
 
 const CLIENTS = Number(process.env.STRESS_CLIENTS || 24)
 const REQUESTS_PER_CLIENT = Number(process.env.STRESS_REQUESTS || 6)
@@ -18,7 +18,7 @@ const tempDirs = () => readdirSync(testTempRoot).filter(name => name.startsWith(
 const percentile = (values, p) => values.length ? [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * p))] : 0
 
 const tempBefore = tempDirs()
-const backend = await startGoBackendForTests({ env: { TMP: testTempRoot, TEMP: testTempRoot, TMPDIR: testTempRoot } })
+const backend = await startBackendForTests({ env: { TMP: testTempRoot, TEMP: testTempRoot, TMPDIR: testTempRoot } })
 const stats = async () => (await backend.stats()).compiler
 const latencies = []
 const healthLatencies = []

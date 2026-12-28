@@ -3,11 +3,11 @@ import test, { after } from 'node:test'
 import { builtInDocumentTemplates, toLatex } from '../../src/services/latex/DocumentSerializer.js'
 import { readLatexSource } from '../../src/services/exchange/WordDocument.js'
 import { isValidDocument } from '../../src/services/document/DocumentData.js'
-import { startGoBackendForTests } from '../support/go-backend-test-client.mjs'
+import { startBackendForTests } from '../support/backend-test-client.mjs'
 
-const goBackend = await startGoBackendForTests()
-after(() => goBackend.close())
-globalThis.window = { desktopAPI: { parseLatexSource: async source => ({ ast: await (await goBackend.request('/api/latex/parse', { method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: source })).json() }) } }
+const backend = await startBackendForTests()
+after(() => backend.close())
+globalThis.window = { desktopAPI: { parseLatexSource: async source => ({ ast: await (await backend.request('/api/latex/parse', { method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: source })).json() }) } }
 
 const t = (text, ...marks) => ({ type: 'text', text, ...(marks.length ? { marks: marks.map(mark => typeof mark === 'string' ? { type: mark } : mark) } : {}) })
 const p = (...content) => ({ type: 'paragraph', content: content.map(item => typeof item === 'string' ? t(item) : item) })

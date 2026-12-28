@@ -300,7 +300,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     await writeFile(options.output, JSON.stringify({
       measuredAt: new Date().toISOString(), platform: process.platform, logicalCpus: cpus().length,
       scenario: options.scenario, sizes: options.sizes,
-      notes: 'Electron only, excludes Go/TeX. Working sets may double-count shared pages. Hidden window, manual PDF. Timing is beforeinput-to-DOM for Vietnamese text and keydown-to-DOM for other scenarios; this does not measure IME composition or paint.',
+      notes: 'Electron only, excludes the backend and TeX. Working sets may double-count shared pages. Hidden window, manual PDF. Timing is beforeinput-to-DOM for Vietnamese text and keydown-to-DOM for other scenarios; this does not measure IME composition or paint.',
       samples,
     }, null, 2))
     console.log('Saved benchmark results to', options.output)

@@ -1,9 +1,9 @@
 name: Rust checks
 
-# The app keeps its data through crates/store; the rest is not in use yet.
+# The programs the app runs, also compared with the Go version they replaced.
 on:
   push:
-    paths: ['rust/**', 'backend/**', 'electron/storage/**', 'tests/electron/storage/**', 'scripts/build-store.mjs', '.github/workflows/rust.yml']
+    paths: ['rust/**', 'backend/**', 'electron/storage/**', 'tests/electron/storage/**', 'scripts/build-backend.mjs', '.github/workflows/rust.yml']
   workflow_dispatch:
 
 permissions:
@@ -27,8 +27,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-      # rust-toolchain.toml names the version and its components.
-      - run: rustup toolchain install
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache-dependency-path: backend/go.mod
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
@@ -39,7 +41,7 @@ jobs:
           VIETLATEX_REQUIRE_STORE: '1'
           VIETLATEX_KILL_ROUNDS: '200'
         run: |
-          node scripts/build-store.mjs --required
+          node scripts/build-backend.mjs
           node --test tests/electron/storage/workspace-database.test.cjs
       - name: Compare with the Go code
         run: node compare/compare.mjs --seed=${{ github.run_number }}

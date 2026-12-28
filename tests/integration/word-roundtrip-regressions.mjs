@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { Schema } from '@tiptap/pm/model'
 import { unzipSync, strFromU8 } from 'fflate'
 import { importWordAst, toWordAst } from '../../src/services/exchange/WordDocument.js'
-import { startGoBackendForTests } from '../support/go-backend-test-client.mjs'
+import { startBackendForTests } from '../support/backend-test-client.mjs'
 
 const paragraph = text => ({ type: 'paragraph', content: [{ type: 'text', text }] })
 const pandocAttrs = ['', [], []]
@@ -18,11 +18,11 @@ const schema = new Schema({ nodes: {
 } })
 const descendants = node => [node, ...(node.content || []).flatMap(descendants)]
 const textOf = document => descendants(document).map(node => node.text || '').join(' ').replace(/\s+/gu, ' ')
-const goBackend = await startGoBackendForTests()
+const backend = await startBackendForTests()
 async function roundtrip(document, title, settings = {}) {
-  const exported = await goBackend.convertWord('export', toWordAst(document, title, settings))
+  const exported = await backend.convertWord('export', toWordAst(document, title, settings))
   const xml = strFromU8(unzipSync(exported.bytes)['word/document.xml'])
-  const { ast } = await goBackend.convertWord('import', exported.bytes)
+  const { ast } = await backend.convertWord('import', exported.bytes)
   const imported = await importWordAst(ast)
   return { ...imported, ast, xml }
 }
@@ -117,5 +117,5 @@ try {
     warnings: pageResult.warnings,
   }))
 } finally {
-  await goBackend.close()
+  await backend.close()
 }

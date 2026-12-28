@@ -17,7 +17,6 @@ for (const binary of ['tools/pandoc/pandoc', 'tools/tex/bin/universal-darwin/xet
   for (const arch of ['x86_64', 'arm64']) await run('/usr/bin/lipo', [join(root, binary), '-verify_arch', arch])
 }
 await node('scripts/build-backend.mjs', ['--universal'])
-await node('scripts/build-store.mjs', ['--universal', '--required'])
 for (const program of ['vietlatex-backend', 'vietlatex-store']) {
   for (const arch of ['x86_64', 'arm64']) await run('/usr/bin/lipo', [join(root, 'build', 'backend', program), '-verify_arch', arch])
 }

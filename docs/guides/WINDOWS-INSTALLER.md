@@ -18,13 +18,13 @@ App cài bằng `Setup.exe` tự kiểm tra GitHub Releases. Khi có bản mới
 
 ## Build từ mã nguồn
 
-Cần Node.js 24, npm 11 và Go 1.26.8+.
+Cần Node.js 24, npm 11, Rust (rustup) và Visual Studio Build Tools (phần C++).
 
 ```bash
 npm ci
 npm run desktop:build:win
 ```
 
-`packaging/win/build-win.mjs` tải Pandoc Windows nếu thiếu (`packaging/win/setup-pandoc.mjs`, kiểm tra SHA-256), build backend Go `vietlatex-backend.exe`, build giao diện, đóng gói NSIS bằng `packaging/win/electron-builder.config.cjs`, kiểm tra gói (`packaging/win/verify-win-package.mjs`) rồi chép bộ cài và SHA-256 vào `release-desktop/win` (`packaging/win/copy-win-installer.cjs`). `npm run desktop:build:win:dir` chỉ tạo app chưa đóng gói trong `artifacts/win-package/win-unpacked`.
+`packaging/win/build-win.mjs` tải Pandoc Windows nếu thiếu (`packaging/win/setup-pandoc.mjs`, kiểm tra SHA-256), build backend và kho dữ liệu bằng Rust, build giao diện, đóng gói NSIS bằng `packaging/win/electron-builder.config.cjs`, kiểm tra gói (`packaging/win/verify-win-package.mjs`) rồi chép bộ cài và SHA-256 vào `release-desktop/win` (`packaging/win/copy-win-installer.cjs`). `npm run desktop:build:win:dir` chỉ tạo app chưa đóng gói trong `artifacts/win-package/win-unpacked`.
 
 Trên máy bật Windows Application Control, các bản build trước đây từng bị chặn ở bước NSIS tạo uninstaller hoặc khi chạy file `.exe` chưa ký. Khi gặp lỗi đó, build trên GitHub Actions (`.github/workflows/release.yml`) hoặc máy không áp chính sách.

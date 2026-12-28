@@ -9,9 +9,9 @@ fail() {
 }
 
 [ "$(uname -s)" = 'Darwin' ] || fail 'File nay can chay tren macOS de tao bo cai .dmg.'
-export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/local/go/bin:$PATH"
-for tool in node npm go; do
-  command -v "$tool" >/dev/null 2>&1 || fail "Thieu $tool. Cai Node.js 24 LTS/npm 11 va Go 1.26.8+ theo docs/guides/MAC-INSTALLER.md, sau do chay lai."
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.cargo/bin:$PATH"
+for tool in node npm cargo; do
+  command -v "$tool" >/dev/null 2>&1 || fail "Thieu $tool. Cai Node.js 24 LTS/npm 11 va Rust theo docs/guides/MAC-INSTALLER.md, sau do chay lai."
 done
 node -e 'const [major,minor]=process.versions.node.split(".").map(Number); if(major<22 || (major===22 && minor<13)) process.exit(1)' || fail 'Can Node.js 22.13+; khuyen nghi Node.js 24 LTS.'
 trap 'printf "\nBuild that bai. Xem thong bao phia tren; chua co bo cai Mac hoan chinh.\n" >&2' ERR

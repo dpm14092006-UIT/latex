@@ -30,6 +30,12 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
       - uses: ./.github/actions/setup
+      - run: npm run backend:build
+      # The Go version stays as the reference the Rust one is compared with.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache-dependency-path: backend/go.mod
       - run: npm run test:go
       - run: npm run test:go:race
       - run: npm run lint
@@ -84,7 +90,7 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
       - uses: ./.github/actions/setup
-      - run: npm run test:go
+      - run: npm run backend:build
       - run: npm run lint
       - run: npm run test:unit
       - run: npx playwright install chromium
@@ -128,7 +134,7 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
       - uses: ./.github/actions/setup
-      - run: npm run test:go
+      - run: npm run backend:build
       - run: npm run lint
       - run: npm run test:unit
       - name: Build Windows installer

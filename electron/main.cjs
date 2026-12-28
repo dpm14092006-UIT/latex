@@ -12,7 +12,7 @@ const { createSpellcheckStore } = require('./storage/spellcheck-store.cjs')
 const { createGemini } = require('./integrations/gemini.cjs')
 const { searchZotero } = require('./integrations/zotero.cjs')
 const { safeExternalUrl } = require('./app/external-links.cjs')
-const { startGoBackend } = require('./app/backend-client.cjs')
+const { startBackendProcess } = require('./app/backend-client.cjs')
 const { createUpdater } = require('./app/updater.cjs')
 const { createPdfTempStore, createPdfWindowController, sweepStalePdfTempDirs } = require('./documents/pdf-window.cjs')
 const { createPdfCache } = require('./documents/pdf-cache.cjs')
@@ -456,25 +456,9 @@ function nativeProgram(name) {
 }
 
 async function startBackend() {
-  // Development can run Go directly when inspecting the backend.
-  if (!app.isPackaged && process.env.VIETLATEX_DEV_BACKEND === 'go-run') {
-    backend = await startGoBackend({
-      executable: 'go',
-      args: ['-C', 'backend', 'run', './cmd/vietlatex-backend', '--listen=127.0.0.1:0'],
-      cwd: app.getAppPath(),
-      appPath: app.getAppPath(),
-    })
-    return
-  }
-  // The Rust port, built by `cargo build --release` in rust/. Installers carry the Go one.
-  const rust = !app.isPackaged && process.env.VIETLATEX_DEV_BACKEND === 'rust'
-  const executable = rust
-    ? join(app.getAppPath(), 'rust', 'target', 'release', process.platform === 'win32' ? 'vietlatex-backend.exe' : 'vietlatex-backend')
-    : nativeProgram('vietlatex-backend')
-  if (!existsSync(executable)) {
-    throw new Error(`Không tìm thấy backend ${rust ? 'Rust' : 'Go'}: ${executable}. Hãy chạy ${rust ? 'cargo build --release trong thư mục rust' : 'npm run backend:build'} rồi mở lại ứng dụng.`)
-  }
-  backend = await startGoBackend({
+  const executable = nativeProgram('vietlatex-backend')
+  if (!existsSync(executable)) throw new Error(`Không tìm thấy backend: ${executable}. Hãy chạy npm run backend:build rồi mở lại ứng dụng.`)
+  backend = await startBackendProcess({
     executable,
     cwd: app.isPackaged ? process.resourcesPath : app.getAppPath(),
     appPath: app.getAppPath(),
@@ -497,7 +481,7 @@ async function getBackend() {
     throw new Error('Backend biên dịch liên tục bị dừng (3 lần trong 60 giây). Hãy khởi động lại ứng dụng.')
   }
   backendRestartTimes.push(now)
-  console.error('Backend Go đã dừng', backend?.exitInfo, '- đang khởi động lại.')
+  console.error('Backend đã dừng', backend?.exitInfo, '- đang khởi động lại.')
   backendRestartPromise = startBackend().then(() => backend).finally(() => { backendRestartPromise = undefined })
   return backendRestartPromise
 }
@@ -517,11 +501,11 @@ else {
     try {
       traceStartup('ready')
       registerRendererProtocol()
-      // Start the Go backend alongside the window; the first compile waits for it.
+      // Start the backend alongside the window; the first compile waits for it.
       backendRestartPromise = startBackend().then(() => backend).finally(() => { backendRestartPromise = undefined })
       if (startupTrace) backendRestartPromise.then(() => console.log(`[startup] backend-ready=${Math.round(process.uptime() * 1000)}ms`), () => {})
       backendRestartPromise.catch(error => {
-        console.error('Không khởi động được backend Go:', error)
+        console.error('Không khởi động được backend:', error)
         dialog.showErrorBox('Chưa khởi động được bộ biên dịch', `${error.message}
 
 Bạn vẫn có thể soạn thảo; biên dịch PDF sẽ thử khởi động lại backend.`)

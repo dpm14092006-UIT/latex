@@ -4,7 +4,7 @@ Ngày lập: 25/12/2026. Cập nhật 28/12/2026. Trạng thái: **P1 và phần
 
 ## Cách đưa từng phần lên `main`
 
-1. Mã Rust nằm riêng trong `rust/` ở gốc repo. App chỉ dùng kho dữ liệu `crates/store`; biên dịch và chuyển Word vẫn chạy Go, trừ khi đặt `VIETLATEX_DEV_BACKEND=rust` trên bản chưa đóng gói.
+1. Mã Rust nằm riêng trong `rust/` ở gốc repo. App và bộ cài dùng backend và kho dữ liệu trong đó từ ngày 28/12/2026.
 2. Làm trên nhánh `xây-dựng-database`, đã gộp `nghiên-cứu-rust` ngày 28/12/2026. Mỗi phần dưới đây (P1 đến P13) là một thay đổi nhỏ gồm mã, test và kết quả đối chiếu.
 3. Một phần chỉ được đề nghị lên `main` khi đủ năm điều kiện:
    - mọi dòng test của phần đó có test tự động và đều qua;
@@ -171,7 +171,9 @@ So tốc độ biên dịch bằng `bench-compile.mjs`, 4 worker, hai lượt xe
 
 Coi như ngang nhau: chênh giữa hai bản nằm trong mức dao động giữa các lượt.
 
-**Chưa kiểm:** macOS và CI cho bản gộp; bộ cài Windows; các bài tải nặng và chạy lâu; tắt đột ngột 200 lần (mã kho không đổi khi gộp); các bài desktop AI, phím tắt, lỗi lúc đóng và bố cục xem trước với backend Rust.
+**Sau khi đổi app sang Rust** (cùng ngày, Windows): gói Windows dựng được, qua bước xác minh và bài chính tả đạt trên bản đóng gói; 639 bài đơn vị, 36 bài giao diện, 6 bài desktop (smoke, ảnh, lỗi lúc đóng, AI, phím tắt, bố cục xem trước), 8 bài tích hợp, tải đột biến và stress (64 client) đạt, không còn thư mục tạm.
+
+**Chưa kiểm:** macOS và CI; cài đặt và cập nhật thật bằng bộ cài mới.
 
 ### Rust so với Go: tốc độ và bộ nhớ
 

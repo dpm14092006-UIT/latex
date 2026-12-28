@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { startGoBackend } = require('../../../electron/app/backend-client.cjs')
+const { startBackendProcess } = require('../../../electron/app/backend-client.cjs')
 
 const FAKE_BACKEND = `
 const http = require('node:http')
@@ -23,8 +23,8 @@ function fakeBackendArgs(script = FAKE_BACKEND) {
   return ['-e', `eval(Buffer.from('${Buffer.from(script).toString('base64')}', 'base64').toString())`]
 }
 
-test('startGoBackend parses ready signal and reports dead backend clearly', async () => {
-  const client = await startGoBackend({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs() })
+test('startBackendProcess parses ready signal and reports dead backend clearly', async () => {
+  const client = await startBackendProcess({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs() })
   try {
     assert.match(client.baseUrl, /^http:\/\/127\.0\.0\.1:\d+$/)
     assert.equal(client.alive, true)
@@ -41,7 +41,7 @@ test('startGoBackend parses ready signal and reports dead backend clearly', asyn
 })
 
 test('a process error after startup does not throw out of the main process', async () => {
-  const client = await startGoBackend({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs() })
+  const client = await startBackendProcess({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs() })
   const originalError = console.error
   console.error = () => {}
   try {
@@ -54,7 +54,7 @@ test('a process error after startup does not throw out of the main process', asy
 })
 
 test('stop kills a backend that never answers its shutdown request', async () => {
-  const client = await startGoBackend({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs(HANGING_SHUTDOWN_BACKEND) })
+  const client = await startBackendProcess({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs(HANGING_SHUTDOWN_BACKEND) })
   try {
     const startedAt = Date.now()
     await client.stop()
@@ -67,7 +67,7 @@ test('stop kills a backend that never answers its shutdown request', async () =>
 
 test('stop also terminates a hung backend that ignores SIGTERM', { skip: process.platform === 'win32' }, async () => {
   const script = "process.on('SIGTERM', () => {});\n" + HANGING_SHUTDOWN_BACKEND
-  const client = await startGoBackend({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs(script) })
+  const client = await startBackendProcess({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs(script) })
   try {
     const startedAt = Date.now()
     const result = await client.stop()
@@ -84,7 +84,7 @@ test('stop shares one shutdown request between concurrent callers', async () => 
     "  res.statusCode = 404; res.end('{}')",
     "  if (req.url === '/api/shutdown') { res.end('{}'); setTimeout(() => server.close(() => process.exit(0)), 50); return }\n  res.statusCode = 404; res.end('{}')",
   )
-  const client = await startGoBackend({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs(script) })
+  const client = await startBackendProcess({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs(script) })
   try {
     const first = client.stop()
     const second = client.stop()
@@ -101,15 +101,15 @@ test('invalid or null error JSON preserves the HTTP status', async () => {
     "  res.statusCode = 404; res.end('{}')",
     "  res.statusCode = 422; res.end(req.url === '/api/null' ? 'null' : '{\\\"error\\\":\\\"invalid document\\\",\\\"status\\\":200}')",
   )
-  const client = await startGoBackend({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs(script) })
+  const client = await startBackendProcess({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs(script) })
   try {
-    await assert.rejects(client.request('/api/null'), { status: 422, message: 'Backend Go trả về lỗi 422.' })
+    await assert.rejects(client.request('/api/null'), { status: 422, message: 'Backend trả về lỗi 422.' })
     await assert.rejects(client.request('/api/error'), { status: 422, message: 'invalid document' })
   } finally { await client.terminate() }
 })
 
 test('cancellation preserves custom abort reason without waiting for backend exit', async () => {
-  const client = await startGoBackend({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs(HANGING_SHUTDOWN_BACKEND) })
+  const client = await startBackendProcess({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs(HANGING_SHUTDOWN_BACKEND) })
   try {
     const controller = new AbortController()
     const reason = new Error('compile was superseded')
@@ -139,7 +139,7 @@ test('redirects cannot forward the API token to another server', async () => {
   )
   let client
   try {
-    client = await startGoBackend({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs(script) })
+    client = await startBackendProcess({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs(script) })
     await assert.rejects(client.request('/api/redirect'), TypeError)
     assert.equal(leakedToken, undefined)
   } finally {
@@ -151,19 +151,19 @@ test('redirects cannot forward the API token to another server', async () => {
 test('rejects readiness ports outside the valid TCP range and terminates the child', async () => {
   for (const port of [0, 65536]) {
     const script = `process.stdout.write(JSON.stringify({ event: 'ready', address: '127.0.0.1:${port}' }) + '\\n'); setInterval(() => {}, 1000)`
-    await assert.rejects(startGoBackend({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs(script) }), /cổng API không hợp lệ/)
+    await assert.rejects(startBackendProcess({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs(script) }), /cổng API không hợp lệ/)
   }
 })
 
 test('startup cancellation stops a backend before it sends ready', async () => {
   const controller = new AbortController()
   const reason = new Error('startup was interrupted')
-  const pending = startGoBackend({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs('setInterval(() => {}, 1000)'), signal: controller.signal })
+  const pending = startBackendProcess({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs('setInterval(() => {}, 1000)'), signal: controller.signal })
   controller.abort(reason)
   await assert.rejects(pending, error => error === reason)
-  await assert.rejects(startGoBackend({ executable: 'unused-path', cwd: __dirname, appPath: __dirname, signal: controller.signal }), error => error === reason)
+  await assert.rejects(startBackendProcess({ executable: 'unused-path', cwd: __dirname, appPath: __dirname, signal: controller.signal }), error => error === reason)
   const emptyReasonController = new AbortController()
-  const emptyReasonPending = startGoBackend({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs('setInterval(() => {}, 1000)'), signal: emptyReasonController.signal })
+  const emptyReasonPending = startBackendProcess({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs('setInterval(() => {}, 1000)'), signal: emptyReasonController.signal })
   emptyReasonController.abort(null)
   await assert.rejects(emptyReasonPending, error => error === null)
 })
@@ -173,7 +173,7 @@ test('accepts a short readiness line followed by a large stdout chunk', async ()
     "process.stdout.write(JSON.stringify({ event: 'ready', address: '127.0.0.1:' + server.address().port }) + String.fromCharCode(10))",
     "process.stdout.write(JSON.stringify({ event: 'ready', address: '127.0.0.1:' + server.address().port }) + String.fromCharCode(10) + 'x'.repeat(64 * 1024))",
   )
-  const client = await startGoBackend({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs(script) })
+  const client = await startBackendProcess({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs(script) })
   try { assert.deepEqual(await (await client.request('/api/health')).json(), { ok: true }) }
   finally { await client.terminate() }
 })
@@ -187,7 +187,7 @@ test('startup failure kills a backend that ignores SIGTERM', { skip: process.pla
   const script = `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); process.on('SIGTERM', () => {}); process.stdout.write('invalid ready\\n'); setInterval(() => {}, 1000)`
   let pid
   try {
-    await assert.rejects(startGoBackend({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs(script) }), /Không đọc được tín hiệu khởi động/)
+    await assert.rejects(startBackendProcess({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs(script) }), /Không đọc được tín hiệu khởi động/)
     pid = Number(await readFile(pidFile, 'utf8'))
     assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' })
   } finally {
@@ -197,7 +197,7 @@ test('startup failure kills a backend that ignores SIGTERM', { skip: process.pla
 })
 
 test('files a compile only names are sent when the backend lacks them', async t => {
-  const client = await startGoBackend({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs() })
+  const client = await startBackendProcess({ executable: process.execPath, cwd: __dirname, appPath: __dirname, args: fakeBackendArgs() })
   t.after(() => client.terminate())
   const calls = [], hash = 'a'.repeat(64)
   let kept = false

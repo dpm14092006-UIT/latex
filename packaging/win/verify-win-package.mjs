@@ -9,7 +9,7 @@ const { extractFile, listPackage } = require('@electron/asar')
 const pkg = require('../../package.json'), config = require('./electron-builder.config.cjs')
 const app = join(config.directories.output, 'win-unpacked')
 const asar = join(app, 'resources', 'app.asar')
-for (const file of [`${pkg.build.productName}.exe`, 'resources/backend/vietlatex-backend.exe', 'resources/backend/vietlatex-store.exe', 'resources/pandoc/pandoc.exe', 'resources/app.asar']) await access(join(app, file))
+for (const file of [`${pkg.build.productName}.exe`, 'resources/backend/vietlatex-backend.exe', 'resources/backend/vietlatex-store.exe', 'resources/backend/third-party-rust.md', 'resources/pandoc/pandoc.exe', 'resources/app.asar']) await access(join(app, file))
 const packaged = JSON.parse(extractFile(asar, 'package.json').toString('utf8'))
 // Renderer dependencies are already bundled by Vite. The desktop side only
 // needs Electron, built-ins and the one service covered by package-closure.test.mjs.

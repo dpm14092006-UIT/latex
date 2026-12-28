@@ -59,6 +59,7 @@ async function verifyTexTree(directory) {
 }
 
 await access(executable)
+await access(join(resources, 'backend', 'third-party-rust.md'))
 const { extractFile } = require('@electron/asar')
 for (const file of ['electron/storage/spellcheck-store.cjs', 'electron/integrations/gemini.cjs', 'src/services/spellcheck/SpellcheckSettings.js', 'dist/spellcheck/en-US.aff', 'dist/spellcheck/en-US.dic', 'dist/spellcheck/en-GB.aff', 'dist/spellcheck/en-GB.dic', 'dist/spellcheck/en-US.LICENSE.txt', 'dist/spellcheck/en-GB.LICENSE.txt', 'dist/spellcheck/nspell.LICENSE.txt', 'dist/spellcheck/vi-VN.aff', 'dist/spellcheck/vi-VN.dic', 'dist/spellcheck/vi-VN.LICENSE.txt', 'dist/spellcheck/manifest.json']) {
   if (!extractFile(join(resources, 'app.asar'), file).length) throw new Error(`Thiếu tài nguyên chính tả: ${file}`)

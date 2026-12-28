@@ -10,7 +10,7 @@ import { createProject, createTask } from '../../src/services/workspace/Workspac
 import { toLatex } from '../../src/services/latex/DocumentSerializer.js'
 import { importWordAst, toWordAst } from '../../src/services/exchange/WordDocument.js'
 import { tableNoteContent } from '../../src/services/tables/TableNoteContent.js'
-import { startGoBackendForTests } from '../support/go-backend-test-client.mjs'
+import { startBackendForTests } from '../support/backend-test-client.mjs'
 
 const primary = process.platform === 'darwin' ? 'Meta' : 'Control'
 const output = process.env.TABLE_NOTE_OUTPUT || 'artifacts/table-note-math'
@@ -144,7 +144,7 @@ try {
   assert.equal(await page.getByRole('dialog').getByRole('button', { name: /Căn giữa/ }).count(), 1, 'leaving a note restores normal document formula insertion')
   await page.getByRole('dialog').getByRole('button', { name: 'Đóng', exact: true }).click()
 
-  backend = await startGoBackendForTests()
+  backend = await startBackendForTests()
   const { latex } = toLatex(finalDoc, 'Table note math')
   assert.ok(latex.includes(String.raw`$p = \frac{n+k}{N}$`))
   const pdf = await backend.compileLatex(latex, [], { fresh: true })
