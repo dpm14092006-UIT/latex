@@ -23,6 +23,8 @@ for (const file of ['electron/main.cjs', 'electron/app/updater.cjs', 'electron/p
 // Only the Chromium locales the interface uses (package.json build.electronLanguages).
 assert.deepEqual((await readdir(join(app, 'locales'))).sort(), pkg.build.electronLanguages.map(name => `${name}.pak`).sort(), 'Unexpected Chromium locales')
 for (const program of ['vietlatex-backend.exe', 'vietlatex-store.exe']) {
-  assert.equal((await readFile(join(app, 'resources', 'backend', program))).subarray(0, 2).toString('latin1'), 'MZ', `${program} must be a Windows executable`)
+  const bytes = (await readFile(join(app, 'resources', 'backend', program))).toString('latin1')
+  assert.ok(bytes.startsWith('MZ'), `${program} must be a Windows executable`)
+  assert.doesNotMatch(bytes, /vcruntime\d+\.dll/i, `${program} needs a library that a new Windows does not have`)
 }
 console.log(`Windows package verified: ${app}`)
