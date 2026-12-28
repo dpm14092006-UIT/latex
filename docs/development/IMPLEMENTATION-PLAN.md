@@ -2,7 +2,7 @@
 
 Tài liệu này theo dõi các mục trong bản đánh giá kỹ thuật được gửi ngày 13/12/2026. Trạng thái chỉ được chuyển sang hoàn thành khi có mã nguồn hoặc phép kiểm tra xác nhận. Giữ nguyên giao diện ứng dụng.
 
-Đợt nâng cấp backend, lưu trữ và CI ngày 23/12/2026 có bảng riêng: [BACKEND-UPGRADE-PLAN.md](BACKEND-UPGRADE-PLAN.md). Lỗi giao diện, các màn phụ và phần gộp cùng ngày: [SYSTEM-UPGRADE-PLAN.md](SYSTEM-UPGRADE-PLAN.md). Đề xuất chuyển sang Rust, đang chờ duyệt: [RUST-MIGRATION-PLAN.md](RUST-MIGRATION-PLAN.md). Thiết kế lại cơ sở dữ liệu và kiến trúc, đã duyệt và tích hợp kho Rust trên nhánh `xây-dựng-database` (D1–D4 và phần nhận mã băm của D6 đã có mã; xem giới hạn kiểm thử trong kế hoạch): [DATA-ARCHITECTURE-PLAN.md](DATA-ARCHITECTURE-PLAN.md).
+Đợt nâng cấp backend, lưu trữ và CI ngày 23/12/2026 có bảng riêng: [BACKEND-UPGRADE-PLAN.md](BACKEND-UPGRADE-PLAN.md). Lỗi giao diện, các màn phụ và phần gộp cùng ngày: [SYSTEM-UPGRADE-PLAN.md](SYSTEM-UPGRADE-PLAN.md). Chuyển sang Rust (backend Rust đã khớp bản Go trên Windows, bộ cài vẫn dùng Go, chưa có quyết định đổi): [RUST-MIGRATION-PLAN.md](RUST-MIGRATION-PLAN.md). Thiết kế lại cơ sở dữ liệu và kiến trúc, đã duyệt và tích hợp kho Rust trên nhánh `xây-dựng-database` (D1–D4 và phần nhận mã băm của D6 đã có mã, nhánh `nghiên-cứu-rust` đã gộp vào; xem giới hạn kiểm thử trong kế hoạch): [DATA-ARCHITECTURE-PLAN.md](DATA-ARCHITECTURE-PLAN.md).
 
 ## Giai đoạn 1 — Hiệu năng và tài nguyên
 

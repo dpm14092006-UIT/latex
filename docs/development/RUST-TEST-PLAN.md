@@ -1,11 +1,11 @@
 # Kế hoạch kiểm thử bản Rust
 
-Ngày lập: 25/12/2026. Cập nhật 26/12/2026. Trạng thái: **P1 và phần hàng đợi của P3 đạt trên Windows và macOS Intel. P2, phần còn lại của P3 và P4 đạt trên Windows, chưa chạy test trên macOS**. Các phần khác chưa bắt đầu. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md).
+Ngày lập: 25/12/2026. Cập nhật 28/12/2026. Trạng thái: **P1 và phần hàng đợi của P3 đạt trên Windows và macOS Intel. P2, phần còn lại của P3 và P4–P9 đạt trên Windows. P11 và P12 xong một phần, P13 chưa bắt đầu.** P10 theo dõi trong [DATA-ARCHITECTURE-PLAN](DATA-ARCHITECTURE-PLAN.md). Bản gộp ngày 28/12/2026 chưa chạy trên macOS. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md).
 
 ## Cách đưa từng phần lên `main`
 
-1. Mã Rust nằm riêng trong `rust/` ở gốc repo. Bản build, bộ cài và `npm run` hiện tại không gọi tới thư mục này, nên app trên máy vẫn chạy Go và Electron.
-2. Làm trên nhánh `nghiên-cứu-rust`. Mỗi phần dưới đây (P1 đến P13) là một thay đổi nhỏ gồm mã, test và kết quả đối chiếu.
+1. Mã Rust nằm riêng trong `rust/` ở gốc repo. App chỉ dùng kho dữ liệu `crates/store`; biên dịch và chuyển Word vẫn chạy Go, trừ khi đặt `VIETLATEX_DEV_BACKEND=rust` trên bản chưa đóng gói.
+2. Làm trên nhánh `xây-dựng-database`, đã gộp `nghiên-cứu-rust` ngày 28/12/2026. Mỗi phần dưới đây (P1 đến P13) là một thay đổi nhỏ gồm mã, test và kết quả đối chiếu.
 3. Một phần chỉ được đề nghị lên `main` khi đủ năm điều kiện:
    - mọi dòng test của phần đó có test tự động và đều qua;
    - kết quả khớp bản Go trên cùng đầu vào, hoặc chỗ khác được ghi rõ kèm lý do;
@@ -62,6 +62,7 @@ Gồm cả `runCommand`, `runCommandWithLimit`, `Write`, `joinOutput` chuyển t
 
 - Mục lớn hơn cả kho thì chỉ bỏ mục đó. Go giữ bản cũ của cùng khóa trong cache PDF, và làm trống cả kho vị trí dòng.
 - SyncTeX có số vô lý (số dòng quá 32 bit, tọa độ quá 64 bit, đơn vị vô cực): bỏ riêng bản ghi đó. Go có thể mất toàn bộ vị trí. XeLaTeX không tạo ra số như vậy.
+- Tệp SyncTeX bị cắt giữa dòng `Unit` hoặc `Y Offset`: bỏ dòng đó. Go đọc phần số còn lại nên có thể đặt sai vị trí mọi dòng.
 - Sau khi máy ngủ dậy chỉ đo bộ nhớ một lần.
 
 ### P5, P6 và P7: tìm TeX, biên dịch, XeLaTeX chờ sẵn
@@ -143,7 +144,34 @@ Tải và kiểm tra bộ cài 300 MB từ máy chủ trên cùng máy (trung v�
 
 **Chưa làm:** kho khóa của hệ điều hành (cần chọn cách chuyển khóa cũ), lịch tự kiểm tra và tệp cài đặt của bộ cập nhật, bước cài và thay app. Các phần này gắn với khung cửa sổ (P13). App hiện dùng proxy của Windows và macOS khi gọi Gemini và GitHub; `reqwest` ở đây mới đọc proxy từ biến môi trường, nên phải bật `system-proxy` khi ghép. Chưa thử với Zotero, Gemini và GitHub thật.
 
-P10 (lưu dữ liệu) đang được làm ở nhánh `xây-dựng-database-rust`, trong `crates/store`; nhánh này không làm lại.
+P10 (lưu dữ liệu) nằm trong `crates/store`; kết quả ở [DATA-ARCHITECTURE-PLAN](DATA-ARCHITECTURE-PLAN.md).
+
+### Sau khi gộp với kho dữ liệu
+
+Chạy ngày 28/12/2026 trên Windows, commit `8683b14`:
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `cargo test` toàn workspace | 275 test đạt; thêm 1 test vị trí dòng sau đó, chạy lại riêng `compile` đều đạt |
+| `fmt`, `clippy -D warnings`, `cargo audit` | Đạt; 189 thư viện, không có lỗ hổng đã biết |
+| So từng function với Go và JavaScript | 6 bộ ngẫu nhiên, 20.000 trường hợp mỗi bộ: 0 khác biệt ngoài các chỗ cố ý; 140 yêu cầu HTTP giống nhau, gồm giao thức mã băm |
+| So biên dịch với XeLaTeX thật, gồm gửi tệp theo mã băm; Word, DOI, PDF | 0 khác biệt ngoài các chỗ cố ý; mỗi bản 94 lượt TeX, 39 tài liệu lỗi, 12 lần trúng bộ nhớ đệm |
+| App dùng backend Rust | 6 bài desktop (ảnh, chương, khôi phục PDF, smoke, heading, chữ nền tối) và 7 bài tích hợp (LaTeX, serializer, nâng cấp, Word, PDF dự án, công thức trong bảng, gộp yêu cầu PDF) đạt |
+| App dùng backend Go như hiện nay | Kiểm thử Go, 639 bài đơn vị, 36 bài giao diện, ESLint, architecture đạt |
+
+So tốc độ biên dịch bằng `bench-compile.mjs`, 4 worker, hai lượt xen kẽ mỗi bản, mỗi lượt 5 vòng:
+
+| Việc | Go | Rust |
+|---|---:|---:|
+| PDF một lượt | 1.123 và 1.116 ms | 1.135 và 1.116 ms |
+| Có tham chiếu | 1.781 và 1.598 ms | 1.735 và 1.625 ms |
+| Có tài liệu tham khảo | 2.983 và 2.620 ms | 2.571 và 2.631 ms |
+| 4 yêu cầu giống nhau cùng lúc | 2.096 và 1.953 ms | 1.877 và 1.990 ms |
+| 4 tài liệu khác nhau cùng lúc | 1.853 và 1.582 ms | 1.651 và 1.643 ms |
+
+Coi như ngang nhau: chênh giữa hai bản nằm trong mức dao động giữa các lượt.
+
+**Chưa kiểm:** macOS và CI cho bản gộp; bộ cài Windows; các bài tải nặng và chạy lâu; tắt đột ngột 200 lần (mã kho không đổi khi gộp); các bài desktop AI, phím tắt, lỗi lúc đóng và bố cục xem trước với backend Rust.
 
 ### Rust so với Go: tốc độ và bộ nhớ
 
@@ -339,11 +367,11 @@ Tệp `compile.go`, `passes.go`.
 | `readCompiledPDF` | Không có tệp; rỗng; không phải PDF; 75 MiB và hơn | Đ |
 | `formatLatexError`, `logTail` | Log 32.000 byte cắt đúng ranh giới ký tự; lỗi nằm trong tệp con; dòng dài bị TeX ngắt; log không phải UTF-8 | Đ S F |
 
-**Cần làm trước khi thay Go:** nhánh `xây-dựng-database-rust` (commit `88b09f5`) cho bản Go nhận ảnh và tệp theo mã băm, `crates/compile` chưa có:
+**Tệp theo mã băm, đã có ở cả hai bản từ 28/12/2026:**
 
 - `images[].data` và `assets[].data` trong `POST /api/compile` có thể là `file:<sha256>`; base64 vẫn dùng được. Tra bộ đệm PDF trước; cần chạy XeLaTeX mà thiếu tệp thì trả 409 kèm `missing`.
 - `PUT /api/files/<sha256>` nhận byte thô, sai mã băm thì trả 400. Kho tạm giữ tối đa 96 MiB, bỏ tệp lâu không dùng trước.
-- Ca kiểm lấy từ `file_store_test.go`. Làm sau khi hai nhánh gộp, để `compare/compile.mjs` chạy cùng bản Go đó.
+- Ca kiểm lấy từ `file_store_test.go`; `compare/compare.mjs` và `compare/compile.mjs` chạy cùng giao thức này trên hai bản.
 
 ### P7. XeLaTeX khởi động sẵn
 

@@ -1,8 +1,8 @@
 # Kế hoạch chuyển hệ thống sang Rust
 
-Ngày lập: 25/12/2026, trên commit `f670eac`. Nghiên cứu bổ sung cùng ngày trên commit `429c921`. Trạng thái ngày 26/12/2026: **đang ở giai đoạn 0 và 1**. Phần đầu của backend (giao thức HTTP, hàng đợi, quản lý tiến trình, bộ nhớ đệm, vị trí dòng) đã có trong `rust/` và khớp bản Go; số liệu và chỗ chưa kiểm ở [danh sách test](RUST-TEST-PLAN.md). Bản thử Tauri chưa làm. App không gọi tới mã này.
+Ngày lập: 25/12/2026, trên commit `f670eac`. Nghiên cứu bổ sung cùng ngày trên commit `429c921`. Trạng thái ngày 28/12/2026: **giai đoạn 1 đã đủ chức năng và khớp bản Go trên Windows**, còn kiểm trên macOS và quyết định đổi backend; số liệu và chỗ chưa kiểm ở [danh sách test](RUST-TEST-PLAN.md). Kho dữ liệu của giai đoạn 2 đã chạy trong app, xem [DATA-ARCHITECTURE-PLAN](DATA-ARCHITECTURE-PLAN.md). Bản thử Tauri chưa làm. Bộ cài vẫn dùng backend Go.
 
-Chủ dự án đã yêu cầu (25/12/2026): làm trên nhánh `nghiên-cứu-rust`, tách từng phần kèm test thật kỹ rồi đưa dần lên `main`, còn app đang dùng vẫn chạy Go. Danh sách test từng function: [RUST-TEST-PLAN](RUST-TEST-PLAN.md).
+Chủ dự án đã yêu cầu (25/12/2026): làm trên nhánh `nghiên-cứu-rust` (đã gộp vào `xây-dựng-database` ngày 28/12/2026), tách từng phần kèm test thật kỹ rồi đưa dần lên `main`, còn app đang dùng vẫn chạy Go. Danh sách test từng function: [RUST-TEST-PLAN](RUST-TEST-PLAN.md).
 
 ## Kết luận
 
@@ -38,8 +38,8 @@ Nếu mục tiêu chính là gõ nhanh hơn hoặc PDF nhanh hơn, chuyển sang
 |---|---|---|
 | Mở app | Soạn được sau 0,95–1,5 giây. Trong đó Electron sẵn sàng 0,16–0,20 giây, nạp trang 0,31–0,62 giây | Có thể bớt phần khởi động khung; phần nạp trang còn nguyên. Phải đo |
 | Gõ | Chạy hoàn toàn trong trang web | Hòa trên Windows, rủi ro trên macOS |
-| Tạo PDF | 1.390 ms (20 đoạn), 1.831 ms (1.000 đoạn). Yêu cầu trúng cache, không chạy XeLaTeX, mất 2,5 và 4,3 ms | Hòa. Phần Go cộng HTTP chỉ khoảng 0,2% |
-| Lưu dữ liệu | Luồng chính đứng tối đa 16 ms (1 MB), 57 ms (10 MB), 197 ms (40 MB, chủ yếu là ảnh); tới 596 ms khi 40 MB toàn chữ | Không tự hết: Tauri đổi dữ liệu thành JSON ngay trên luồng gõ. Sửa được trong Electron, xem mục dưới |
+| Tạo PDF | 1.390 ms (20 đoạn), 1.831 ms (1.000 đoạn). Yêu cầu trúng cache, không chạy XeLaTeX, mất 2,5 và 4,3 ms | Hòa. Phần Go cộng HTTP chỉ khoảng 0,2% với tài liệu toàn chữ. Kèm 4 MB tệp thì mất 143 ms, 20 MB thì 807 ms; nay gửi bằng mã băm nên hết |
+| Lưu dữ liệu | Luồng chính đứng tối đa 16 ms (1 MB), 57 ms (10 MB), 197 ms (40 MB, chủ yếu là ảnh); tới 596 ms khi 40 MB toàn chữ | Đã sửa trong Electron: mỗi lần sửa chỉ gửi bản vá khoảng 450 byte, nên cũng hết là rủi ro với Tauri |
 | RAM | Khoảng 256 MiB riêng khi rảnh: GPU 112, tiến trình chính 81, trang 52, mạng 12 | Bớt được Node trong tiến trình chính và tiến trình Go. Các phần còn lại WebView2 vẫn có |
 | Nhập, xuất Word | Chưa đo; công việc nằm ở Pandoc và phần chuyển đổi JavaScript | Hòa ở giai đoạn 1–4 |
 | Cập nhật | Tải bộ cài 143,5 MB trên Windows | Lợi: bộ cài nhỏ hơn. Rủi ro ở lần chuyển đầu tiên |
@@ -69,7 +69,7 @@ Dòng Tauri chỉ là thời gian `JSON.stringify` đo trong Chromium, vì `invo
 Đọc bảng này:
 
 - **Worker thread đơn thuần gần như không giúp.** Tiến trình chính vẫn phải nhận đối tượng từ trang rồi sao chép lần nữa cho worker.
-- **Nên làm trong Electron:** mở `MessagePort` nối thẳng trang với một `utilityProcess` chạy hai kho lưu hiện có. Tiến trình chính hết đứng trên cả hai hệ điều hành, định dạng tệp không đổi.
+- **Không cần `MessagePort` với `utilityProcess` nữa.** Khi mỗi lần gửi còn vài trăm byte, đi qua tiến trình chính mất 1,2 ms, đi thẳng mất 1,3 ms; đường qua tiến trình chính giữ được bước kiểm quyền.
 - **Chỗ đứng trên luồng gõ chỉ hết khi thôi gửi cả workspace.** Gửi riêng tài liệu vừa đổi là việc cần cho cả Electron lẫn Rust, nên làm trước thì không phí.
 - **Phải giữ khi sửa:** thứ tự lưu, báo lỗi về trang, lưu trước khi đóng và khi đăng xuất, và xử lý khi tiến trình phụ chết giữa lúc ghi.
 
@@ -140,7 +140,7 @@ Giao diện chỉ gọi máy qua `window.desktopAPI`. Giữ nguyên lớp này t
 | `layout.go`, `positions.go` | `compile::layout`, `compile::positions` | SyncTeX chỉ giải nén khi được hỏi, tối đa 128 MiB |
 | `word.go`, `markdown.go`, `citation_style.go` | `compile::pandoc`, `compile::docx` | DOCX 25 MiB, 300 tệp, 64 MiB sau giải nén tính trên byte thật; từ chối mã hóa, liên kết, tên trùng; chỉ nhận đúng khối ngắt trang |
 | `doi.go` | `compile::doi` | Chỉ chuyển hướng tới máy trong danh sách |
-| `storage/workspace-store.cjs` | `store::workspace` | Ghi tệp tạm, đồng bộ xuống đĩa, rồi đổi tên có thử lại khi Windows đang khóa; tệp bị khóa không được coi là hỏng |
+| `storage/workspace-store.cjs` | `store` (`studio.db`); định dạng cũ chỉ còn bộ nhập và bản JSON ghi lúc đóng | Ghi tệp tạm, đồng bộ xuống đĩa, rồi đổi tên có thử lại khi Windows đang khóa; tệp bị khóa không được coi là hỏng |
 | `storage/recovery-journal.cjs`, `spellcheck-store.cjs` | `store::journal`, `store::dictionary` | Lưu chính lỗi thì chờ nhật ký ghi xong; định dạng cũ đọc được theo cả hai chiều |
 | `documents/pdf-cache.cjs`, `pdf-file.cjs` | `store::pdf` | Siêu dữ liệu ghi sau cùng |
 | `documents/pdf-engine.cjs`, `platform/*/pdf-engine.cjs` | `platform::pdf_engine` | Tải khoảng 1 GB, hủy được, dừng cả cây |
@@ -210,7 +210,7 @@ Mỗi giai đoạn phát hành được riêng và quay lại được. Mọi gi
 
 ### 1. Backend Go → Rust, vẫn trong Electron
 
-Mã nằm trong `rust/`, từng phần lên `main` khi đạt điều kiện trong [RUST-TEST-PLAN](RUST-TEST-PLAN.md). Bản build của app chưa gọi tới thư mục này, nên bản đang dùng vẫn chạy Go cho tới khi có quyết định đổi.
+Mã nằm trong `rust/`, từng phần lên `main` khi đạt điều kiện trong [RUST-TEST-PLAN](RUST-TEST-PLAN.md). App đã dùng `crates/store`; backend vẫn là Go cho tới khi có quyết định đổi. Bản chưa đóng gói chạy thử backend Rust bằng `VIETLATEX_DEV_BACKEND=rust`.
 
 Viết lại thành tệp chạy cùng tên `vietlatex-backend`, cùng giao thức trong [BACKEND-HTTP](BACKEND-HTTP.md). Electron không phải sửa.
 
@@ -229,7 +229,7 @@ Viết lại thành tệp chạy cùng tên `vietlatex-backend`, cùng giao th�
 
 Chuyển `workspace-store`, `recovery-journal`, `spellcheck-store`, `pdf-cache`, `gemini`, `zotero`, `updater`, `pdf-engine` thành các crate, kèm kiểm thử tương ứng trong `tests/electron`.
 
-**Đạt khi:** crate đọc và ghi đúng hồ sơ do bản Electron tạo, theo cả hai chiều; thử hỏng tệp, đầy ổ, mất điện giữa lúc ghi.
+**Đạt khi:** Electron và Tauri dùng chung `studio.db` và chung các tệp di trú, vẫn nhập được hồ sơ JSON cũ; thử hỏng tệp, đầy ổ, mất điện giữa lúc ghi.
 
 **Bản Electron cuối phải làm thêm một việc:** chép dữ liệu đang nằm trong `localStorage` ra tệp trong hồ sơ. Kho này gắn với Chromium của Electron nên app Tauri không đọc được. Nó đang giữ nhãn phiên bản, số liệu sử dụng, từ điển cũ, ghi chú cũ và một số lựa chọn giao diện.
 

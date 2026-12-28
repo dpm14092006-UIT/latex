@@ -1,10 +1,10 @@
 # Kiến trúc dữ liệu và hệ thống mới
 
-Ngày lập: 25/12/2026, trên commit `219a3b0`. Trạng thái: **đã duyệt ngày 26/12/2026; đã chọn engine bằng số đo; D1 đến D4 và phần gửi tệp của D6 xong trên Windows, chưa chạy trên macOS**. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md); bản mới nhất của kế hoạch đó và `RUST-TEST-PLAN.md` nằm trên nhánh `nghiên-cứu-rust` (`8d97081`).
+Ngày lập: 25/12/2026, trên commit `219a3b0`. Trạng thái: **đã duyệt ngày 26/12/2026; đã chọn engine bằng số đo; D1 đến D4 và phần gửi tệp của D6 xong trên Windows, chưa chạy trên macOS**. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md) và [RUST-TEST-PLAN](RUST-TEST-PLAN.md). Nhánh `nghiên-cứu-rust` đã gộp vào `xây-dựng-database` ngày 28/12/2026 (`8683b14`).
 
 ## Duyệt và tích hợp ngày 26/12/2026
 
-Người dùng đã duyệt triển khai trên nhánh `xây-dựng-database`. Nhánh này tiếp nhận bản triển khai `efa8f4e` từ `xây-dựng-database-rust`, giữ nguyên lịch sử commit. D1–D4 và phần truyền tệp bằng mã băm của D6 đã có mã; kết quả kiểm tra tích hợp được ghi ngay dưới. D5 đã duyệt nhưng còn phụ thuộc Tauri; phần thay backend của D6 còn phụ thuộc nhánh Rust. D7 được triển khai tiếp ngày 27/12/2026; xem kết quả D7 bên dưới. Giữ đường lui JSON lúc đóng trong hai bản phát hành theo thiết kế hiện tại.
+Người dùng đã duyệt triển khai trên nhánh `xây-dựng-database`. Nhánh này tiếp nhận bản triển khai `efa8f4e` từ `xây-dựng-database-rust`, giữ nguyên lịch sử commit. D1–D4 và phần truyền tệp bằng mã băm của D6 đã có mã; kết quả kiểm tra tích hợp được ghi ngay dưới. D5 đã duyệt nhưng còn phụ thuộc Tauri; phần bỏ HTTP của D6 chờ backend Rust thành mặc định và Tauri. D7 được triển khai tiếp ngày 27/12/2026; xem kết quả D7 bên dưới. Giữ đường lui JSON lúc đóng trong hai bản phát hành theo thiết kế hiện tại.
 
 ## Kiểm chứng bản tích hợp ngày 26/12/2026
 
@@ -339,7 +339,7 @@ Mỗi bước dùng được riêng, quay lại được, và phải đạt trê
 | D3 | Lịch sử theo phiên bản, nhập bản sao lưu cũ, nhãn và ghim | **Xong trên Windows**, còn macOS | Khôi phục được tài liệu đã xóa; mở lịch sử 41 bản dưới 200 ms | Trước giai đoạn 2 |
 | D4 | Bản vá khối, bỏ `recovery-journal/` | **Xong trên Windows**, còn macOS | Gõ ngẫu nhiên 100.000 lần sửa, gộp lại giống hệt tài liệu trong trang | Trước giai đoạn 3 |
 | D5 | Tauri gọi thẳng `crates/store`, bỏ tiến trình riêng | Đã duyệt; chờ vỏ Tauri | Cùng bộ kiểm thử của kho đạt khi gọi từ Tauri; mở được tệp do bản Electron ghi | Giai đoạn 2 |
-| D6 | Biên dịch nhận mã băm, bỏ HTTP | **Nhận mã băm: xong trên Windows với backend Go.** Bỏ HTTP thì chờ backend Rust | Yêu cầu trúng bộ nhớ đệm có 20 MB tệp dưới 10 ms, so với 807 ms | Giai đoạn 3 |
+| D6 | Biên dịch nhận mã băm, bỏ HTTP | **Nhận mã băm: xong trên Windows với cả backend Go và Rust.** Bỏ HTTP thì chờ backend Rust thành mặc định và Tauri | Yêu cầu trúng bộ nhớ đệm có 20 MB tệp dưới 10 ms, so với 807 ms | Giai đoạn 3 |
 | D7 | Sinh LaTeX theo khối, giữ kết quả của khối không đổi | **Đã triển khai; kiểm chứng Windows bên dưới.** CI phải đạt trước khi lên main | Giống từng ký tự với bản hiện nay trên mọi mẫu; dưới 10 ms với 3.000 khối | Giai đoạn 5 |
 
 ### Kết quả D7 ngày 27/12/2026
@@ -460,7 +460,7 @@ Trong app thật, mỗi lần lưu ghi ra 93 → 35 KB với tài liệu 120 kh�
 
 ### Kết quả D6, phần nhận mã băm
 
-Yêu cầu biên dịch mang `"data": "file:<sha256>"`. Backend tra bộ nhớ đệm PDF trước; cần chạy XeLaTeX mà thiếu tệp thì trả `409` cùng danh sách `missing`, tiến trình chính gửi byte thô qua `PUT /api/files/<sha256>` rồi gọi lại. Mã ở [file_store.go](../../backend/internal/service/file_store.go) và [backend-client.cjs](../../electron/app/backend-client.cjs). Backend Rust nên giữ đúng quy ước này.
+Yêu cầu biên dịch mang `"data": "file:<sha256>"`. Backend tra bộ nhớ đệm PDF trước; cần chạy XeLaTeX mà thiếu tệp thì trả `409` cùng danh sách `missing`, tiến trình chính gửi byte thô qua `PUT /api/files/<sha256>` rồi gọi lại. Mã ở [file_store.go](../../backend/internal/service/file_store.go) và [backend-client.cjs](../../electron/app/backend-client.cjs). Backend Rust giữ đúng quy ước này ([files.rs](../../rust/crates/compile/src/files.rs)).
 
 Đo ngày 26/12/2026 với 20 MB tệp kèm theo, cùng một bản backend, chỉ khác cách gửi:
 
@@ -473,6 +473,16 @@ Yêu cầu biên dịch mang `"data": "file:<sha256>"`. Backend tra bộ nhớ �
 - Tệp nằm trong thư mục tạm của phiên, tối đa 96 MB, bỏ tệp lâu không dùng nhất, xóa khi backend dừng. Mất thư mục giữa chừng thì backend xin gửi lại.
 - Byte được băm lại lúc nhận; sai mã thì từ chối. Các giới hạn số tệp, dung lượng và định dạng ảnh vẫn như cũ.
 - Mỗi lần biên dịch chép tệp sang thư mục làm việc, không dùng liên kết cứng, vì TeX có thể ghi vào tệp trong thư mục đó.
+
+Đo ngày 28/12/2026 bằng `tests/benchmarks/bench-cache.mjs` sau khi gộp, trung vị, hai lượt xen kẽ mỗi bản:
+
+| 20 MB tệp kèm theo | Go | Rust |
+|---|---:|---:|
+| PDF đã có trong bộ nhớ đệm, gửi mã băm | 0,61 và 0,85 ms | 0,58 và 0,71 ms |
+| PDF đã có trong bộ nhớ đệm, gửi base64 | 354 và 351 ms | 174 và 169 ms |
+| Sửa chữ rồi biên dịch lại, gửi mã băm | 1.498 và 1.587 ms | 1.422 và 1.523 ms |
+
+Cả hai bản đạt mốc dưới 10 ms.
 - Tài liệu còn giữ `data:` (kho không chạy) vẫn gửi base64 như trước.
 
 ### Nạp dữ liệu khi có nhiều tài liệu
@@ -549,9 +559,9 @@ Trên Windows ngày 26/12/2026: 447 bài kiểm thử trang, 163 bài Electron v
 
 CI của bản gốc `efa8f4e` đã đạt cả Windows và macOS: [Rust checks](https://github.com/dpm14092006-UIT/latex/actions/runs/51889770338), [Quality checks](https://github.com/dpm14092006-UIT/latex/actions/runs/51889770454). Bản tích hợp có sửa lỗi mới phải chạy lại CI riêng. Chưa kiểm: chèn và xuất ảnh trên bản Windows **đã đóng gói**, vì bản đó khóa tham số gỡ lỗi mà bài kiểm dùng để điều khiển app; cùng bài này đạt trên bản dựng chưa đóng gói.
 
-### Cần sửa trong kế hoạch Rust
+### Đã sửa trong kế hoạch Rust
 
-Chưa sửa tệp trên nhánh `nghiên-cứu-rust`; đề nghị cập nhật khi bản này được duyệt:
+Đã đưa vào [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md) ngày 28/12/2026:
 
 | Chỗ | Nội dung mới |
 |---|---|
@@ -560,12 +570,14 @@ Chưa sửa tệp trên nhánh `nghiên-cứu-rust`; đề nghị cập nhật k
 | `store::workspace`, `store::journal` | Chỉ còn bộ nhập dữ liệu cũ; phần còn lại là `studio.db` |
 | Giai đoạn 2, "đọc và ghi đúng hồ sơ do bản Electron tạo" | Hai bản dùng chung một tệp CSDL và chung các tệp di trú |
 | "Tauri đổi dữ liệu thành JSON ngay trên luồng gõ" | Hết là rủi ro: bản vá khoảng 450 byte |
-| P6 trong kế hoạch kiểm thử | Bản Go trên nhánh này đã nhận mã băm; `crates/compile` phải nhận cùng giao thức, xem ngay dưới |
+| P6 trong kế hoạch kiểm thử | Cả hai backend nhận mã băm |
 
-**Khi gộp hai nhánh** (thử gộp ngày 26/12/2026 bằng `git merge-tree`):
+**Đã gộp hai nhánh** ngày 28/12/2026 (`8683b14`, mới ở máy phát triển):
 
-- Git chỉ báo xung đột ở `rust/Cargo.toml` và `rust/Cargo.lock`. `Cargo.toml` giữ cả hai phần: `crates/store`, `exclude`, `[profile.release]` của nhánh này và `zlib-rs.opt-level` của nhánh Rust. `Cargo.lock` để Cargo sinh lại.
-- Git **không** báo việc này: `crates/compile` được chép từ bản Go trước khi có giao thức tệp theo mã băm. App trên nhánh này gửi mọi ảnh và tệp đã lưu bằng `file:<sha256>`, nên nếu dùng bản Rust chưa cập nhật thì tài liệu có ảnh không biên dịch được. Trước khi thay Go, bản Rust cần hai điều: `POST /api/compile` nhận `"data": "file:<sha256>"` và trả `409` cùng `missing` khi thiếu tệp; `PUT /api/files/<sha256>` nhận byte thô, sai mã băm thì từ chối. Các ca cần đạt nằm ở `backend/internal/service/file_store_test.go`.
+- `rust/Cargo.toml` giữ cả hai phần; `Cargo.lock` do Cargo sinh lại, chỉ `thiserror` đổi phiên bản.
+- `crates/compile` nhận `file:<sha256>`, trả `409` cùng `missing`, có `PUT /api/files/<sha256>`. Kho tạm tối đa 96 MB; tệp đang được một lượt biên dịch dùng thì chưa bị xóa.
+- Bản chưa đóng gói chạy backend Rust khi đặt `VIETLATEX_DEV_BACKEND=rust`. Bộ cài vẫn dùng Go.
+- Kết quả và giới hạn: [RUST-TEST-PLAN](RUST-TEST-PLAN.md#sau-khi-gộp-với-kho-dữ-liệu).
 
 ## Rủi ro
 

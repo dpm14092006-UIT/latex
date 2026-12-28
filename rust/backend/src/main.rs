@@ -1,4 +1,4 @@
-//! Drop-in stand-in for the Go backend while its parts are being ported.
+//! Drop-in stand-in for the Go backend, which the installers still ship.
 
 use std::io::Write;
 use std::net::{SocketAddr, ToSocketAddrs};
