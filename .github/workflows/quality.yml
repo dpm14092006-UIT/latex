@@ -109,9 +109,13 @@ jobs:
       - run: npm run test:headings
       - run: npm run test:chapters:desktop
       - run: npm run test:dark-text
+        if: ${{ !cancelled() }}
       - run: npm run test:pdf-restore
+        if: ${{ !cancelled() }}
       - run: npm run test:pictures:desktop
+        if: ${{ !cancelled() }}
       - run: npm run test:preview-layout
+        if: ${{ !cancelled() }}
       - name: Build universal Mac test installer
         if: github.event_name == 'workflow_dispatch' && !inputs.ref
         run: npm run desktop:build:mac
