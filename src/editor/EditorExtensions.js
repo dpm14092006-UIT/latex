@@ -134,6 +134,18 @@ function changedTextContainsFormulaDelimiter(ranges, doc) {
   })
 }
 
+function joinsTextblocks(transactions) {
+  return transactions.some(transaction => transaction.mapping.maps.some((map, index) => {
+    let joined = false
+    map.forEach((from, to, newFrom, newTo) => {
+      if (to - from <= newTo - newFrom) return
+      const before = transaction.docs[index]
+      joined ||= before.resolve(from).parent !== before.resolve(to).parent
+    })
+    return joined
+  }))
+}
+
 export const FormulaDelimiters = Extension.create({
   name: 'formulaDelimiters',
   addProseMirrorPlugins() {
@@ -169,9 +181,14 @@ export const FormulaDelimiters = Extension.create({
         return true
       } },
       appendTransaction(transactions, _oldState, newState) {
+        // History already contains the recognition step. Re-running it would
+        // rewrite literal delimiters that undo intentionally brought back.
+        if (transactions.some(isHistoryTransaction)) return null
         if (!transactions.some(transaction => transaction.docChanged)) return null
         const ranges = changedDocumentRanges(transactions, newState.doc)
-        if (!changedTextContainsFormulaDelimiter(ranges, newState.doc)) return null
+        // Joining two paragraphs can complete "$x" + "y$" even when neither
+        // delimiter is next to the deleted boundary. Inspect that local block.
+        if (!changedTextContainsFormulaDelimiter(ranges, newState.doc) && !joinsTextblocks(transactions)) return null
         const pasted = transactions.some(isClipboardPasteTransaction)
         const conversion = convertDelimitedMath(newState, { bareFormulas: pasted, ranges })
         if (conversion && pasted) conversion.setMeta(UNTRUSTED_LATEX_PASTE_META, true)

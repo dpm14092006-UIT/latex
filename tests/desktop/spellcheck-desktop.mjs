@@ -14,9 +14,17 @@ import { savedWorkspace } from '../support/saved-workspace.mjs'
 const userData = await mkdtemp(join(tmpdir(), 'vietlatex-spelling-desktop-'))
 const output = resolve('artifacts/spellcheck-desktop')
 await mkdir(output, { recursive: true })
-const task = createTask('English spelling', { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'We recieve teh quasifrobnicator result.' }, { type: 'inlineMath', attrs: { latex: 'recieve + x' } }] }] })
+const vietnameseTypo = 'trưòng'
+const decomposedTypo = vietnameseTypo.normalize('NFD')
+const decomposedParagraph = `😀 Nghiên cứu ${vietnameseTypo} học Qzxpersonal Qzxproject.`.normalize('NFD')
+const task = createTask('English spelling', { type: 'doc', content: [
+  { type: 'paragraph', content: [{ type: 'text', text: 'We recieve teh quasifrobnicator result.' }, { type: 'inlineMath', attrs: { latex: 'recieve + x' } }] },
+  { type: 'paragraph', content: [{ type: 'text', text: `Nghiên cứu ${vietnameseTypo} học.` }] },
+  { type: 'paragraph', content: [{ type: 'text', text: decomposedParagraph }] },
+] })
 task.settings = sanitizeSettings({ spellcheck: { enabled: true, locale: 'en-US' } })
 const project = createProject('Desktop spelling', task)
+project.spellcheckWords = ['Qzxproject']
 await writeFile(join(userData, 'workspace-v1.json'), JSON.stringify({ version: 1, projects: [project], activeProjectId: project.id, mode: 'write', pdfMode: 'manual' }))
 const env = { ...process.env, VIETLATEX_USER_DATA: userData, VIETLATEX_BUILT_RENDERER: 'true', VIETLATEX_TEST_HIDE_WINDOW: 'true' }
 delete env.ELECTRON_RUN_AS_NODE
@@ -26,6 +34,15 @@ async function openSpelling(page) {
   await page.locator('.sheet-side, .sheet-status-button').first().waitFor()
   if (!await page.getByTestId('rail-spell').count()) await page.locator('.sheet-status-button').click()
   await page.getByTestId('rail-spell').click()
+}
+async function waitForSaved(page, accepts) {
+  const deadline = Date.now() + 10_000
+  while (Date.now() < deadline) {
+    const snapshot = await savedWorkspace(page)
+    if (accepts(snapshot)) return snapshot
+    await delay(100)
+  }
+  assert.fail('The spelling preference and document were not persisted before restart.')
 }
 let app, child, browser, exited
 const pageErrors = []
@@ -93,12 +110,7 @@ try {
   await (async () => { const locale = page.getByRole('button', { name: 'Biến thể tiếng Anh' }); if (await locale.getAttribute('data-value') !== 'en-GB') await locale.click() })()
   // Hidden Windows windows do not produce compositor screenshots; UI captures live in spellcheck-ui.
   await writeFile(join(output, 'runtime.json'), JSON.stringify({ protocol: new URL(page.url()).protocol, dictionaries: metadata.dictionaries, packagedExecutable: Boolean(process.env.DESKTOP_EXE) }, null, 2))
-  const saveDeadline = Date.now() + 10_000
-  while (Date.now() < saveDeadline) {
-    const snapshot = await savedWorkspace(page)
-    if (snapshot.projects[0].tasks[0].settings.spellcheck.locale === 'en-GB') break
-    await delay(100)
-  }
+  await waitForSaved(page, snapshot => snapshot.projects[0].tasks[0].settings.spellcheck.locale === 'en-GB')
   await closeApp()
   app = await launch()
   page = await app.firstWindow()
@@ -108,8 +120,57 @@ try {
   await openSpelling(page)
   assert.equal(await page.getByRole('button', { name: 'Biến thể tiếng Anh' }).getAttribute('data-value'), 'en-GB')
   assert.equal(await page.locator('.katex .spellcheck-error').count(), 0)
+
+  // The packaged page must actually load and use Vietnamese, not merely list
+  // its files in the manifest. Keep an NFC typo for the restart check.
+  await page.getByRole('button', { name: 'Ngôn ngữ chính tả' }).click()
+  const nfcError = page.locator('.tiptap .spellcheck-error').filter({ hasText: new RegExp(`^${vietnameseTypo}$`, 'u') })
+  const nfdError = page.locator('.tiptap .spellcheck-error').filter({ hasText: decomposedTypo })
+  await nfcError.waitFor()
+  await nfdError.waitFor()
+  const decorated = await nfdError.evaluate(error => {
+    const paragraph = error.closest('p')
+    const prefix = document.createRange()
+    prefix.selectNodeContents(paragraph)
+    prefix.setEndBefore(error)
+    return { prefix: prefix.toString(), word: error.textContent, paragraph: paragraph.textContent }
+  })
+  assert.deepEqual(decorated, {
+    prefix: decomposedParagraph.slice(0, decomposedParagraph.indexOf(decomposedTypo)),
+    word: decomposedTypo,
+    paragraph: decomposedParagraph,
+  }, 'the decoration keeps the exact decomposed word and UTF-16 position after an emoji')
+  assert.equal(await page.locator('.tiptap .spellcheck-error').filter({ hasText: 'Qzxproject' }).count(), 0)
+  await page.locator('.tiptap .spellcheck-error').filter({ hasText: 'Qzxpersonal' }).click()
+  await page.getByRole('dialog', { name: 'Gợi ý chính tả: Qzxpersonal' }).getByRole('button', { name: 'Thêm vào từ điển', exact: true }).click()
+  await page.locator('.tiptap .spellcheck-error').filter({ hasText: 'Qzxpersonal' }).waitFor({ state: 'detached' })
+  assert.ok(JSON.parse(await readFile(join(userData, 'spellcheck-v1.json'), 'utf8')).words.includes('Qzxpersonal'))
+  await nfdError.click()
+  await page.getByRole('dialog', { name: /Gợi ý chính tả:/u }).getByRole('button', { name: 'trường', exact: true }).click()
+  const correctedParagraph = decomposedParagraph.replace(decomposedTypo, 'trường')
+  assert.equal(await page.locator('.tiptap p').nth(2).textContent(), correctedParagraph)
+  await nfcError.waitFor()
+  await waitForSaved(page, snapshot => {
+    const folder = snapshot.projects[0], current = folder.tasks[0]
+    return current.settings.spellcheck.locale === 'vi-VN' && folder.spellcheckWords.includes('Qzxproject')
+      && current.document.content[2].content.map(node => node.text || '').join('') === correctedParagraph
+  })
+  await closeApp()
+  app = await launch()
+  page = await app.firstWindow()
+  page.on('pageerror', error => pageErrors.push(error.message))
+  await page.locator('.tiptap .spellcheck-error').filter({ hasText: new RegExp(`^${vietnameseTypo}$`, 'u') }).waitFor({ timeout: 30_000 })
+  assert.equal(await page.locator('.tiptap p').nth(2).textContent(), correctedParagraph)
+  assert.equal(await page.locator('.tiptap .spellcheck-error').filter({ hasText: /Qzxpersonal|Qzxproject|quasifrobnicator/u }).count(), 0)
+  await openSpelling(page)
+  assert.equal(await page.getByRole('button', { name: 'Ngôn ngữ chính tả' }).getAttribute('data-value'), 'vi-VN')
+  await writeFile(join(output, 'runtime.json'), JSON.stringify({
+    protocol: new URL(page.url()).protocol, dictionaries: metadata.dictionaries,
+    packagedExecutable: Boolean(process.env.DESKTOP_EXE), checkedLocales: ['en-US', 'en-GB', 'vi-VN'],
+    vietnamese: { exactDecomposedOffsets: true, correction: true, personalWords: true, projectWords: true, restart: true },
+  }, null, 2))
   assert.deepEqual(pageErrors, [])
-  console.log('Desktop spelling passed: vietlatex://, production CSP/worker/dictionaries, trusted IPC, atomic storage, app restart and locale persistence.')
+  console.log('Desktop spelling passed: local English/Vietnamese dictionaries, Unicode offsets, corrections, personal/project words and persisted restarts.')
 } finally {
   await closeApp()
   assert.ok(userData.startsWith(join(tmpdir(), 'vietlatex-spelling-desktop-')))

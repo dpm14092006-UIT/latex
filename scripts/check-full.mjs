@@ -32,6 +32,7 @@ const suites = [
   { name: 'test:quit-failure' },
   { name: 'test:desktop:dist' },
   { name: 'test:headings' },
+  { name: 'test:chapters:desktop' },
   { name: 'test:dark-text' },
   { name: 'test:load', env: { VIETLATEX_COMPILE_WORKERS: '4' } },
   { name: 'test:stress', env: { STRESS_CLIENTS: '64', STRESS_REQUESTS: '8', VIETLATEX_COMPILE_WORKERS: '4' } },

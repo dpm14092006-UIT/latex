@@ -1,12 +1,13 @@
 // Run after node scripts/build-desktop.mjs. Uses a new profile per scenario.
 import assert from 'node:assert/strict'
 import { _electron as electron } from 'playwright'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir, cpus } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { createTask, createProject } from '../../src/services/workspace/WorkspaceData.js'
+import { savedWorkspace } from '../support/saved-workspace.mjs'
 
 const round = n => Math.round(n * 100) / 100
 const DEFAULT_SIZES = [10, 400, 1000, 3000]
@@ -237,7 +238,7 @@ const bench = async (size, options) => {
     }, scenario.inputMode || 'keydown')
     await page.keyboard.type(typedText, { delay: 50 })
     for (let index = 0; index < 10; index++) { await page.keyboard.press('Enter'); await wait(90) }
-    await page.waitForFunction(count => globalThis.benchSamples.length >= count, typedText.length + 10, { polling: 50, timeout: 12000 }).catch(async error => {
+    await page.waitForFunction(count => globalThis.benchSamples.length >= count, typedText.length + 10, { polling: 50, timeout: loadTimeoutMs }).catch(async error => {
       const keys = await page.evaluate(() => globalThis.benchSamples.map(sample => sample.key).join(''))
       throw new Error(`Only these keys changed the document: ${JSON.stringify(keys)}`, { cause: error })
     })
@@ -260,9 +261,9 @@ const bench = async (size, options) => {
     assert.equal(editorFormulaData.count, scenario.kind === 'math' ? size : 0, 'editor formula count should match the selected scenario')
     if (scenario.kind === 'math') assert.equal(editorFormulaData.uniqueCount, scenario.unique ? size : 1, 'formula diversity should match the selected scenario')
     await wait(1200)
-    const savedWorkspace = JSON.parse(await readFile(workspaceFile, 'utf8'))
-    assert.ok(JSON.stringify(savedWorkspace).includes(typedText), 'autosave should include the typed text')
-    const savedTask = savedWorkspace.projects?.find(item => item.id === project.id)?.tasks?.find(task => task.id === project.tasks[0].id)
+    const saved = await savedWorkspace(page)
+    assert.ok(JSON.stringify(saved).includes(typedText), 'autosave should include the typed text')
+    const savedTask = saved.projects?.find(item => item.id === project.id)?.tasks?.find(task => task.id === project.tasks[0].id)
     assert.ok(savedTask?.document, 'autosave should include the task document')
     if (scenario.kind === 'math') {
       assert.equal(countNodeType(savedTask.document, scenario.nodeType), size, 'autosaved document should retain every generated formula')

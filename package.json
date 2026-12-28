@@ -51,6 +51,7 @@
     "test:shortcuts:desktop": "node scripts/build-desktop.mjs && node tests/desktop/keyboard-shortcuts-desktop.mjs",
     "test:project-pdf": "npm run backend:build && node tests/integration/project-compilation-pdf.mjs",
     "test:desktop:dist": "node scripts/build-desktop.mjs && cross-env VIETLATEX_TEST_PACKAGED_RENDERER=true node tests/desktop/desktop-smoke.mjs",
+    "test:chapters:desktop": "node scripts/build-desktop.mjs && node tests/desktop/chapter-compilation-desktop.mjs",
     "test:headings": "node scripts/build-desktop.mjs && node tests/desktop/heading-numbering-desktop.mjs",
     "test:stress": "npm run backend:build && node tests/integration/stress-backend.mjs",
     "smoke:serializer": "npm run backend:build && node tests/integration/smoke-serializer-xelatex.mjs",

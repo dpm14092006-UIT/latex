@@ -101,6 +101,7 @@ jobs:
       - run: for attempt in 1 2 3; do npm run setup:tex && exit 0; sleep 20; done; exit 1
       - run: npm run test:desktop:dist
       - run: npm run test:headings
+      - run: npm run test:chapters:desktop
       - run: npm run test:dark-text
       - run: npm run test:pdf-restore
       - run: npm run test:pictures:desktop
