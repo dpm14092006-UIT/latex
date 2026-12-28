@@ -1,6 +1,6 @@
 # Kế hoạch chuyển hệ thống sang Rust
 
-Ngày lập: 25/12/2026, trên commit `f670eac`. Nghiên cứu bổ sung cùng ngày trên commit `429c921`. Trạng thái ngày 26/12/2026: **đang ở giai đoạn 0 và 1**. Phần đầu của backend (giao thức HTTP, hàng đợi) đã có trong `rust/`, khớp bản Go trên Windows, chưa chạy test trên macOS. Bản thử Tauri chưa làm. App không gọi tới mã này.
+Ngày lập: 25/12/2026, trên commit `f670eac`. Nghiên cứu bổ sung cùng ngày trên commit `429c921`. Trạng thái ngày 26/12/2026: **đang ở giai đoạn 0 và 1**. Phần đầu của backend (giao thức HTTP, hàng đợi, quản lý tiến trình, bộ nhớ đệm, vị trí dòng) đã có trong `rust/` và khớp bản Go; số liệu và chỗ chưa kiểm ở [danh sách test](RUST-TEST-PLAN.md). Bản thử Tauri chưa làm. App không gọi tới mã này.
 
 Chủ dự án đã yêu cầu (25/12/2026): làm trên nhánh `nghiên-cứu-rust`, tách từng phần kèm test thật kỹ rồi đưa dần lên `main`, còn app đang dùng vẫn chạy Go. Danh sách test từng function: [RUST-TEST-PLAN](RUST-TEST-PLAN.md).
 
@@ -103,7 +103,8 @@ React + Tiptap (WebView2 trên Windows, WKWebView trên macOS)
         ▼
 app/            Tauri: cửa sổ, lệnh, quyền, một phiên bản duy nhất, đóng và lưu
 crates/compile  XeLaTeX, hàng đợi, cache, SyncTeX, Pandoc, DOI
-crates/store    workspace, backup, nhật ký khôi phục, từ điển, cache PDF
+crates/store    workspace, backup, nhật ký khôi phục, từ điển
+crates/pdf      cache PDF, tệp tạm và vị trí của cửa sổ PDF
 crates/net      Gemini, Zotero, cập nhật
 crates/platform Job Object / process group, đường dẫn TeX, kho khóa
 crates/document giai đoạn 5: sinh LaTeX, BibTeX, Pandoc AST, rà soát
@@ -117,7 +118,7 @@ Giao diện chỉ gọi máy qua `window.desktopAPI`. Giữ nguyên lớp này t
 |---|---|---|
 | Khung cửa sổ | Electron 45 | Tauri 2.13 |
 | HTTP giai đoạn 1 | `net/http` | `hyper`, `tokio`. Không dùng `axum`: chỉ có 11 đường dẫn, và cần tự đặt thời hạn đọc header, thứ tự kiểm tra trước khi đọc thân |
-| Dừng cả cây tiến trình | Job Object, process group trong Go | crate `windows`, `nix` |
+| Dừng cả cây tiến trình | Job Object, process group trong Go | Mã riêng trên `windows-sys` và `libc` |
 | Khóa Gemini | `safeStorage` | DPAPI và Keychain qua `keyring` |
 | Chính tả | `nspell` trong Worker | `spellbook` 0.4 (còn alpha), chỉ đổi nếu kết quả khớp và nhanh hơn |
 | Trích dẫn | Mã riêng | Giữ quy tắc riêng; `biblatex` có thể thay phần phân tích BibTeX |
@@ -150,6 +151,31 @@ Giao diện chỉ gọi máy qua `window.desktopAPI`. Giữ nguyên lớp này t
 | `app/backend-client.cjs` | Bỏ ở giai đoạn 3 | Hủy theo `id` vẫn phải còn |
 | `app/app-protocol.cjs`, `external-links.cjs`, `log-output.cjs`, `accessibility.cjs`, `pdf-window.cjs`, `platform/*/environment.cjs` | `app::protocol`, `app::links`, `platform::log`, `app::accessibility`, `app::pdf_window`, `platform::tex_paths` | Không ghi chữ của tài liệu vào log; cửa sổ PDF giữ trang đang đọc |
 
+### Rà lại thư viện và dự án Rust
+
+Tra ngày 26/12/2026 trên crates.io và GitHub: phiên bản, ngày phát hành, giấy phép, hệ điều hành. Chỉ những dòng ghi "đang dùng" là đã chạy thử.
+
+| Việc | Chọn | Không chọn, vì sao |
+|---|---|---|
+| Khung cửa sổ | `tauri` 2.13.1 (12/12/2026). Tài liệu Tauri 3 khuyên app phát hành ở lại 2.x | `tauri` 3.0.0-alpha.7: bản thử, xem mục dưới |
+| Tiến trình | Mã riêng, đang dùng | `command-group` ngừng từ 2023. `process-wrap` 11.1 còn tốt, nhưng phần cần dùng chỉ vài chục dòng và vẫn phải tự lo giới hạn đầu ra, thời hạn |
+| Khóa Gemini | `keyring` 4.2 | `keyring` 5 còn alpha |
+| Mạng (DOI, Gemini, Zotero, cập nhật) | `reqwest` 0.13 | `self_update`: không khớp quy tắc cập nhật của app |
+| DOCX, SyncTeX nén | `zip` 9, `flate2` 1.1, `quick-xml` 0.43 | `async_zip` không cần: việc chạy ở luồng riêng |
+| Word, Markdown | Vẫn gọi Pandoc | `docx-rs`, `docx-rust`, `rdocx`: chỉ đọc ghi DOCX, không thay được Pandoc. `pandoc`, `pandoc_ast`, `pandoc_types` ngừng từ 2023–2024 |
+| SyncTeX | Chuyển `layout.go` sang | `synctex-parser` 0.2 (17/12/2026) còn rất mới và tài liệu chỉ ghi macOS, Linux |
+| Chính tả | `spellbook` 0.4.2 (MPL-2.0), chỉ khi khớp `nspell` | `zspell` ngừng từ 2024, `hunspell-rs` từ 2022 |
+| BibTeX | `biblatex` 0.12, để so với mã hiện có | `nom-bibtex`, `serde_bibtex`: ít người dùng. `hayagriva` 0.10 dành cho Typst |
+| Công thức | Giữ KaTeX | `latex2mathml` ngừng từ 2020, `mitex` từ 2024 |
+| Xem PDF | Giữ PDF.js | `hayro` 0.10, `pdfium-render` 0.9 đang phát triển tốt, nhưng thay sẽ phải làm lại chọn chữ, tìm kiếm và liên kết |
+| Ghi tệp an toàn | Mã riêng | `atomicwrites` ngừng từ 2024. `atomic-write-file` 0.3 không thử lại khi Windows đang khóa tệp |
+| Kiểu dữ liệu giữa Rust và giao diện | Test hợp đồng cho `window.desktopAPI` | `tauri-specta` 2 vẫn là bản ứng viên từ lâu |
+| Kiểm thử giao diện trên macOS | `tauri-plugin-webdriver` 0.2.5 (15/12/2026), thử ở giai đoạn 0 | |
+
+**Tauri 3 kèm Chromium.** Bản thử có thêm lựa chọn đóng gói Chromium riêng thay cho WebView2 và WKWebView ([tài liệu](https://v3.tauri.app/develop/cef/)). Nhờ vậy bản Mac có thể tránh rủi ro gõ tiếng Việt của WebKit. Đổi lại, Tauri ghi rõ gói nặng thêm hàng trăm MB và tốn RAM hơn, tức mất phần lớn lý do rời Electron. Cách dùng hợp lý: thử WKWebView trước; nếu gõ tiếng Việt không đạt thì hoặc giữ Electron, hoặc chờ Tauri 3 chính thức rồi chỉ dùng Chromium cho bản Mac.
+
+**Dự án tương tự để tham khảo.** [Scribe](https://github.com/GeorgeKiritsis/Scribe) (MIT, khoảng 100 sao) là app soạn LaTeX bằng Tauri 2 cho Windows, macOS và Linux, dùng `zip` 9, `reqwest` 0.13 và bộ cập nhật của Tauri. Các dự án khác tìm được ([Glossa](https://github.com/Weifeng2Wu/glossa), [Disk-Leaf](https://github.com/nigam-30/Disk-Leaf), [tuhi](https://github.com/woodRock/tuhi)) mới có từ tháng 10–11/2026 và gần như chưa có người dùng. Không dự án nào hợp để dùng làm nền: chúng soạn mã LaTeX, còn VietLaTeX soạn văn bản trực quan.
+
 ### Các điểm để ngỏ đã tra lại
 
 Tra ngày 25/12/2026 trong tài liệu và mã nguồn. **Chưa có điểm nào được chạy thử.**
@@ -175,7 +201,7 @@ Mỗi giai đoạn phát hành được riêng và quay lại được. Mọi gi
 
 - CI xanh trên cả năm job.
 - Cài Rust; ghim phiên bản bằng `rust-toolchain.toml`. Bản ổn định hiện nay là 1.101.0. Đã xong trên máy phát triển ngày 26/12/2026: Rust ở `D:\Rust`, công cụ C++ 14.52 và Windows SDK 26100 trong Visual Studio 2026. Lệnh `cargo` cần `RUSTUP_HOME=D:\Rust\rustup`, `CARGO_HOME=D:\Rust\cargo` và `D:\Rust\cargo\bin` trong PATH; các biến này chưa được ghi vào hệ thống.
-- Thêm `cargo fmt`, `clippy`, `cargo test`, `cargo audit` và phần đối chiếu với Go vào CI. Đã viết `.github/workflows/rust.yml`, chưa chạy vì nhánh chưa đẩy lên GitHub.
+- Thêm `cargo fmt`, `clippy`, `cargo test`, `cargo audit` và phần đối chiếu với Go vào CI. Đã có `.github/workflows/rust.yml`; lượt đầu đạt trên Windows và macOS Intel, trừ bước quét lỗ hổng chưa chạy xong. Bước này nay chạy riêng vì mất hơn 6 phút.
 - **Môi trường tách riêng để thử cài đặt và đăng xuất.** Máy này là Windows 11 Home nên không có Hyper-V hay Windows Sandbox. Docker Desktop và WSL2 đã có nhưng chỉ chạy Linux. Máy ảo Windows cần thêm phần mềm như VirtualBox, bộ cài Windows, và nhiều RAM hơn mức 1,3–2,6 GB còn trống lúc đo (máy có 15 GB). Chưa cài.
 - Lưu số đo gốc của bản Electron: mở app, gõ, RAM, biên dịch, dung lượng, trên cả hai hệ.
 - **Thử nhanh Tauri trước khi viết gì nhiều:** mở `dist` hiện có trong Tauri trên hai hệ, gõ tiếng Việt bằng Telex và VNI (UniKey, EVKey, bộ gõ macOS), mở tài liệu 1.000 đoạn, công thức MathLive, PDF.
@@ -264,7 +290,7 @@ Chưa lên lịch. Chỉ mở lại khi một khung soạn thảo Rust chứng m
 
 ## Cần quyết định
 
-1. Cho đẩy nhánh `nghiên-cứu-rust` lên GitHub để chạy test trên macOS.
+1. Có đưa P1 lên `main` hay không. App vẫn không gọi tới mã Rust.
 2. Có dựng máy ảo Windows để thử bản Tauri hay không, và dùng phần mềm nào.
 3. Có máy Mac để gõ thử tiếng Việt thật. CI chỉ có máy Intel ảo và không thay được việc này.
 

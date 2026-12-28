@@ -7,11 +7,29 @@ publish.workspace = true
 [lints]
 workspace = true
 
+# Stands in for compilers and their helpers in the tests.
+[[bin]]
+name = "process-helper"
+path = "helper/main.rs"
+test = false
+
 [target."cfg(windows)".dependencies]
-windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_Threading"] }
+windows-sys = { version = "0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_JobObjects",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+] }
 
 [target."cfg(unix)".dependencies]
 libc = "0.2.192"
 
 [dependencies]
-tokio = { version = "1.55.0", features = ["sync", "rt", "time"] }
+tokio = { version = "1.55.0", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1.55.0", features = ["rt-multi-thread"] }

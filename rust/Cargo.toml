@@ -1,5 +1,5 @@
 [workspace]
-members = ["backend", "crates/compile", "crates/platform", "crates/store"]
+members = ["backend", "crates/compile", "crates/net", "crates/pdf", "crates/platform", "crates/store"]
 exclude = ["bench/engines"]
 resolver = "3"
 
@@ -14,3 +14,7 @@ all = { level = "deny", priority = -1 }
 [profile.release]
 strip = true
 lto = "thin"
+
+# Tests unpack many megabytes.
+[profile.dev.package]
+zlib-rs.opt-level = 3

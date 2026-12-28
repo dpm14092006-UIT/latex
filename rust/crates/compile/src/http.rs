@@ -12,23 +12,35 @@ use hyper::header::{
 use hyper::{Method, Request, Response, StatusCode};
 use serde_json::{Value, json};
 use subtle::ConstantTimeEq;
+use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use crate::assets::MAX_ASSET;
 use crate::budget::{BodyBudget, Reservation};
+use crate::doi::{self, Doi};
 use crate::error::{ServiceError, encode};
+use crate::files::is_hash;
 use crate::json::Error as JsonError;
+use crate::latex::{Latex, MAX_LATEX_BYTES};
+use crate::pandoc::Pandoc;
+use crate::pdf_cache::Compiled;
 use crate::queue::{Admission, Queue};
 use crate::request::{CompileRequest, parse_doi};
+use crate::tex::{Tex, Variables};
+use crate::word::{self, Word};
+use crate::workers::Workers;
 
 /// 12 MiB of images and 24 MiB of assets as base64, plus source and framing.
 pub const MAX_JSON_BYTES: u64 = 56 << 20;
 /// One largest compile body and one smaller request at the same time.
 pub const MAX_BYTES_IN_FLIGHT: u64 = 2 * MAX_JSON_BYTES;
-pub const MAX_LATEX_BYTES: u64 = 800 << 10;
-const MAX_WORD_DOCUMENT_BYTES: u64 = 25 << 20;
-const MAX_WORD_AST_BYTES: u64 = 32 << 20;
+const WORD: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const MAX_DOI_BODY_BYTES: u64 = 4096;
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
+const MAINTENANCE: Duration = Duration::from_secs(5);
+/// While nothing compiles, memory is only looked at once a minute: on macOS
+/// each look starts a program.
+const IDLE_TICKS: u32 = 12;
 
 type Reply = Response<Full<Bytes>>;
 
@@ -38,10 +50,12 @@ pub struct Service(Arc<Inner>);
 struct Inner {
     token: String,
     started: Instant,
-    compile_queue: Queue,
-    word_queue: Queue,
+    latex: Latex,
+    word: Word,
+    doi: Doi,
     doi_queue: Queue,
     diagnostics_queue: Queue,
+    workers: Workers,
     bodies: BodyBudget,
     stopping: CancellationToken,
     shutdown_requested: CancellationToken,
@@ -57,15 +71,16 @@ struct Heavy {
 }
 
 impl Service {
-    pub fn new(token: String) -> Self {
-        let cpus = std::thread::available_parallelism().map_or(1, usize::from);
+    pub fn new(token: String, workers: Workers, variables: Variables) -> Self {
         Self(Arc::new(Inner {
             token,
             started: Instant::now(),
-            compile_queue: Queue::new((cpus / 2).clamp(1, 8), 8),
-            word_queue: Queue::new(1, 2),
+            latex: Latex::new(Tex::new(variables.clone()), workers.initial()),
+            word: Word::new(Pandoc::new(variables)),
+            doi: Doi::default(),
             doi_queue: Queue::new(4, 8),
             diagnostics_queue: Queue::new(1, 2),
+            workers,
             bodies: BodyBudget::new(MAX_BYTES_IN_FLIGHT),
             stopping: CancellationToken::new(),
             shutdown_requested: CancellationToken::new(),
@@ -77,17 +92,52 @@ impl Service {
         self.0.shutdown_requested.cancelled().await;
     }
 
+    /// Fits the number of compilers, and of those started ahead of time, to the
+    /// free memory until the backend stops.
+    pub async fn maintain<F>(self, available: impl Fn() -> F)
+    where
+        F: Future<Output = Option<u64>>,
+    {
+        let latex = &self.0.latex;
+        let queue = latex.queue();
+        latex.warm().refill();
+        let mut ticks = tokio::time::interval(MAINTENANCE);
+        // A computer that slept needs one look, not all those it missed.
+        ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        ticks.tick().await;
+        for tick in 1_u32.. {
+            tokio::select! {
+                () = self.0.stopping.cancelled() => return,
+                _ = ticks.tick() => {}
+            }
+            let stats = queue.stats();
+            let busy = stats.active + stats.queued > 0 || latex.warm().is_active();
+            if !busy && !tick.is_multiple_of(IDLE_TICKS) {
+                continue;
+            }
+            let available = available().await;
+            let stats = queue.stats();
+            let workers = &self.0.workers;
+            if let Some(limit) = workers.observe(stats.concurrency, stats.active, available) {
+                latex.set_workers(limit);
+            }
+            latex.warm().maintain(Instant::now(), available);
+        }
+    }
+
     /// Refuses new work and answers waiting requests with 503.
     pub fn stop(&self) {
         self.0.stopping.cancel();
-        for queue in [
-            &self.0.compile_queue,
-            &self.0.word_queue,
-            &self.0.doi_queue,
-            &self.0.diagnostics_queue,
-        ] {
+        self.0.latex.stop();
+        self.0.word.stop();
+        for queue in [&self.0.doi_queue, &self.0.diagnostics_queue] {
             queue.close();
         }
+    }
+
+    /// Resolves once stopped compiles and conversions have cleaned up after themselves.
+    pub async fn stopped(&self) {
+        tokio::join!(self.0.latex.stopped(), self.0.word.stopped());
     }
 
     pub async fn handle<B>(&self, request: Request<B>) -> Reply
@@ -120,9 +170,12 @@ impl Service {
         B: Body<Data = Bytes> + Unpin,
     {
         let path = request.uri().path().to_owned();
-        let digest = path
-            .strip_prefix("/api/positions/")
-            .filter(|digest| !digest.is_empty() && !digest.contains('/'));
+        let below = |folder: &str| {
+            path.strip_prefix(folder)
+                .filter(|name| !name.is_empty() && !name.contains('/'))
+        };
+        let digest = below("/api/positions/");
+        let file = below("/api/files/");
         let reads = matches!(path.as_str(), "/api/health" | "/api/environment");
         let writes = matches!(
             path.as_str(),
@@ -136,9 +189,11 @@ impl Service {
                 | "/api/shutdown"
         );
         let allow = match request.method() {
-            _ if !reads && !writes && digest.is_none() => {
+            _ if !reads && !writes && digest.is_none() && file.is_none() => {
                 return plain(StatusCode::NOT_FOUND, "404 page not found\n");
             }
+            &Method::PUT if file.is_some() => None,
+            _ if file.is_some() => Some("PUT"),
             &Method::GET | &Method::HEAD if !writes => None,
             &Method::POST if writes => None,
             _ if writes => Some("POST"),
@@ -151,7 +206,16 @@ impl Service {
                 .insert(ALLOW, HeaderValue::from_static(allow));
             return reply;
         }
-        let word = &self.0.word_queue;
+        if let Some(hash) = file {
+            return self.store_file(request, hash).await.map_or_else(
+                |error| failure(&error),
+                |()| {
+                    let mut reply = Response::new(Full::default());
+                    *reply.status_mut() = StatusCode::NO_CONTENT;
+                    reply
+                },
+            );
+        }
         let result = match path.as_str() {
             "/api/health" => Ok(self.health()),
             "/api/environment" => self.environment().await,
@@ -159,19 +223,24 @@ impl Service {
                 self.0.shutdown_requested.cancel();
                 Ok(json!({"stopping": true}))
             }
-            "/api/compile" => self.compile(request).await,
-            "/api/doi" => self.doi(request).await,
-            "/api/word/export" => self.word_export(request).await,
-            "/api/word/import" => self.other(request, word, MAX_WORD_DOCUMENT_BYTES).await,
-            "/api/latex/parse" => self.other(request, word, MAX_LATEX_BYTES).await,
-            "/api/markdown/import" | "/api/markdown/export" => {
-                self.other(request, word, MAX_WORD_AST_BYTES).await
+            "/api/compile" => {
+                return self
+                    .compile(request)
+                    .await
+                    .map_or_else(|error| failure(&error), pdf);
             }
-            // No PDF has positions before the compiler is ported.
-            _ => Err(ServiceError::new(
-                StatusCode::NOT_FOUND,
-                "Không có vị trí dòng cho PDF này.",
-            )),
+            "/api/doi" => self.doi(request).await,
+            "/api/word/import"
+            | "/api/word/export"
+            | "/api/latex/parse"
+            | "/api/markdown/import"
+            | "/api/markdown/export" => {
+                return self
+                    .convert(request, &path)
+                    .await
+                    .unwrap_or_else(|error| failure(&error));
+            }
+            _ => return self.positions(digest.unwrap_or_default()).await,
         };
         match result {
             Ok(body) => reply(StatusCode::OK, &body),
@@ -179,18 +248,29 @@ impl Service {
         }
     }
 
+    async fn positions(&self, digest: &str) -> Reply {
+        let (positions, digest) = (self.0.latex.positions().clone(), digest.to_owned());
+        let found = tokio::task::spawn_blocking(move || positions.get(&digest)).await;
+        let Some(positions) = found.ok().flatten() else {
+            return failure(&ServiceError::new(
+                StatusCode::NOT_FOUND,
+                "Không có vị trí dòng cho PDF này.",
+            ));
+        };
+        data(positions, "application/json")
+    }
+
     fn health(&self) -> Value {
         let inner = &self.0;
-        let with_waits = |queue: &Queue| {
-            let mut report = queue.report();
-            report["waitMs"] = queue.waits();
-            report
-        };
+        let mut compiler = inner.latex.report();
+        compiler["workers"] = inner
+            .workers
+            .report(inner.latex.queue().stats().concurrency);
         json!({
             "status": "ok",
             "backend": "rust",
-            "compiler": with_waits(&inner.compile_queue),
-            "word": with_waits(&inner.word_queue),
+            "compiler": compiler,
+            "word": inner.word.report(),
             "doi": inner.doi_queue.report(),
             "diagnostics": inner.diagnostics_queue.report(),
             "system": {
@@ -205,30 +285,73 @@ impl Service {
     async fn environment(&self) -> Result<Value, ServiceError> {
         let _admission = admit(&self.0.diagnostics_queue)?;
         let _permit = self.0.diagnostics_queue.acquire().await?;
-        Err(not_ported())
+        let (compiler, word) =
+            tokio::join!(self.0.latex.tex().report(), self.0.word.pandoc().report());
+        Ok(json!({"compiler": compiler, "word": word}))
     }
 
-    async fn compile<B>(&self, request: Request<B>) -> Result<Value, ServiceError>
+    async fn compile<B>(&self, request: Request<B>) -> Result<Compiled, ServiceError>
     where
         B: Body<Data = Bytes> + Unpin,
     {
-        let heavy = self
-            .receive(request, &self.0.compile_queue, MAX_JSON_BYTES)
+        let mut heavy = self
+            .receive(request, self.0.latex.queue(), MAX_JSON_BYTES)
             .await?;
         let input = heavy.parse(CompileRequest::parse)?;
-        if input.latex.trim().is_empty() {
+        // The request keeps its places, but not a second copy of its data.
+        heavy.body = Vec::new();
+        self.0.latex.compile(input).await
+    }
+
+    /// Takes the bytes of one file that later compiles name by its hash. They
+    /// go to the disk as they arrive, so they need no room among the bodies.
+    async fn store_file<B>(&self, request: Request<B>, hash: &str) -> Result<(), ServiceError>
+    where
+        B: Body<Data = Bytes> + Unpin,
+    {
+        if !is_hash(hash) {
             return Err(ServiceError::new(
                 StatusCode::BAD_REQUEST,
-                "Tài liệu LaTeX đang trống.",
+                "Mã tệp không hợp lệ.",
             ));
         }
-        if input.latex.len() as u64 > MAX_LATEX_BYTES {
-            return Err(ServiceError::new(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "Tài liệu vượt quá 800 KB.",
-            ));
+        let deadline = tokio::time::Instant::now() + READ_TIMEOUT;
+        let mut incoming = request.into_body();
+        if incoming.size_hint().lower() > MAX_ASSET as u64 {
+            return Err(too_large());
         }
-        Err(not_ported())
+        let (pieces, mut received) = mpsc::channel::<Bytes>(4);
+        let (latex, hash) = (self.0.latex.clone(), hash.to_owned());
+        // If this request ends early the hash does not match, so nothing stays.
+        let stored = tokio::task::spawn_blocking(move || {
+            latex
+                .files()
+                .put(&hash, std::iter::from_fn(|| received.blocking_recv()))
+        });
+        let mut size = 0;
+        while let Some(frame) = tokio::time::timeout_at(deadline, incoming.frame())
+            .await
+            .map_err(|_| malformed())?
+        {
+            let Ok(data) = frame.map_err(|_| malformed())?.into_data() else {
+                continue;
+            };
+            size += data.len();
+            if size > MAX_ASSET {
+                return Err(too_large());
+            }
+            // Writing failed; `stored` says why.
+            if pieces.send(data).await.is_err() {
+                break;
+            }
+        }
+        drop(pieces);
+        stored.await.map_err(|_| {
+            ServiceError::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Không thể xử lý yêu cầu.",
+            )
+        })?
     }
 
     async fn doi<B>(&self, request: Request<B>) -> Result<Value, ServiceError>
@@ -238,34 +361,41 @@ impl Service {
         let heavy = self
             .receive(request, &self.0.doi_queue, MAX_DOI_BODY_BYTES)
             .await?;
-        heavy.parse(parse_doi)?;
-        Err(not_ported())
+        let typed = heavy.parse(parse_doi)?;
+        let doi = doi::normalize(&typed)?;
+        let _permit = self.0.doi_queue.acquire().await?;
+        Ok(json!({"bibtex": self.0.doi.look_up(doi).await?}))
     }
 
-    async fn word_export<B>(&self, request: Request<B>) -> Result<Value, ServiceError>
+    async fn convert<B>(&self, request: Request<B>, path: &str) -> Result<Reply, ServiceError>
     where
         B: Body<Data = Bytes> + Unpin,
     {
-        let heavy = self
-            .receive(request, &self.0.word_queue, MAX_JSON_BYTES)
-            .await?;
-        heavy.parse(|body| crate::json::read_single(body, |reader| reader.skip()))?;
-        Err(not_ported())
-    }
-
-    async fn other<B>(
-        &self,
-        request: Request<B>,
-        queue: &Queue,
-        limit: u64,
-    ) -> Result<Value, ServiceError>
-    where
-        B: Body<Data = Bytes> + Unpin,
-    {
-        if self.receive(request, queue, limit).await?.cut_off {
+        let word = &self.0.word;
+        let limit = match path {
+            "/api/word/import" => word::MAX_DOCUMENT_BYTES as u64,
+            "/api/word/export" => MAX_JSON_BYTES,
+            "/api/latex/parse" => MAX_LATEX_BYTES as u64,
+            _ => word::MAX_AST_BYTES as u64,
+        };
+        let mut heavy = self.receive(request, word.queue(), limit).await?;
+        if path == "/api/word/export" {
+            heavy.parse(|body| crate::json::read_single(body, |reader| reader.skip()))?;
+        } else if heavy.cut_off {
             return Err(too_large());
         }
-        Err(not_ported())
+        let input = std::mem::take(&mut heavy.body);
+        let json = "application/json";
+        Ok(match path {
+            "/api/word/import" => data(word.import(input).await?, json),
+            "/api/word/export" => data(word.export(input).await?, WORD),
+            "/api/latex/parse" => data(word.parse_latex(input).await?, json),
+            "/api/markdown/import" => data(word.import_markdown(input).await?, json),
+            _ => {
+                let markdown = word.export_markdown(input).await?;
+                data(markdown, "text/markdown; charset=utf-8")
+            }
+        })
     }
 
     /// Admits the request, reserves room for its body, then reads it.
@@ -353,13 +483,6 @@ fn malformed() -> ServiceError {
     ServiceError::new(StatusCode::BAD_REQUEST, "Dữ liệu yêu cầu không hợp lệ.")
 }
 
-fn not_ported() -> ServiceError {
-    ServiceError::new(
-        StatusCode::NOT_IMPLEMENTED,
-        "Phần này chưa có trong bản Rust.",
-    )
-}
-
 /// Only http(s) origins of this machine, with an optional port, may call.
 pub fn allowed_origin(origin: &[u8]) -> bool {
     if origin.is_empty() {
@@ -405,6 +528,24 @@ fn failure(error: &ServiceError) -> Reply {
             .headers_mut()
             .insert(RETRY_AFTER, HeaderValue::from_static("3"));
     }
+    reply
+}
+
+fn pdf(compiled: Compiled) -> Reply {
+    let mut reply = data(compiled.pdf, "application/pdf");
+    if let Ok(layout) = HeaderValue::from_str(&compiled.layout)
+        && !layout.is_empty()
+    {
+        reply.headers_mut().insert("x-vietlatex-layout", layout);
+    }
+    reply
+}
+
+fn data(body: impl Into<Bytes>, kind: &'static str) -> Reply {
+    let mut reply = Response::new(Full::from(body.into()));
+    let headers = reply.headers_mut();
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static(kind));
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     reply
 }
 

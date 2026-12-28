@@ -1,6 +1,6 @@
 # Kế hoạch kiểm thử bản Rust
 
-Ngày lập: 25/12/2026. Cập nhật 26/12/2026. Trạng thái: **P1 và phần hàng đợi của P3 đã viết, đạt trên Windows; chưa chạy test trên macOS**. Các phần khác chưa bắt đầu. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md).
+Ngày lập: 25/12/2026. Cập nhật 26/12/2026. Trạng thái: **P1 và phần hàng đợi của P3 đạt trên Windows và macOS Intel. P2, phần còn lại của P3 và P4 đạt trên Windows, chưa chạy test trên macOS**. Các phần khác chưa bắt đầu. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md).
 
 ## Cách đưa từng phần lên `main`
 
@@ -24,17 +24,167 @@ Chạy ngày 26/12/2026 trên Windows 11, Rust 1.101.0, Go 1.26.12.
 | So từng function với mã Go thật | 0 khác biệt trong khoảng 315.000 trường hợp, 3 bộ dữ liệu ngẫu nhiên. Riêng yêu cầu biên dịch: 100.018 trường hợp, trong đó 46.878 hợp lệ |
 | So 121 yêu cầu HTTP với tệp Go thật | 0 khác biệt về mã, header và thân |
 | `cargo fmt`, `clippy -D warnings` | Đạt trên Windows; `clippy` cũng đạt khi dịch cho macOS Intel và Apple Silicon |
-| `cargo audit` | 83 thư viện, không có lỗ hổng đã biết |
+| `cargo audit` | 66 thư viện, không có lỗ hổng đã biết |
 | Độ phủ | 96,3% dòng, đo trước khi thêm 2 test kết nối cuối. Nhánh chưa phủ: không tạo được runtime, không ghi được stdout, hết handle khi nhận kết nối, dừng quá 10 giây, không có quyền mở tiến trình cha |
-| Chạy test trên macOS | **Chưa chạy.** Đã có `.github/workflows/rust.yml` cho Windows và macOS, chỉ chạy khi nhánh được đẩy lên GitHub |
+| Chạy trên GitHub, Windows và macOS Intel | `fmt`, `clippy`, `cargo test`, bản phát hành và phần so với Go đều đạt trên cả hai máy ([lượt chạy](https://github.com/dpm14092006-UIT/latex/actions/runs/51821000489)). Cả lượt mang nhãn "cancelled" vì một lần đẩy nhánh sau đó đã thay nó khi đang ở bước quét lỗ hổng |
 
-Vì thiếu lượt chạy macOS, P1 **chưa đủ điều kiện** đưa lên `main`.
+P1 đã đủ điều kiện kỹ thuật để đề nghị đưa lên `main`; còn chờ chủ dự án đồng ý.
 
-**P1 đang có gì:** đọc và từ chối yêu cầu, giới hạn dung lượng, hàng đợi, khởi động, dừng, theo dõi app cha. Việc nằm phía sau (biên dịch, Word, Markdown, DOI, thông tin TeX và Pandoc) trả mã 501 cho tới khi phần tương ứng được viết. `/api/health` chưa có số liệu bộ nhớ, cache và XeLaTeX chờ sẵn. Vì vậy chưa thể dùng tệp này thay bản Go.
+**Tệp Rust hiện có gì:** đủ mọi địa chỉ mà app gọi: biên dịch, vị trí dòng, Word, Markdown, LaTeX, DOI, thông tin TeX và Pandoc, sức khỏe, dừng. Chưa ghép vào app Electron và chưa chạy test trên macOS, nên app vẫn dùng bản Go.
 
-**Chuyển sang phần khác:** `runCommand`, `runCommandWithLimit`, `Write`, `joinOutput` làm cùng P2 vì cần Job Object và process group.
+### P2: tiến trình, bộ nhớ, tìm và dọn tệp
+
+Gồm cả `runCommand`, `runCommandWithLimit`, `Write`, `joinOutput` chuyển từ P1 sang.
+
+| Kiểm tra trên Windows | Kết quả |
+|---|---|
+| `cargo test` | 30 test đạt, gồm 3 test theo dõi app cha đã tính ở P1. Có hủy ở 96 thời điểm khác nhau trong lúc tiến trình đang sinh con: không sót tiến trình nào, thư mục xóa được ngay |
+| So lệnh thật với Go | 122 lệnh: mã thoát, đầu ra quá giới hạn, tham số có dấu ngoặc và tiếng Việt, thư mục có `~` và `%`, hết giờ, hủy, tiến trình con bỏ lại. 0 khác biệt |
+| So nơi tìm XeLaTeX, Pandoc và cách tìm trong PATH với Go | 1.200 trường hợp, 0 khác biệt |
+| XeLaTeX thật | Tài liệu đúng cho tệp XDV giống từng byte; tài liệu lỗi, lặp vô hạn, hết giờ và hủy cho cùng kết quả như Go; không sót tiến trình. Biber thật mới thử hủy giữa chừng, chưa chạy trọn tài liệu |
+| 1.000 lệnh liên tiếp, gồm cả bị dừng và bị bỏ giữa chừng | Không rò handle |
+| Độ phủ | 95,9% dòng. Chưa phủ: Windows từ chối tạo Job Object ngay lúc chạy lệnh (đường dự phòng có test riêng), không có quyền mở tiến trình cha |
+| Dịch cho macOS | `clippy` đạt cho Apple Silicon. **Chưa chạy test trên macOS** |
+
+**Khác bản Go:** tiến trình được tạo ở trạng thái dừng, gắn vào Job Object rồi mới chạy, nên không con nào lọt ra ngoài nhóm. Tìm trong PATH thì bỏ qua thư mục tương đối; Go báo lỗi khi gặp tệp trùng tên ở thư mục hiện tại. Không đọc được bộ nhớ thì trả "không biết", không trả 0. Trên macOS, một nhóm không chứa được nhóm khác; backend không dùng nhóm lồng nhau.
+
+### P3 (phần còn lại) và P4: số worker, bộ nhớ đệm, vị trí dòng
+
+| Kiểm tra trên Windows | Kết quả |
+|---|---|
+| `cargo test` | 27 test mới đạt, gồm: tệp hỏng ở từng byte, tệp nở quá 128 MiB, 8 yêu cầu cùng lúc cho một PDF, liên kết ra ngoài thư mục, vòng chỉnh worker với đồng hồ giả |
+| So với mã Go thật | 0 khác biệt trên 3 bộ ngẫu nhiên: 6.600 tệp SyncTeX, 6.600 log, 3.300 chuỗi đo bộ nhớ, 3.300 khóa tệp phụ trợ, 360 chuỗi thao tác trên các kho lưu |
+| Tệp SyncTeX và log do XeLaTeX thật tạo | Tài liệu ngắn và dài (nén 856 KB) cho kết quả giống hệt Go |
+| Độ phủ | 98,6–100% dòng ở từng tệp mới. Chưa phủ: tên tệp không phải Unicode |
+| Dịch cho macOS | `clippy` đạt cho Apple Silicon. **Chưa chạy test trên macOS** |
 
 **Chỗ cố ý khác bản Go:**
+
+- Mục lớn hơn cả kho thì chỉ bỏ mục đó. Go giữ bản cũ của cùng khóa trong cache PDF, và làm trống cả kho vị trí dòng.
+- SyncTeX có số vô lý (số dòng quá 32 bit, tọa độ quá 64 bit, đơn vị vô cực): bỏ riêng bản ghi đó. Go có thể mất toàn bộ vị trí. XeLaTeX không tạo ra số như vậy.
+- Sau khi máy ngủ dậy chỉ đo bộ nhớ một lần.
+
+### P5, P6 và P7: tìm TeX, biên dịch, XeLaTeX chờ sẵn
+
+| Kiểm tra trên Windows | Kết quả |
+|---|---|
+| Test riêng của phần này | 18 test với chương trình TeX giả: thứ tự chạy, số lượt, tệp phụ trợ cũ, bỏ giữa chừng, nhiều người chờ một PDF, thiếu chương trình, Docker, dọn thư mục, XeLaTeX chờ sẵn chết hoặc bị thay. Chạy lặp 15 lần đều đạt |
+| 25 tài liệu với MiKTeX thật, mỗi tài liệu biên dịch mới, lại, sửa | Giống Go về mã, thông báo, nhật ký, cảnh báo, vị trí dòng và từng byte PDF; cùng 86 lượt TeX. Đạt cả khi bật và tắt chờ sẵn. Chỉ khác ở mục cố ý bên dưới |
+| So function với Go | `safePath`, kiểm tra tệp, khóa cache, đọc lỗi TeX: 0 khác biệt |
+
+**Chỗ cố ý khác bản Go:**
+
+- **Tài liệu tham khảo lấy từ mạng bị chặn thật.** Go định chặn nhưng không chặn được: biblatex không ghi `location="remote"` vào tệp điều khiển, nên Biber vẫn tải địa chỉ đó (đã thử với máy chủ trên máy này). Rust nhận ra địa chỉ mạng và trả 422; ngoài ra còn đặt proxy không tồn tại cho Biber. **Lỗi này đang có trong app đã phát hành.**
+- Cấu hình của Biber nằm trong thư mục tạm của tài liệu và TeX chạy ngay tại đó, nên nhật ký không có đường dẫn đầy đủ.
+- Biến môi trường chỉ đặt cho từng chương trình con, không đổi của cả backend. Mục trống trong PATH bị bỏ.
+
+### P8 và P9: Word, Markdown, LaTeX, DOI
+
+| Kiểm tra trên Windows | Kết quả |
+|---|---|
+| Test riêng của phần này | 24 test: gói ZIP (cả ZIP64) hỏng ở từng bit, cắt ở từng byte, bom nén, tên tệp nguy hiểm, 300 và 301 tệp, đúng và quá từng giới hạn ảnh, mã thô lồng 200 lớp, dừng giữa chừng, DOI với máy chủ giả (chuyển hướng, trả lời chậm, quá dài, cụt) |
+| 47 lượt chuyển đổi với Pandoc 3.11 thật | 0 khác biệt; tệp Word xuất ra giống từng byte, rồi nhập lại cũng giống |
+| So function với Go | 600 gói ZIP, 300 tài liệu Word, 300 bản xuất, 300 DOI, 300 mục BibTeX: 0 khác biệt |
+
+Độ phủ của P5–P9: 91–99% dòng ở từng tệp; bộ đọc ZIP 78% trước khi thêm test ZIP64. Chưa phủ: không tạo được thư mục tạm, không đọc được PDF vừa tạo.
+
+Bộ đọc ZIP tự viết theo cách Go đọc: thư viện `zip` chỉ giữ một tệp cho mỗi tên nên không phát hiện được gói có tên trùng. Đã tra thử bốn DOI thật ở cả hai bản: kết quả giống nhau.
+
+**Chỗ cố ý khác bản Go:** DOI của arXiv, Zenodo và Figshare tra được. doi.org nay chuyển chúng sang `data.crosscite.org`, máy này không có trong danh sách cho phép của Go, nên **app đã phát hành luôn báo "Không kết nối được doi.org"** với các DOI đó. cấu trúc lồng quá 1.000 lớp bị từ chối (Go: 10.000). Khi nhập Word lỗi, câu báo "không tạo được thư mục tạm" dùng chung một câu. Hai mục trùng lỗi thì Go báo ngẫu nhiên một, Rust luôn báo mục đầu.
+
+### P11: tài liệu và PDF (một phần)
+
+Nằm trong `rust/crates/pdf`: bộ nhớ đệm PDF, ghi tệp PDF, bản sao tạm cho cửa sổ PDF, tựa và vị trí cửa sổ. Phần công thức từ ảnh nằm trong `crates/net`.
+
+| Kiểm tra trên Windows | Kết quả |
+|---|---|
+| Test riêng của phần này | 17 test: tệp bị chương trình khác giữ rồi nhả, giữ mãi, tắt giữa lúc ghi, mục hỏng, tên thoát khỏi thư mục, đúng và quá từng giới hạn, nhiều luồng cùng lúc, đồng hồ lùi |
+| So với mã JavaScript của app | 5 bộ số ngẫu nhiên, mỗi bộ 3.000 bước trên hai thư mục song song và 3.000 lượt cho cửa sổ: 0 khác biệt. Mỗi bản đọc được bộ nhớ đệm do bản kia ghi |
+| Lint cho macOS (Apple Silicon) | Đạt; test chưa chạy trên macOS |
+
+| Việc (trung vị 12 lần, đo hai lượt) | JavaScript | Rust |
+|---|---:|---:|
+| Lưu PDF 0,2 MB | 12–13 ms | 13–14 ms |
+| Lưu PDF 50 MB | 85–87 ms | 75–84 ms |
+| Đọc PDF 0,2 MB | 2,9–3,3 ms | 0,4–0,6 ms |
+| Đọc PDF 50 MB | 43–45 ms | 22–23 ms |
+
+Lần đo đầu, Rust lưu 50 MB mất 247 ms: Windows ghi một khối lớn chậm gấp 5 lần ghi từng khúc 1 MB. Đã sửa thành ghi từng khúc.
+
+**Chỗ cố ý khác bản JavaScript:** chỉ xóa bản sao tạm nằm ngay trong thư mục của lần chạy đó; lỗi ghi tệp nào cũng có câu tiếng Việt kèm tên tệp.
+
+**Bộ đọc PDF giữ công thức (MinerU)** nằm ở `engine.rs`, chạy với chương trình giả thay cho `uv` và MinerU:
+
+- 6 test: đọc và dọn sạch, chương trình lỗi hoặc im lặng, kết quả hỏng, hủy rồi đọc lại, tệp không phải PDF, cài một lần và cài tiếp sau khi hỏng giữa chừng, hết chỗ trên ổ, sai mã kiểm tra, mất mạng. Thêm 2 test cho thanh tiến độ và mã kiểm tra của từng gói.
+- So với mã JavaScript của app trên kết quả và thanh tiến độ ngẫu nhiên (3 bộ số, 500 lượt đọc): 0 khác biệt.
+- Phần chạy tiến trình có thêm kiểu chờ lâu miễn là còn in ra chữ (`Running::follow`), kèm 3 test.
+- Test bắt được hai lỗi khi viết, đã sửa: chờ mãi sau khi chương trình kết thúc, và sập khi kết quả là một mảng JSON.
+
+**Chưa làm:** điều khiển cửa sổ PDF (P13). Chưa cài và chạy MinerU thật bằng bản Rust vì phải tải khoảng 1 GB.
+
+### P12: Zotero, Gemini, bản cập nhật (một phần)
+
+Nằm trong `rust/crates/net`. Đã có: tìm trong Zotero, gọi Gemini, đọc công thức từ ảnh, chọn bản phát hành, tải và kiểm tra bộ cài.
+
+| Kiểm tra trên Windows | Kết quả |
+|---|---|
+| Test riêng của phần này | 30 test, phủ 98,7% dòng: máy chủ im lặng, đứt giữa chừng, chuyển hướng, trả lời quá lớn, hủy, sai mã SHA-256, bộ cài bị sửa trên đĩa, thư viện 10.000 và 10.001 mục |
+| So với mã JavaScript của app | 9 nhóm câu hỏi, 2.500 câu mỗi nhóm, 6 bộ số ngẫu nhiên, cùng một máy chủ giả: 0 khác biệt, cả ở nội dung yêu cầu gửi đi |
+| Lint cho macOS (Apple Silicon) | Đạt; test chưa chạy trên macOS |
+
+Tải và kiểm tra bộ cài 300 MB từ máy chủ trên cùng máy (trung vị 5 lần): JavaScript 1.953 ms, Rust 1.937 ms. Hai bản ngang nhau.
+
+**Chỗ cố ý khác bản JavaScript:**
+
+- Nhãn Zotero trả về theo thứ tự của Zotero; trang phải tự sắp theo tiếng Việt. Làm trong Rust thì phải kèm thêm bảng thứ tự chữ.
+- Bộ cài không được tải qua địa chỉ `http` khi địa chỉ đầu là `https`, và được ghi hẳn xuống đĩa trước khi báo xong.
+- Câu trả lời của Gemini bị đứt giữa chừng được báo là lỗi mạng, không phải "không trả về kết quả". Câu trả lời dài quá 16 MB bị từ chối.
+- Dữ liệu JSON có nửa ký tự (nửa biểu tượng cảm xúc) hoặc lồng quá 128 lớp bị coi là không hợp lệ.
+
+**Chưa làm:** kho khóa của hệ điều hành (cần chọn cách chuyển khóa cũ), lịch tự kiểm tra và tệp cài đặt của bộ cập nhật, bước cài và thay app. Các phần này gắn với khung cửa sổ (P13). App hiện dùng proxy của Windows và macOS khi gọi Gemini và GitHub; `reqwest` ở đây mới đọc proxy từ biến môi trường, nên phải bật `system-proxy` khi ghép. Chưa thử với Zotero, Gemini và GitHub thật.
+
+P10 (lưu dữ liệu) đang được làm ở nhánh `xây-dựng-database-rust`, trong `crates/store`; nhánh này không làm lại.
+
+### Rust so với Go: tốc độ và bộ nhớ
+
+Đo ngày 26/12/2026 trên máy Windows đang chạy nhiều chương trình khác, hai lượt, trung vị.
+
+| Việc | Go | Rust |
+|---|---:|---:|
+| Mở backend tới lúc sẵn sàng | 27–37 ms | 19–26 ms |
+| Yêu cầu nhỏ | 0,26 ms | 0,19–0,22 ms |
+| Đọc yêu cầu 8 MB (nguồn kèm ảnh) | 86–104 ms | 23–25 ms |
+| 600 yêu cầu dồn dập | khoảng 8.900/giây | 8.200–9.000/giây |
+| Bộ nhớ riêng lúc rảnh | 47–48 MB | 2 MB |
+| Bộ nhớ riêng sau khi nhận nhiều yêu cầu 8 MB | 84 MB | 7–8 MB |
+| Chạy xong một lệnh ngắn | 35–40 ms | 36–41 ms |
+| Đọc 4 MB đầu ra của lệnh | 76–78 ms | 85–100 ms |
+| Hủy một lệnh đang treo | 6–9 ms | 12–16 ms |
+| Đọc vị trí dòng, tài liệu ngắn | 3,3 ms | 0,7 ms |
+| Đọc vị trí dòng, tài liệu dài (856 KB nén) | 379 ms | 78 ms |
+| Đọc cảnh báo trong log, tài liệu ngắn | 0,2 ms | dưới 0,1 ms |
+| Đọc cảnh báo trong log, tài liệu dài | 4,1 ms | 5,4 ms (chênh nằm trong sai số) |
+
+Số ở các dòng đầu đo lại khi bản Rust đã đủ chức năng. Tệp chương trình: Go 8,0 MB, Rust 5,4 MB.
+
+Trọn một việc, đo xen kẽ hai bản, trung vị:
+
+| Việc | Go | Rust |
+|---|---:|---:|
+| PDF một lượt, XeLaTeX chờ sẵn (14 lần) | 1.695 ms | 1.488 ms |
+| PDF một lượt đã sửa, chờ sẵn (14 lần) | 1.501 ms | 1.473 ms |
+| PDF một lượt, không chờ sẵn (14 lần) | 1.743 ms | 1.700 ms |
+| PDF có mục lục và tham chiếu, chờ sẵn (3 lần) | 2.837 ms | 2.366 ms |
+| PDF có TikZ, chờ sẵn (3 lần) | 3.942 ms | 3.835 ms |
+| PDF có BibTeX, chờ sẵn (3 lần) | 3.873 ms | 3.595 ms |
+| PDF có Biber, chờ sẵn (3 lần) | 12,1 giây | 11,2 giây |
+| Xuất Word, tài liệu ngắn (5 lần) | 163 ms | 149 ms |
+| Xuất Word, 1.500 đoạn (5 lần) | 8,2 giây | 8,7 giây |
+| Nhập Word, 1.500 đoạn (5 lần) | 1,64 giây | 1,69 giây |
+
+**Kết luận:** thời gian tạo PDF và chuyển Word coi như bằng nhau, vì gần hết là của XeLaTeX, Biber và Pandoc; chênh vài phần trăm nằm trong sai số. Lợi thật của Rust là bộ nhớ của backend (khoảng 2 MB so với 48 MB lúc rảnh), đọc yêu cầu lớn nhanh gấp 4 và đọc vị trí dòng nhanh gấp 5.
+
+**Chỗ P1 cố ý khác bản Go:**
 
 - Gửi trùng khóa `images` hoặc `assets`: Go để dữ liệu của danh sách trước lọt vào danh sách sau; Rust thì không. App không gửi như vậy.
 - Từ chối sớm khi client còn đang gửi và yêu cầu đóng kết nối: Go có thể làm rơi câu trả lời trên Windows; Rust chờ tối đa 0,5 giây để client nhận được.
@@ -49,6 +199,10 @@ cd rust
 cargo test
 cargo build --release --bins --examples
 node compare/compare.mjs --cases=40000 --seed=1
+node compare/compile.mjs
+node compare/word.mjs
+node compare/net.mjs
+node compare/pdf.mjs
 ```
 
 ## Mức test hiện có của bản gốc
@@ -184,6 +338,12 @@ Tệp `compile.go`, `passes.go`.
 | `runXeLatex`, `runXdvipdfmx`, `runSandboxProgram` | Lỗi TeX trả 422 kèm dòng; vòng lặp vô hạn dừng ở 30 giây; thiếu gói; thiếu font; `xdvipdfmx` lỗi; chế độ docker tắt sẵn tiến trình khởi động trước | T S H |
 | `readCompiledPDF` | Không có tệp; rỗng; không phải PDF; 75 MiB và hơn | Đ |
 | `formatLatexError`, `logTail` | Log 32.000 byte cắt đúng ranh giới ký tự; lỗi nằm trong tệp con; dòng dài bị TeX ngắt; log không phải UTF-8 | Đ S F |
+
+**Cần làm trước khi thay Go:** nhánh `xây-dựng-database-rust` (commit `88b09f5`) cho bản Go nhận ảnh và tệp theo mã băm, `crates/compile` chưa có:
+
+- `images[].data` và `assets[].data` trong `POST /api/compile` có thể là `file:<sha256>`; base64 vẫn dùng được. Tra bộ đệm PDF trước; cần chạy XeLaTeX mà thiếu tệp thì trả 409 kèm `missing`.
+- `PUT /api/files/<sha256>` nhận byte thô, sai mã băm thì trả 400. Kho tạm giữ tối đa 96 MiB, bỏ tệp lâu không dùng trước.
+- Ca kiểm lấy từ `file_store_test.go`. Làm sau khi hai nhánh gộp, để `compare/compile.mjs` chạy cùng bản Go đó.
 
 ### P7. XeLaTeX khởi động sẵn
 

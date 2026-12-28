@@ -210,13 +210,10 @@ fn one_connection_carries_bodies_sent_in_pieces() {
     };
 
     // "ế" is cut in half between two writes.
-    let text = "{\"latex\":\"ế\"}".as_bytes();
-    let sized = head(
-        "POST /api/compile",
-        &format!("Content-Length: {}", text.len()),
-    );
-    send(&mut stream, &[sized.as_bytes(), &text[..11], &text[11..]]);
-    assert!(next_answer(&mut stream).0.starts_with("HTTP/1.1 501 "));
+    let text = "{\"doi\":\"ế\"}".as_bytes();
+    let sized = head("POST /api/doi", &format!("Content-Length: {}", text.len()));
+    send(&mut stream, &[sized.as_bytes(), &text[..9], &text[9..]]);
+    assert!(next_answer(&mut stream).0.starts_with("HTTP/1.1 400 "));
 
     let chunked = head("POST /api/compile", "Transfer-Encoding: chunked");
     send(
@@ -237,7 +234,7 @@ fn one_connection_carries_bodies_sent_in_pieces() {
         &format!("Content-Length: {}", large.len()),
     );
     send(&mut stream, &[sized.as_bytes(), &large]);
-    assert!(next_answer(&mut stream).0.starts_with("HTTP/1.1 501 "));
+    assert!(next_answer(&mut stream).0.starts_with("HTTP/1.1 400 "));
 
     send(
         &mut stream,

@@ -466,9 +466,13 @@ async function startBackend() {
     })
     return
   }
-  const executable = nativeProgram('vietlatex-backend')
+  // The Rust port, built by `cargo build --release` in rust/. Installers carry the Go one.
+  const rust = !app.isPackaged && process.env.VIETLATEX_DEV_BACKEND === 'rust'
+  const executable = rust
+    ? join(app.getAppPath(), 'rust', 'target', 'release', process.platform === 'win32' ? 'vietlatex-backend.exe' : 'vietlatex-backend')
+    : nativeProgram('vietlatex-backend')
   if (!existsSync(executable)) {
-    throw new Error(`Không tìm thấy backend Go: ${executable}. Hãy chạy npm run backend:build rồi mở lại ứng dụng.`)
+    throw new Error(`Không tìm thấy backend ${rust ? 'Rust' : 'Go'}: ${executable}. Hãy chạy ${rust ? 'cargo build --release trong thư mục rust' : 'npm run backend:build'} rồi mở lại ứng dụng.`)
   }
   backend = await startGoBackend({
     executable,

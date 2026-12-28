@@ -4,6 +4,8 @@
 //! regard to case, lets the last duplicate win, treats null as "leave as is",
 //! replaces broken UTF-8 and lone surrogates, and nests 10,000 levels deep.
 
+use serde_json::{Map, Number, Value};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
     /// The input ended before the value did.
@@ -14,6 +16,7 @@ pub enum Error {
 pub type Result<T> = std::result::Result<T, Error>;
 
 const MAX_DEPTH: usize = 10_000;
+const MAX_VALUE_DEPTH: usize = 1000;
 
 pub struct Reader<'a> {
     input: &'a [u8],
@@ -103,6 +106,14 @@ impl<'a> Reader<'a> {
     /// Calls `member` for each key with the reader at its value. Null and
     /// values of another type are skipped.
     pub fn object(&mut self, mut member: impl FnMut(&mut Self, &str) -> Result<()>) -> Result<()> {
+        self.exact_object(|reader, key| member(reader, &fold(&key)))
+    }
+
+    /// Like `object`, but passes the keys on as they are.
+    pub fn exact_object(
+        &mut self,
+        mut member: impl FnMut(&mut Self, String) -> Result<()>,
+    ) -> Result<()> {
         if self.peek()? != b'{' {
             return self.skip_other();
         }
@@ -112,12 +123,54 @@ impl<'a> Reader<'a> {
             return Ok(());
         }
         loop {
-            let key = fold(&self.key()?);
-            member(self, &key)?;
+            let key = self.key()?;
+            member(self, key)?;
             if !self.another(b'}')? {
                 return Ok(());
             }
         }
+    }
+
+    pub fn is_array(&mut self) -> Result<bool> {
+        Ok(self.peek()? == b'[')
+    }
+
+    /// Reads any value. The last of several equal keys counts. Values are
+    /// handled by recursion, so they may not nest as deep as in Go.
+    pub fn value(&mut self) -> Result<Value> {
+        if self.depth >= MAX_VALUE_DEPTH {
+            return Err(Error::Invalid);
+        }
+        Ok(match self.peek()? {
+            b'{' => {
+                let mut members = Map::new();
+                self.exact_object(|reader, key| {
+                    members.insert(key, reader.value()?);
+                    Ok(())
+                })?;
+                Value::Object(members)
+            }
+            b'[' => {
+                let mut items = Vec::new();
+                self.array(&mut items, Self::value)?;
+                Value::Array(items)
+            }
+            b'"' => Value::String(self.quoted()?),
+            byte @ (b't' | b'f') => {
+                self.skip()?;
+                Value::Bool(byte == b't')
+            }
+            b'-' | b'0'..=b'9' => {
+                let start = self.position;
+                self.number()?;
+                let text = std::str::from_utf8(&self.input[start..self.position]);
+                Value::Number(number(text.unwrap_or_default()).ok_or(Error::Invalid)?)
+            }
+            _ => {
+                self.skip()?;
+                Value::Null
+            }
+        })
     }
 
     /// Replaces `target` with the array; null empties it, as in Go.
@@ -350,6 +403,18 @@ impl<'a> Reader<'a> {
         }
         Ok(value)
     }
+}
+
+/// Whole numbers stay whole numbers, also when written as `1.0` or `1e2`.
+fn number(text: &str) -> Option<Number> {
+    if let Ok(whole) = text.parse::<i64>() {
+        return Some(whole.into());
+    }
+    let value: f64 = text.parse().ok()?;
+    if value.fract() == 0.0 && value.abs() < 1e15 {
+        return Some((value as i64).into());
+    }
+    Number::from_f64(value)
 }
 
 /// Go replaces every broken byte on its own; `from_utf8_lossy` joins some.

@@ -70,7 +70,10 @@ fn request(method: Method, path: &str, body: Source) -> Request<Source> {
 }
 
 fn service() -> Service {
-    Service::new(TOKEN.to_string())
+    let workers = Workers::new(|_| None, 16, Some(8 << 30));
+    // No TeX is found here; `tests/compile.rs` has one.
+    let variables = Arc::new(|name: &str| (name == "SystemDrive").then(|| "none".into()));
+    Service::new(TOKEN.to_string(), workers, variables)
 }
 
 async fn answer(service: &Service, request: Request<Source>) -> (StatusCode, String) {
@@ -93,8 +96,8 @@ fn assert_idle(service: &Service) {
     let inner = &service.0;
     assert_eq!(inner.bodies.used(), 0);
     for queue in [
-        &inner.compile_queue,
-        &inner.word_queue,
+        inner.latex.queue(),
+        inner.word.queue(),
         &inner.doi_queue,
         &inner.diagnostics_queue,
     ] {
@@ -105,20 +108,20 @@ fn assert_idle(service: &Service) {
 
 const POSTS: [(&str, u64); 7] = [
     ("/api/compile", MAX_JSON_BYTES),
-    ("/api/word/import", MAX_WORD_DOCUMENT_BYTES),
+    ("/api/word/import", word::MAX_DOCUMENT_BYTES as u64),
     ("/api/word/export", MAX_JSON_BYTES),
-    ("/api/markdown/import", MAX_WORD_AST_BYTES),
-    ("/api/markdown/export", MAX_WORD_AST_BYTES),
-    ("/api/latex/parse", MAX_LATEX_BYTES),
+    ("/api/markdown/import", word::MAX_AST_BYTES as u64),
+    ("/api/markdown/export", word::MAX_AST_BYTES as u64),
+    ("/api/latex/parse", MAX_LATEX_BYTES as u64),
     ("/api/doi", MAX_DOI_BODY_BYTES),
 ];
 
 fn queue_of<'a>(service: &'a Service, path: &str) -> &'a Queue {
     match path {
-        "/api/compile" => &service.0.compile_queue,
+        "/api/compile" => service.0.latex.queue(),
         "/api/doi" => &service.0.doi_queue,
         "/api/environment" => &service.0.diagnostics_queue,
-        _ => &service.0.word_queue,
+        _ => service.0.word.queue(),
     }
 }
 
@@ -412,7 +415,7 @@ async fn a_body_that_never_ends_is_given_up_after_a_minute() {
 async fn compile_checks_its_source() {
     let service = service();
     let source = |length: usize| Source::sized(format!("{{\"latex\":\"{}\"}}", "x".repeat(length)));
-    let limit = MAX_LATEX_BYTES as usize;
+    let limit = MAX_LATEX_BYTES;
     for body in ["null", "{}", r#"{"latex":" \t\u00a0\u2003\n"}"#] {
         let (status, text) = post(&service, "/api/compile", Source::sized(body)).await;
         assert_eq!(
@@ -431,7 +434,7 @@ async fn compile_checks_its_source() {
     }
     assert_eq!(
         post(&service, "/api/compile", source(limit)).await.0,
-        StatusCode::NOT_IMPLEMENTED
+        StatusCode::SERVICE_UNAVAILABLE
     );
     let (status, text) = post(&service, "/api/compile", source(limit + 1)).await;
     assert_eq!(
@@ -462,7 +465,7 @@ async fn stopping_answers_requests_that_wait() {
         tokio::spawn(async move { post(&service, "/api/compile", body).await })
     };
     while service.0.diagnostics_queue.stats().queued == 0
-        || service.0.compile_queue.stats().admitted == 0
+        || service.0.latex.queue().stats().admitted == 0
     {
         tokio::task::yield_now().await;
     }
@@ -493,7 +496,7 @@ async fn shutdown_can_be_asked_for_twice() {
 #[tokio::test]
 async fn health_reports_queues_and_the_budget() {
     let service = service();
-    let _permit = service.0.word_queue.acquire().await.unwrap();
+    let _permit = service.0.word.queue().acquire().await.unwrap();
     let _body = service.0.bodies.reserve(5).unwrap();
     let (status, text) = answer(
         &service,
@@ -514,4 +517,67 @@ async fn health_reports_queues_and_the_budget() {
         (&health["doi"]["concurrency"], &health["doi"]["maxQueue"]),
         (&json!(4), &json!(8))
     );
+}
+
+#[tokio::test]
+async fn positions_of_a_known_pdf_are_answered() {
+    let service = service();
+    let compressed = {
+        use std::io::Write;
+        let level = flate2::Compression::fast();
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), level);
+        encoder
+            .write_all(b"Input:1:document.tex\n{1\nx1,7:0,0\n}\n")
+            .unwrap();
+        encoder.finish().unwrap()
+    };
+    service.0.latex.positions().put("abc".into(), compressed);
+    service.0.latex.positions().put("damaged".into(), vec![1]);
+    let get = |path: &str| request(Method::GET, path, Source::default());
+    let reply = service.handle(get("/api/positions/abc")).await;
+    assert_eq!(reply.headers()[CONTENT_TYPE], "application/json");
+    assert_eq!(reply.headers()[CACHE_CONTROL], "no-store");
+    let body = reply.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(body, r#"{"lines":[[7,1,72]]}"#);
+    for path in ["/api/positions/abd", "/api/positions/damaged"] {
+        let (status, _) = answer(&service, get(path)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn maintenance_follows_memory_and_rests_while_idle() {
+    let service = service();
+    let looks = Arc::new(AtomicUsize::new(0));
+    let free = Arc::new(AtomicUsize::new(0));
+    let running = tokio::spawn({
+        let (service, looks, free) = (service.clone(), looks.clone(), free.clone());
+        async move {
+            let available = || {
+                looks.fetch_add(1, Ordering::Relaxed);
+                std::future::ready(Some(free.load(Ordering::Relaxed) as u64))
+            };
+            service.maintain(available).await;
+        }
+    });
+    let limit = || service.0.latex.queue().stats().concurrency;
+    let wait = |seconds: u64| tokio::time::sleep(Duration::from_millis(seconds * 1000 + 1));
+    wait(0).await;
+    assert_eq!(limit(), 8);
+    wait(59).await;
+    assert_eq!(looks.load(Ordering::Relaxed), 0);
+    wait(1).await;
+    assert_eq!(looks.load(Ordering::Relaxed), 1);
+    let permit = service.0.latex.queue().acquire().await.unwrap();
+    wait(5).await;
+    assert_eq!((looks.load(Ordering::Relaxed), limit()), (2, 1));
+    free.store(8 << 30, Ordering::Relaxed);
+    wait(30).await;
+    assert_eq!(limit(), 3);
+    let report = service.health();
+    assert_eq!(report["compiler"]["workers"]["limit"], 3);
+    assert_eq!(report["compiler"]["workers"]["changes"], 3);
+    drop(permit);
+    service.stop();
+    running.await.unwrap();
 }

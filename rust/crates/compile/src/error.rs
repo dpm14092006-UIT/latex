@@ -9,6 +9,8 @@ pub struct ServiceError {
     pub message: String,
     pub log: String,
     pub line: u32,
+    /// Hashes of files the client has to send first.
+    pub missing: Vec<String>,
 }
 
 impl ServiceError {
@@ -18,6 +20,7 @@ impl ServiceError {
             message: message.into(),
             log: String::new(),
             line: 0,
+            missing: Vec::new(),
         }
     }
 
@@ -36,6 +39,9 @@ impl ServiceError {
         }
         if self.line > 0 {
             body.insert("line".into(), self.line.into());
+        }
+        if !self.missing.is_empty() {
+            body.insert("missing".into(), self.missing.clone().into());
         }
         encode(&Value::Object(body))
     }

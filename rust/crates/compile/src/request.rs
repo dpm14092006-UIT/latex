@@ -1,11 +1,17 @@
 //! Request bodies.
 
+use std::sync::Arc;
+
+use crate::files::StoredFile;
 use crate::json::{self, Reader};
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct EncodedFile {
     pub filename: String,
+    /// The contents as base64, or `file:<sha256>`.
     pub data: String,
+    /// The file that `data` names, once it is found.
+    pub stored: Option<Arc<StoredFile>>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
