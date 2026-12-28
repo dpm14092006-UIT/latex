@@ -116,6 +116,8 @@ jobs:
         if: ${{ !cancelled() }}
       - run: npm run test:preview-layout
         if: ${{ !cancelled() }}
+      - run: npm run test:tauri:mac
+        if: ${{ !cancelled() }}
       - name: Build universal Mac test installer
         if: github.event_name == 'workflow_dispatch' && !inputs.ref
         run: npm run desktop:build:mac

@@ -72,6 +72,12 @@ pub fn open(handle: &AppHandle) -> Result<()> {
         "legacy": legacy,
     });
     let bridge = include_str!("bridge.js").replace("__SETTINGS__", &settings.to_string());
+    // Nothing drives the page from outside on macOS, so tests bring a script.
+    #[cfg(debug_assertions)]
+    let bridge = match std::env::var_os("VIETLATEX_TEST_SCRIPT") {
+        Some(file) => bridge + &std::fs::read_to_string(file).map_err(|error| error.to_string())?,
+        None => bridge,
+    };
     let address = format!("{}://localhost/index.html", page::SCHEME);
     let address = address
         .parse()

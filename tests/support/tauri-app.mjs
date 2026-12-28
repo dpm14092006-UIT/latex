@@ -21,7 +21,8 @@ export async function launchTauri(profile, { env = {}, program = appProgram } = 
   if (!existsSync(program)) throw new Error(`Build the app first: cargo build -p vietlatex-app (${program})`)
   const port = await freePort()
   const started = performance.now()
-  const child = spawn(program, [], {
+  // The Electron app takes the port as an argument.
+  const child = spawn(program, [`--remote-debugging-port=${port}`], {
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, VIETLATEX_APP_PATH: root, VIETLATEX_USER_DATA: profile, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, ...env },
   })
