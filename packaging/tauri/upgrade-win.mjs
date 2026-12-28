@@ -40,6 +40,8 @@ const close = async () => {
   const main = ids.find(one => !ids.some(other => other.ProcessId === one.ParentProcessId))
   execFileSync('taskkill', ['/PID', String(main.ProcessId)])
   await until('đóng app', () => running().length === 0, 30)
+  // The engine ends after the app; one still there would serve the next start with its old arguments.
+  await until('đóng WebView2', () => !powershell('Get-Process msedgewebview2 -ErrorAction Ignore | Select-Object -First 1 Id; exit 0'), 60)
 }
 
 /** Runs an installer as the updater does; it must start the app again. */
