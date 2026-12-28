@@ -338,7 +338,7 @@ Mỗi bước dùng được riêng, quay lại được, và phải đạt trê
 | D2b | Trang giữ ảnh bằng mã băm và tải khi cần, thay vì giữ `data:` trong RAM | **Xong trên Windows**, còn macOS | Mở với 15 MB không chép ảnh vào trang; dán ra Word, `.vls`, xuất Word vẫn có ảnh | Trước giai đoạn 2 |
 | D3 | Lịch sử theo phiên bản, nhập bản sao lưu cũ, nhãn và ghim | **Xong trên Windows**, còn macOS | Khôi phục được tài liệu đã xóa; mở lịch sử 41 bản dưới 200 ms | Trước giai đoạn 2 |
 | D4 | Bản vá khối, bỏ `recovery-journal/` | **Xong trên Windows**, còn macOS | Gõ ngẫu nhiên 100.000 lần sửa, gộp lại giống hệt tài liệu trong trang | Trước giai đoạn 3 |
-| D5 | Tauri gọi thẳng `crates/store`, bỏ tiến trình riêng | Đã duyệt; chờ vỏ Tauri | Cùng bộ kiểm thử của kho đạt khi gọi từ Tauri; mở được tệp do bản Electron ghi | Giai đoạn 2 |
+| D5 | Tauri gọi thẳng `crates/store`, bỏ tiến trình riêng | **Đã chạy trên Windows, chưa phát hành**: `rust/app` gọi thẳng kho, và hai app mở được `studio.db` của nhau | Cùng bộ kiểm thử của kho đạt khi gọi từ Tauri; mở được tệp do bản Electron ghi | Giai đoạn 2 |
 | D6 | Biên dịch nhận mã băm, bỏ HTTP | **Nhận mã băm: xong trên Windows với cả backend Go và Rust.** Bỏ HTTP thì chờ backend Rust thành mặc định và Tauri | Yêu cầu trúng bộ nhớ đệm có 20 MB tệp dưới 10 ms, so với 807 ms | Giai đoạn 3 |
 | D7 | Sinh LaTeX theo khối, giữ kết quả của khối không đổi | **Đã triển khai; kiểm chứng Windows bên dưới.** CI phải đạt trước khi lên main | Giống từng ký tự với bản hiện nay trên mọi mẫu; dưới 10 ms với 3.000 khối | Giai đoạn 5 |
 

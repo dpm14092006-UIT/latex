@@ -59,6 +59,7 @@
     "bench:typing:summary": "node tests/benchmarks/summarize-typing-bench.mjs",
     "test:perf": "node --test tests/unit/editor/performance-regressions.test.mjs tests/unit/math/inline-math-pool-budget.test.mjs tests/tooling/typing-desktop-bench.test.mjs tests/tooling/summarize-typing-bench.test.mjs",
     "test:rust": "cd rust && cargo test --locked",
+    "test:tauri": "node scripts/build-desktop.mjs && cd rust && cargo build --locked -p vietlatex-app && cd .. && node tests/desktop/tauri-smoke.mjs && node tests/desktop/tauri-electron-profile.mjs",
     "test:go": "cd backend && go vet ./... && go test ./...",
     "test:go:race": "cd backend && go test -race -count=1 ./...",
     "test:bench": "npm run backend:build && node tests/benchmarks/bench-compile.mjs",

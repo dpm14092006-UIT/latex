@@ -15,7 +15,7 @@ test = false
 
 [dependencies]
 regex = "1.13.2"
-reqwest = { version = "0.13.5", default-features = false, features = ["native-tls"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "system-proxy"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
 tempfile = "3"

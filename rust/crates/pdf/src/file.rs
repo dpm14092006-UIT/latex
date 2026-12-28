@@ -25,7 +25,8 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     })
 }
 
-pub(crate) fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+/// Like [`write`], with the system's own error.
+pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(format!(".{}.{}.tmp", std::process::id(), unique()));
     let temporary = Path::new(&temporary);

@@ -144,6 +144,7 @@ jobs:
       - run: npm run test:spellcheck:desktop
         env:
           DESKTOP_EXE: artifacts/win-package/win-unpacked/Viet Latex Studio.exe
+      - run: npm run test:tauri
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'workflow_dispatch' && !inputs.ref
         with:

@@ -462,6 +462,8 @@ Tệp `electron/integrations/`, `electron/app/updater.cjs`.
 
 Tệp `main.cjs`, `preload.cjs`, `electron/app/`, `electron/platform/`. Chỉ làm sau khi bản thử Tauri đạt.
 
+Ngày 28/12/2026: `rust/app` có 18 test đơn vị và hai test desktop trên Windows (`npm run test:tauri`). Phạm vi đã kiểm và chưa kiểm ở [kế hoạch chuyển](RUST-MIGRATION-PLAN.md#kết-quả-trên-windows-28122026).
+
 | Function | Tình huống phải kiểm | Loại |
 |---|---|---|
 | `requestWindowFlush`, `finishWindowClose`, `closeMainWindow`, `shutdownApplication`, `waitForRenderer` | Đóng ngay sau khi gõ; lưu lỗi thì không mất cửa sổ; trang treo quá 15 giây; trang đã sập; đóng hai lần; đăng xuất, tắt máy và khởi động lại Windows thật; thoát bằng Cmd+Q và tắt máy trên macOS | T H |

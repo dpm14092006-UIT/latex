@@ -1,4 +1,5 @@
-//! The store as a program of its own, for as long as the window is Electron.
+//! The store as a program of its own, while the window is Electron, or as a
+//! [`Session`] inside the app.
 //!
 //! A request is two little-endian lengths, a JSON header and a body. An answer
 //! is a body in pieces, each after its length, a length of zero, then a JSON
@@ -86,6 +87,26 @@ struct Open {
     folder: PathBuf,
     /// Backup files that could not be read.
     skipped: HashSet<String>,
+}
+
+/// One open data folder, for a program that holds the store itself.
+#[derive(Default)]
+pub struct Session(Option<Open>);
+
+impl Session {
+    /// Answers a request in the form [`serve`] reads: a JSON header and a body.
+    /// An error comes with its kind.
+    pub fn request(
+        &mut self,
+        header: &Value,
+        mut body: &[u8],
+    ) -> std::result::Result<(Value, Vec<u8>), (&'static str, String)> {
+        let mut output = Vec::new();
+        let header = header.to_string();
+        answer(header.as_bytes(), &mut body, &mut output, &mut self.0)
+            .map(|value| (value, output))
+            .map_err(|error| (kind(&error), error.to_string()))
+    }
 }
 
 /// Answers requests until `input` ends, which it does when the app is gone.

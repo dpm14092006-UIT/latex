@@ -31,9 +31,9 @@ jobs:
         with:
           go-version: '1.26.12'
           cache-dependency-path: backend/go.mod
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets --locked -- -D warnings
-      - run: cargo test --locked
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
       - run: cargo build --release --bins --examples --locked
       - name: The store as Electron uses it, killed 200 times
         working-directory: .

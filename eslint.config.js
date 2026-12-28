@@ -32,8 +32,12 @@ export default defineConfig([
     languageOptions: { globals: globals.node },
   },
   {
-    files: ['tests/desktop/desktop-smoke.mjs', 'tests/ui/sheet-ui.mjs', 'tests/desktop/quit-failure-desktop.mjs', 'tests/ui/spellcheck-ui.mjs', 'tests/desktop/spellcheck-desktop.mjs', 'tests/benchmarks/workspace-desktop-bench.mjs'],
+    files: ['tests/desktop/desktop-smoke.mjs', 'tests/ui/sheet-ui.mjs', 'tests/desktop/quit-failure-desktop.mjs', 'tests/ui/spellcheck-ui.mjs', 'tests/desktop/spellcheck-desktop.mjs', 'tests/benchmarks/workspace-desktop-bench.mjs', 'tests/desktop/tauri-smoke.mjs', 'tests/desktop/tauri-electron-profile.mjs', 'tests/benchmarks/tauri-electron-bench.mjs'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
+    files: ['rust/app/src/bridge.js'],
+    languageOptions: { globals: { ...globals.browser, __SETTINGS__: 'readonly' } },
   },
   {
     files: ['src/services/workspace/ArchiveService.js', 'src/services/workspace/ProjectAssets.js', 'src/services/exchange/WordDocument.js'],

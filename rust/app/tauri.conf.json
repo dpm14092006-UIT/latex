@@ -1,0 +1,10 @@
+{
+  "productName": "Viet Latex Studio",
+  "version": "../../package.json",
+  "identifier": "vn.vietlatex.studio",
+  "app": { "windows": [] },
+  "bundle": {
+    "active": false,
+    "icon": ["../../packaging/win/resources/app-icon.ico", "../../packaging/assets/app-icon.png"]
+  }
+}

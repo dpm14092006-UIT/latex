@@ -1,0 +1,49 @@
+[package]
+name = "vietlatex-app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", default-features = false }
+
+[dependencies]
+base64 = "0.23.1"
+dirs = "7"
+http = "1"
+http-body-util = "0.1.5"
+regex = "1.13.2"
+rfd = { version = "0.18", default-features = false, features = ["common-controls-v6"] }
+rusty-leveldb = "4"
+serde_json = "1.0.157"
+tauri = { version = "2.13.1", default-features = false, features = ["wry", "custom-protocol", "compression", "common-controls-v6"] }
+tauri-plugin-single-instance = "2"
+tempfile = "3"
+time = { version = "0.3", features = ["formatting", "macros"] }
+tokio = { version = "1.55.0", features = ["fs", "macros", "process", "rt", "signal", "sync", "time"] }
+tokio-util = { version = "0.7.20", default-features = false }
+unicode-normalization = "0.1.25"
+url = "2"
+vietlatex-compile = { path = "../crates/compile" }
+vietlatex-net = { path = "../crates/net" }
+vietlatex-pdf = { path = "../crates/pdf" }
+vietlatex-platform = { path = "../crates/platform" }
+vietlatex-store = { path = "../crates/store" }
+
+[target."cfg(windows)".dependencies]
+webview2-com = "0.39.1"
+windows-sys = { version = "0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Security_Cryptography",
+    "Win32_System_Shutdown",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target."cfg(target_os = \"macos\")".dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder"] }
+security-framework = "3.7.0"

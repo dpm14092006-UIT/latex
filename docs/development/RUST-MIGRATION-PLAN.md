@@ -1,6 +1,6 @@
 # Kế hoạch chuyển hệ thống sang Rust
 
-Ngày lập: 25/12/2026, trên commit `f670eac`. Nghiên cứu bổ sung cùng ngày trên commit `429c921`. Trạng thái ngày 28/12/2026: **giai đoạn 1 đã đủ chức năng và khớp bản Go trên Windows**, app và bộ cài đã dùng bản Rust, còn kiểm trên macOS; số liệu và chỗ chưa kiểm ở [danh sách test](RUST-TEST-PLAN.md). Kho dữ liệu của giai đoạn 2 đã chạy trong app, xem [DATA-ARCHITECTURE-PLAN](DATA-ARCHITECTURE-PLAN.md). Bản thử Tauri chưa làm.
+Ngày lập: 25/12/2026, trên commit `f670eac`. Nghiên cứu bổ sung cùng ngày trên commit `429c921`. Trạng thái ngày 28/12/2026: **giai đoạn 1 đã đủ chức năng và khớp bản Go trên Windows**, app và bộ cài đã dùng bản Rust, còn kiểm trên macOS; số liệu và chỗ chưa kiểm ở [danh sách test](RUST-TEST-PLAN.md). Kho dữ liệu của giai đoạn 2 đã chạy trong app, xem [DATA-ARCHITECTURE-PLAN](DATA-ARCHITECTURE-PLAN.md). App Tauri ở `rust/app` đã chạy đủ chức năng trên Windows, chưa phát hành; xem [kết quả giai đoạn 3](#kết-quả-trên-windows-28122026).
 
 Chủ dự án đã yêu cầu (25/12/2026): làm trên nhánh `nghiên-cứu-rust` (đã gộp vào `xây-dựng-database` ngày 28/12/2026), tách từng phần kèm test thật kỹ rồi đưa dần lên `main`, còn app đang dùng vẫn chạy Go. Danh sách test từng function: [RUST-TEST-PLAN](RUST-TEST-PLAN.md).
 
@@ -243,6 +243,33 @@ Chuyển `workspace-store`, `recovery-journal`, `spellcheck-store`, `pdf-cache`,
 - Tắt trợ năng của WebView2 như hiện nay để Grammarly không làm treo tài liệu dài; kiểm tra lại với NVDA và VoiceOver.
 
 **Đạt khi:** bộ kiểm thử desktop qua trên cả hai hệ; gõ, mở và RAM không kém bản Electron quá 10% trên cùng máy; dùng thử với tài liệu thật ít nhất một tuần.
+
+#### Kết quả trên Windows, 28/12/2026
+
+App ở `rust/app` trả lời đủ `window.desktopAPI` và gọi thẳng các crate, không còn tiến trình backend, cổng hay token. Người dùng vẫn nhận bản Electron.
+
+| Trung vị 3 lượt xen kẽ, 400 đoạn có công thức, cửa sổ hiện | Tauri | Electron |
+|---|---|---|
+| Mở app tới lần vẽ đầu | 1.442 ms | 1.448 ms |
+| Gõ một chữ tới khi vẽ xong | 10,8 ms | 11,4 ms |
+| Bộ nhớ riêng của mọi tiến trình | 371 MiB | 368 MiB |
+| Bộ nhớ đang dùng (working set) | 574 MiB | 555 MiB |
+| Số tiến trình | 7 | 9 |
+
+Không số nào kém quá 10%, nhưng app cũng không nhanh hay nhẹ RAM hơn. Tệp chạy bản release nặng 18,2 MB và dùng WebView2 của Windows; lợi ích là bớt dung lượng cài. Đo lại bằng `node tests/benchmarks/tauri-electron-bench.mjs`. Chữ được đưa vào bằng Playwright, không qua bộ gõ.
+
+Đã kiểm bằng `npm run test:tauri`: soạn thảo, ảnh, biên dịch, Word và Markdown, lưu tệp, cửa sổ PDF không gọi được lệnh của app, đóng ngay sau khi gõ, lưu bị từ chối thì cửa sổ vẫn còn, trang sập rồi đóng; hai app dùng chung một hồ sơ qua lại mà giữ tài liệu, lịch sử và lựa chọn trong `localStorage`.
+
+Khi rà thiết kế đã sửa: sau khi trang sập và được nạp lại, app lại chờ trang lưu trước khi đóng; đóng app lúc đang chuẩn bị cập nhật thì hủy bước chuẩn bị; Quit từ menu, Dock và đăng xuất trên macOS đều đi qua bước lưu.
+
+Chưa kiểm:
+
+- Gõ Telex và VNI bằng UniKey, EVKey; đăng xuất Windows thật; NVDA.
+- Toàn bộ macOS: mã mới chỉ qua `clippy` cho `aarch64-apple-darwin`, chưa chạy lần nào.
+- Bộ cài (giai đoạn 4), và cài một bản cập nhật thật.
+- Dùng thử với tài liệu thật một tuần.
+
+Khác bản Electron: phải nhập lại khóa Gemini; cửa sổ PDF về trang 1 sau mỗi lần cập nhật.
 
 ### 4. Phát hành bản Tauri cho máy đang dùng
 

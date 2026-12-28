@@ -27,5 +27,5 @@ pub use profile::{
     import_profile, remove_backup_files,
 };
 pub use save::Saved;
-pub use service::serve;
+pub use service::{Session, serve};
 pub use store::{DocumentRow, Store};

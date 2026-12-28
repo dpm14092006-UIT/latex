@@ -1,5 +1,7 @@
 [workspace]
-members = ["backend", "crates/compile", "crates/net", "crates/pdf", "crates/platform", "crates/store"]
+# The app needs the window system, so it is built only when named.
+default-members = ["backend", "crates/compile", "crates/net", "crates/pdf", "crates/platform", "crates/store"]
+members = ["app", "backend", "crates/compile", "crates/net", "crates/pdf", "crates/platform", "crates/store"]
 exclude = ["bench/engines"]
 resolver = "3"
 

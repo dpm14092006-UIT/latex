@@ -1,0 +1,44 @@
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright'
+
+const root = fileURLToPath(new URL('../..', import.meta.url))
+const ending = process.platform === 'win32' ? '.exe' : ''
+export const appProgram = process.env.VIETLATEX_TEST_APP_EXE || `${root}rust/target/debug/vietlatex-app${ending}`
+
+async function freePort() {
+  const server = createServer()
+  await new Promise(done => server.listen(0, '127.0.0.1', done))
+  const { port } = server.address()
+  await new Promise(done => server.close(done))
+  return port
+}
+
+/** Starts the app of rust/app with its own data folder and connects to its page (Windows only). */
+export async function launchTauri(profile, { env = {}, program = appProgram } = {}) {
+  if (!existsSync(program)) throw new Error(`Build the app first: cargo build -p vietlatex-app (${program})`)
+  const port = await freePort()
+  const started = performance.now()
+  const child = spawn(program, [], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, VIETLATEX_APP_PATH: root, VIETLATEX_USER_DATA: profile, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, ...env },
+  })
+  let output = ''
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { output += chunk })
+  const exited = new Promise(done => child.once('exit', code => done(code)))
+  // Connecting while the first page is still being opened can wait forever.
+  const address = `http://127.0.0.1:${port}`
+  const isListed = () => fetch(`${address}/json/list`).then(list => list.text()).then(list => list.includes('"title": "VietLaTeX Studio"'), () => false)
+  while (!await isListed()) {
+    if (child.exitCode !== null) throw new Error(`The app ended (${child.exitCode}): ${output}`)
+    if (performance.now() - started > 30_000) { child.kill(); throw new Error(`No page after 30 s: ${output}`) }
+    await new Promise(done => setTimeout(done, 25))
+  }
+  const browser = await chromium.connectOverCDP(address, { timeout: 15_000 }).catch(error => { child.kill(); throw error })
+  const context = browser.contexts()[0]
+  const isPage = page => page.url().includes('/index.html')
+  const page = context.pages().find(isPage) ?? await context.waitForEvent('page', isPage)
+  return { child, browser, context, page, started, exited, output: () => output }
+}

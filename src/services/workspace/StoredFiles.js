@@ -43,7 +43,7 @@ export function imageValue(mime, data) {
 /** What an <img> can load. */
 export function imageAddress(src) {
   const file = storedFile(src)
-  return file ? `vietlatex://bundle/picture/${file.hash}` : src || ''
+  return file ? `${globalThis.window?.desktopAPI?.pictures ?? 'vietlatex://bundle/picture/'}${file.hash}` : src || ''
 }
 
 // Replaces the values that hold a file, and shares every part without one.
