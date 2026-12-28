@@ -165,8 +165,10 @@ try {
 
   await included('First chapter').check()
   await included('Excluded chapter').check()
-  await page.getByRole('alert').filter({ hasText: /mã LaTeX riêng/ }).waitFor()
-  assert.match(await page.getByRole('alert').innerText(), /Tài nguyên.*chapter\.txt/)
+  // The PDF pane says the same a moment later.
+  const conflict = page.locator('.studio-trust-banner[role="alert"]').filter({ hasText: /mã LaTeX riêng/ })
+  await conflict.waitFor()
+  assert.match(await conflict.innerText(), /Tài nguyên.*chapter\.txt/)
   assert.equal(await page.getByTestId('export-pdf').isDisabled(), true, 'selecting all restores conflict warnings and blocks unsafe export')
   await included('Excluded chapter').uncheck()
   archive = await exportSource(); source = strFromU8(archive['main.tex'])
