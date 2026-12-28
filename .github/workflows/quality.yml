@@ -116,8 +116,6 @@ jobs:
         if: ${{ !cancelled() }}
       - run: npm run test:preview-layout
         if: ${{ !cancelled() }}
-      - run: npm run test:tauri:mac
-        if: ${{ !cancelled() }}
       - name: Build universal Mac test installer
         if: github.event_name == 'workflow_dispatch' && !inputs.ref
         run: npm run desktop:build:mac
@@ -131,6 +129,25 @@ jobs:
           path: |
             release-desktop/mac/*.dmg
             release-desktop/mac/*.dmg.sha256
+
+  # The Tauri app, which is not released yet, with real keys and the Telex keyboard.
+  macos-tauri:
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: ./.github/actions/setup
+      - run: for attempt in 1 2 3; do npm run setup:pandoc && npm run setup:tex && exit 0; sleep 20; done; exit 1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: npm run test:tauri:mac
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: tauri-mac-pictures
+          path: artifacts/tauri-mac
 
   windows:
     runs-on: windows-latest

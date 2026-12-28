@@ -24,7 +24,8 @@ const powershell = command => {
   return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], { encoding: 'utf8', env }).trim()
 }
 const list = text => text ? [JSON.parse(text)].flat() : []
-const entries = () => list(powershell(`Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\* | Where-Object DisplayName -like '${name}*' | Select-Object DisplayName, DisplayVersion, UninstallString | ConvertTo-Json -Compress`))
+// A new Windows does not have the key yet.
+const entries = () => list(powershell(`$key = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'; if (Test-Path $key) { Get-ItemProperty $key\\* | Where-Object DisplayName -like '${name}*' | Select-Object DisplayName, DisplayVersion, UninstallString | ConvertTo-Json -Compress }`))
 const running = () => list(powershell(`Get-CimInstance Win32_Process -Filter "Name='${name}.exe'" | Select-Object ProcessId, ParentProcessId, ExecutablePath | ConvertTo-Json -Compress`))
 const until = async (what, find, seconds = 60) => {
   for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(500)) {
@@ -42,12 +43,12 @@ const close = async () => {
 }
 
 /** Runs an installer as the updater does; it must start the app again. */
-async function install(path, isTauri) {
+async function install(path, isTauri, version = pkg.version) {
   const started = Date.now()
   execFileSync(path, ['/S', '--updated', '--force-run'], { timeout: 240_000 })
   const [entry, ...others] = entries()
   assert.deepEqual(others, [], 'chỉ một mục gỡ cài')
-  assert.equal(entry.DisplayVersion, pkg.version)
+  assert.equal(entry.DisplayVersion, version)
   const files = readdirSync(folder())
   assert.equal(files.includes('ffmpeg.dll'), !isTauri, files.join(', '))
   assert.equal(existsSync(join(folder(), 'resources', 'app.asar')), !isTauri)
@@ -86,7 +87,7 @@ try {
   await writeFile(released, new Uint8Array(bytes))
   const tauri = join(root, 'artifacts', 'tauri-package', file), electron = join(root, 'artifacts', 'win-package', file)
 
-  await install(released, false)
+  await install(released, false, '0.10.0')
   await visit('', 'Bản đã phát hành ế.')
   const place = folder()
   await install(tauri, true)
