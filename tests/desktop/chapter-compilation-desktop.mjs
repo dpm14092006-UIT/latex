@@ -195,6 +195,10 @@ try {
   const environment = await page.evaluate(() => globalThis.desktopAPI.environment())
   await writeFile(join(output, 'report.json'), JSON.stringify({ version: environment.version, packaged: Boolean(process.env.DESKTOP_EXE), renderer: 'built dist', nativeSaveDialogStubbed: true, results, errors }, null, 2))
   console.log('Chapter compilation desktop passed: selected chapter, restored selection/conflicts, real PDF export, resources, page settings, reorder and resolved cross-references.')
+} catch (error) {
+  // GitHub shows annotations without signing in, unlike the log.
+  if (process.env.GITHUB_ACTIONS) console.log(`::error title=Chapter compilation::${(error.stack || String(error)).slice(0, 3000).replaceAll('%', '%25').replaceAll('\r', '').replaceAll('\n', '%0A')}`)
+  throw error
 } finally {
   if (app) await Promise.race([app.close().catch(() => {}), delay(15_000)])
   if (child?.pid && child.exitCode === null && !child.signalCode) {
