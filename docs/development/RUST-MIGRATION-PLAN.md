@@ -1,6 +1,6 @@
 # Kế hoạch chuyển hệ thống sang Rust
 
-Ngày lập: 25/12/2026, trên commit `f670eac`. Nghiên cứu bổ sung cùng ngày trên commit `429c921`. Trạng thái ngày 28/12/2026: **giai đoạn 1 đã đủ chức năng và khớp bản Go trên Windows**, app và bộ cài đã dùng bản Rust, còn kiểm trên macOS; số liệu và chỗ chưa kiểm ở [danh sách test](RUST-TEST-PLAN.md). Kho dữ liệu của giai đoạn 2 đã chạy trong app, xem [DATA-ARCHITECTURE-PLAN](DATA-ARCHITECTURE-PLAN.md). Bản thử Tauri chưa làm. 
+Ngày lập: 25/12/2026, trên commit `f670eac`. Nghiên cứu bổ sung cùng ngày trên commit `429c921`. Trạng thái ngày 28/12/2026: **giai đoạn 1 đã đủ chức năng và khớp bản Go trên Windows**, app và bộ cài đã dùng bản Rust, còn kiểm trên macOS; số liệu và chỗ chưa kiểm ở [danh sách test](RUST-TEST-PLAN.md). Kho dữ liệu của giai đoạn 2 đã chạy trong app, xem [DATA-ARCHITECTURE-PLAN](DATA-ARCHITECTURE-PLAN.md). Bản thử Tauri chưa làm.
 
 Chủ dự án đã yêu cầu (25/12/2026): làm trên nhánh `nghiên-cứu-rust` (đã gộp vào `xây-dựng-database` ngày 28/12/2026), tách từng phần kèm test thật kỹ rồi đưa dần lên `main`, còn app đang dùng vẫn chạy Go. Danh sách test từng function: [RUST-TEST-PLAN](RUST-TEST-PLAN.md).
 
