@@ -7,7 +7,7 @@ import { copyFile, mkdir, mkdtemp, readdir, stat } from 'node:fs/promises'
 import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
 import { _electron } from 'playwright'
-import { appProgram, launchTauri } from './tauri-app.mjs'
+import { allowPort, appProgram, launchTauri } from './tauri-app.mjs'
 import { isAppPage } from './app-page.mjs'
 import packageJson from '../../package.json' with { type: 'json' }
 
@@ -20,6 +20,7 @@ child_process.spawn = (program, args, options) => {
   const port = Array.isArray(args) && args.find(argument => argument.startsWith?.('--remote-debugging-port='))
   if (!port || options.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS) return spawn(program, args, options)
   const { VIETLATEX_TEST_HIDE_WINDOW: _hidden, ...env } = options.env
+  allowPort(appProgram, port.split('=')[1])
   return spawn(appProgram, [], { ...options, windowsHide: false, env: { ...env, VIETLATEX_APP_PATH: process.cwd(), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: args.filter(argument => argument.startsWith('--')).join(' ') } })
 }
 syncBuiltinESMExports()

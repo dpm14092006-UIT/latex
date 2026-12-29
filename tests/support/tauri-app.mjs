@@ -17,12 +17,16 @@ async function freePort() {
   return port
 }
 
+/** With the rights of an administrator, which CI has, WebView2 takes the port only from a policy. */
+export function allowPort(program, port) {
+  if (process.env.CI === 'true') execFileSync('reg', ['add', 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments', '/v', basename(program), '/d', `--remote-debugging-port=${port}`, '/f'])
+}
+
 /** Starts the app of rust/app with its own data folder and connects to its page (Windows only). */
 export async function launchTauri(profile, { env = {}, program = appProgram } = {}) {
   if (!existsSync(program)) throw new Error(`Build the app first: cargo build -p vietlatex-app (${program})`)
   const port = await freePort()
-  // With the rights of an administrator, which CI has, WebView2 takes the port only from a policy.
-  if (process.env.CI === 'true') execFileSync('reg', ['add', 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments', '/v', basename(program), '/d', `--remote-debugging-port=${port}`, '/f'])
+  allowPort(program, port)
   const started = performance.now()
   // The Electron app takes the port as an argument.
   const child = spawn(program, [`--remote-debugging-port=${port}`], {

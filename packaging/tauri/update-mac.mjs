@@ -53,14 +53,17 @@ try {
   app.once('exit', (number, signal) => { code = number ?? signal })
   const started = Date.now()
   let told = []
+  const seconds = () => Math.round((Date.now() - started) / 1000), times = []
   while (code === undefined && Date.now() - started < 25 * 60_000 && !told.some(step => step.startsWith('failed'))) {
     await wait(2000)
     const all = await steps()
-    for (const step of all.slice(told.length)) console.log(Math.round((Date.now() - started) / 1000), step)
+    for (const step of all.slice(told.length)) times.push(`${seconds()} s: ${step.slice(0, 300)}`)
     told = all
   }
+  times.push(`${seconds()} s: ${code ?? 'still open'}`)
+  console.log(`::notice::${times.join(' | ').replaceAll('%', '%25').replace(/\s*\n\s*/g, ' ')}`)
   if (code !== 0) app.kill()
-  assert.equal(code, 0, `the app did not end by itself: ${told.map(step => step.slice(0, 400)).join('\n')}`)
+  assert.equal(code, 0, 'the app ends by itself')
   let running
   for (let i = 0; i < 240 && !running; i++) {
     await wait(500)
