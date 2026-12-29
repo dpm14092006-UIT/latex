@@ -10,8 +10,8 @@ const pdfjsMock = {
   name: 'pdf-viewer-cancel-mock',
   enforce: 'pre',
   resolveId(source) {
-    if (source === 'pdfjs-dist') return mockPdf
-    if (source === 'pdfjs-dist/build/pdf.worker.min.mjs?url') return mockWorker
+    if (source === 'pdfjs-dist/legacy/build/pdf.mjs') return mockPdf
+    if (source === 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url') return mockWorker
   },
   load(id) {
     if (id === mockWorker) return `export default 'mock-worker.js'`
