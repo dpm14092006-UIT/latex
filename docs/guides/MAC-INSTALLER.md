@@ -1,9 +1,9 @@
 # Cài Viet LaTeX Studio trên MacBook
 
 Bộ cài: `release-desktop/mac/Viet-Latex-Studio-<phiên bản>-universal.dmg`.
-Bản universal chứa Electron, backend Rust, Pandoc 3.11 và TeX Live 2026 (TinyTeX) cho Apple Silicon và Intel. Cần macOS 26 trở lên. Apple Silicon được kiểm thử trực tiếp; kiến trúc Intel được kiểm tra trong các binary, chưa chạy thử trên máy Intel.
+Bản universal chứa app Rust (Tauri), Pandoc 3.11 và TeX Live 2026 (TinyTeX) cho Apple Silicon và Intel. Cần macOS 26 trở lên. Apple Silicon được kiểm thử trực tiếp; kiến trúc Intel được kiểm tra trong các binary, chưa chạy thử trên máy Intel.
 
-Runtime đi kèm: Electron cần macOS 13+, Pandoc cần macOS 15+, Biber arm64 trong TinyTeX 2026.10 cần macOS 26+. Bộ cài universal khai báo macOS 26+ để mọi chức năng đi kèm hoạt động; đã kiểm thử trên macOS 26.5.1 Apple Silicon.
+Runtime đi kèm: Pandoc cần macOS 15+, Biber arm64 trong TinyTeX 2026.10 cần macOS 26+. Bộ cài universal khai báo macOS 26+ để mọi chức năng đi kèm hoạt động; đã kiểm thử trên macOS 26.5.1 Apple Silicon.
 
 ## Cài và sử dụng
 

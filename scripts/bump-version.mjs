@@ -1,7 +1,7 @@
 // Bumps the app version everywhere the build reads it, then optionally commits and tags.
 //   node scripts/bump-version.mjs patch|minor|major|X.Y.Z [--commit] [--dry-run]
 // Pushing the resulting vX.Y.Z tag runs .github/workflows/release.yml, which publishes
-// the DMG that installed apps pick up through electron/app/updater.cjs.
+// the DMG that installed apps pick up through rust/app/src/updates.rs.
 import { execFileSync } from 'node:child_process'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'

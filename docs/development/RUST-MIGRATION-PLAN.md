@@ -320,8 +320,10 @@ Chưa kiểm được trên CI: máy Windows không có WebView2, máy Apple Sil
 Kiểm thử thêm:
 
 - `tests/desktop/tauri-suite.mjs` chạy 10 bài desktop viết cho Electron trên app Tauri, qua `tests/support/tauri-shell.mjs`. Trên máy phát triển Windows: 10/10 đạt. CI không có TeX trên Windows nên chạy 3 bài.
-- `tests/desktop/tauri-cases.mjs`: mọi lệnh với giá trị lạ; liên kết ra ngoài; nạp lại trang; tắt cưỡng bức 20 lần sau khi lưu; yêu cầu đăng xuất của Windows (`WM_QUERYENDSESSION`); đóng hai lần; kho bị chương trình khác giữ; tài liệu 2.000 đoạn với emoji và chữ nhiều hệ; hủy biên dịch và đóng app lúc đang biên dịch; kho hỏng; nhật ký không chứa chữ của tài liệu. Đạt. Bài gõ theo cách UniKey gửi phím (xóa lùi rồi chèn chữ) chỉ chạy trên CI.
-- App Tauri bản 0.9.9 tự cập nhật lên bản đang phát hành trên cả hai hệ (`upgrade-win.mjs`, `update-mac.mjs`).
+- `tests/desktop/tauri-cases.mjs`: mọi lệnh với giá trị lạ; liên kết ra ngoài; nạp lại trang; tắt cưỡng bức 20 lần sau khi lưu; yêu cầu đăng xuất của Windows (`WM_QUERYENDSESSION`); đóng hai lần; kho bị chương trình khác giữ; tài liệu 2.000 đoạn với emoji và chữ nhiều hệ; hủy biên dịch và đóng app lúc đang biên dịch; kho hỏng; nhật ký không chứa chữ của tài liệu. Đạt. Bài gõ theo cách UniKey gửi phím (xóa lùi rồi chèn chữ, 10 lượt) chỉ chạy trên CI. Đạt. Một lần mở app đầu tiên trên máy CI chậm mất hơn 30 giây; bài thử nay chờ 90 giây và ghi lại thời gian.
+- App Tauri bản 0.9.9 tự cập nhật lên bản đang phát hành trên cả hai hệ (`upgrade-win.mjs`, `update-mac.mjs`). Windows đạt mọi lượt. macOS đạt 3 trong 4 lượt, lượt đạt cuối mất 286 giây; ở lượt hỏng app vẫn mở sau 20 phút và chưa rõ vì sao, nên bài thử nay ghi thời gian từng bước. Khi cập nhật hỏng, app giữ bản đang chạy và báo lỗi.
+
+Cả 8 mục CI của `d3c3dc3` đạt.
 
 Từ 0.11.0, `release.yml` phát hành bản Tauri và chạy bài cài đè lên bản cũ với đúng tệp sẽ phát hành. `electron/` và Go được giữ cho tới sau hai bản ổn định.
 
