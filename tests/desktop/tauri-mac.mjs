@@ -63,6 +63,8 @@ const ended = async how => {
 }
 const events = script => execFileSync('/usr/bin/osascript', ['-e', `tell application "System Events"\n${script}\nend tell`], { encoding: 'utf8', timeout: 60_000 })
 const front = () => events(`set frontmost of (first process whose unix id is ${app.child.pid}) to true`)
+/** Only for people to look at; a machine of CI sometimes has no screen to take it from. */
+const picture = name => { try { execFileSync('/usr/sbin/screencapture', ['-x', join(artifacts, `${name}.png`)]) } catch (error) { console.log(`No picture: ${error.message}`) } }
 async function type(text) {
   front()
   await wait(1000)
@@ -116,7 +118,7 @@ try {
     pdf: '%PDF-', failed: true, text: 'Chữ', picture: [3, 2], closed: true, same: true,
   })
   await type('Plain keys.')
-  execFileSync('/usr/sbin/screencapture', ['-x', join(artifacts, 'window.png')])
+  picture('window')
   // Typed right before the end: the page is asked to save first.
   app.child.kill('SIGTERM')
   await ended('SIGTERM')
@@ -137,7 +139,7 @@ try {
   events('key code 51')
   await wait(1000)
   await type('Tieengs Vieetj cos daaus, dduwowngf ddi.')
-  execFileSync('/usr/sbin/screencapture', ['-x', join(artifacts, 'telex.png')])
+  picture('telex')
   // Quit, as in the menu.
   events(`tell (first process whose unix id is ${app.child.pid}) to keystroke "q" using command down`)
   await ended('Quit')
@@ -155,7 +157,7 @@ try {
 } catch (error) {
   console.error(app?.output())
   tellCi(error)
-  try { execFileSync('/usr/sbin/screencapture', ['-x', join(artifacts, 'failure.png')]) } catch { /* no screen */ }
+  picture('failure')
   throw error
 } finally {
   if (app?.child.exitCode === null) app.child.kill('SIGKILL')
