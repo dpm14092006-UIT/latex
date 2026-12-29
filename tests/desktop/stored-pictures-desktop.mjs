@@ -13,6 +13,7 @@ import { createProject, createTask } from '../../src/services/workspace/Workspac
 import { primaryKey } from '../support/platform-keys.mjs'
 import { openMenu } from '../support/sheet-ui.mjs'
 import { savedWorkspace } from '../support/saved-workspace.mjs'
+import { isAppPage } from '../support/app-page.mjs'
 
 function png(width, height, shade) {
   const chunk = (type, data) => {
@@ -45,7 +46,7 @@ const errors = []
 async function open() {
   app = await electron.launch({ ...(process.env.DESKTOP_EXE ? { executablePath: process.env.DESKTOP_EXE } : { args: ['.'] }), env, timeout: 45_000 })
   let page
-  for (let i = 0; !page && i < 300; i++) { page = app.windows().find(item => item.url().startsWith('vietlatex:')); if (!page) await delay(50) }
+  for (let i = 0; !page && i < 300; i++) { page = app.windows().find(isAppPage); if (!page) await delay(50) }
   page.setDefaultTimeout(20_000)
   page.on('pageerror', error => errors.push(error.message))
   await page.locator('.tiptap').waitFor()

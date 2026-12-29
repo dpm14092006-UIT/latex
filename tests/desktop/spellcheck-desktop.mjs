@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { createTask, createProject } from '../../src/services/workspace/WorkspaceData.js'
 import { sanitizeSettings } from '../../src/services/document/DocumentSettings.js'
 import { savedWorkspace } from '../support/saved-workspace.mjs'
+import { isAppPage } from '../support/app-page.mjs'
 
 const userData = await mkdtemp(join(tmpdir(), 'vietlatex-spelling-desktop-'))
 const output = resolve('artifacts/spellcheck-desktop')
@@ -64,7 +65,7 @@ async function launch() {
   if (!browser) throw new Error(`Không mở được bản đóng gói: ${diagnostics}`)
   let page
   while (Date.now() < deadline) {
-    page = browser.contexts()[0]?.pages().find(page => page.url().startsWith('vietlatex:'))
+    page = browser.contexts()[0]?.pages().find(isAppPage)
     if (page) return { firstWindow: async () => page }
     await delay(100)
   }
@@ -92,7 +93,7 @@ try {
   page.on('pageerror', error => pageErrors.push(error.message))
   page.setDefaultTimeout(30_000)
   await page.locator('.tiptap .spellcheck-error').filter({ hasText: 'teh' }).waitFor()
-  assert.equal(new URL(page.url()).protocol, 'vietlatex:')
+  assert.ok(isAppPage(page), page.url())
   const metadata = await page.evaluate(async () => {
     const response = await fetch(new URL('./spellcheck/manifest.json', location.href))
     return response.json()

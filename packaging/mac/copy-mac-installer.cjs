@@ -2,7 +2,7 @@ const { copyFile, mkdir, readdir, stat, writeFile, rename, rm } = require('node:
 const { createReadStream } = require('node:fs')
 const { execFileSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
-const config = require('./electron-builder.config.cjs')
+const config = require(process.argv.includes('--tauri') ? '../tauri/electron-builder.config.cjs' : './electron-builder.config.cjs')
 const { join } = require('node:path')
 const pkg = require('../../package.json')
 

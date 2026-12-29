@@ -1,10 +1,10 @@
 name: Tauri installers
 
 # Builds the installers of the Tauri app and tries them on machines that never
-# had the app. They are for testing; releases still carry the Electron app.
+# had the app: over the released version, and by the updater of the app itself.
 on:
   push:
-    paths: ['rust/**', 'packaging/**', 'electron/app/updater.cjs', 'tests/support/**', '.github/workflows/tauri.yml']
+    paths: ['rust/**', 'packaging/**', 'electron/app/updater.cjs', 'tests/support/**', 'package.json', '.github/workflows/tauri.yml']
   workflow_dispatch:
 
 permissions:
@@ -17,7 +17,7 @@ concurrency:
 jobs:
   windows-installer:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -27,11 +27,14 @@ jobs:
       - run: npm run desktop:build:win
         env:
           GITHUB_TOKEN: ${{ github.token }}
+      - run: node packaging/tauri/build-older.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - run: node packaging/tauri/upgrade-win.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tauri-windows
-          path: artifacts/tauri-package/*.exe
+          path: artifacts/tauri-package/*Setup.exe
 
   mac-installer:
     runs-on: macos-26-intel
@@ -44,6 +47,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - run: npm run desktop:build:tauri
       - run: node packaging/tauri/upgrade-mac.mjs
+      - run: node packaging/tauri/build-older.mjs
+      - run: node packaging/tauri/update-mac.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tauri-mac

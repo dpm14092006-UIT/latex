@@ -169,8 +169,9 @@ async function structuredDocument(pdf, pages, Util) {
 // `engine` is window.desktopAPI.pdfEngine. Returns null when the user cancels.
 export async function readPdf(file, { engine } = {}) {
   if (!file || file.size > MAX_PDF_BYTES) throw new Error('Tệp PDF vượt 50 MB hoặc không hợp lệ.')
-  const pdfjs = await import('pdfjs-dist')
-  const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url')
+  // This build brings functions that WebKit has only since macOS 26.2.
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const worker = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default
   const bytes = new Uint8Array(await file.arrayBuffer())
   // pdf.js hands its copy over to the worker.

@@ -21,8 +21,8 @@ Cấu hình tổng quan:
 | Thành phần | Công nghệ | Ghi chú |
 | --- | --- | --- |
 | Giao diện | Vite 8 + MathLive, CodeMirror, PDF.js | Đóng gói dùng giao thức `vietlatex://` |
-| Vỏ desktop | Electron (`electron/`) | Ứng dụng cục bộ cho macOS 26+ và Windows x64 |
-| Backend | Rust (`rust/`) | Cổng loopback ngẫu nhiên, token riêng |
+| Vỏ desktop | Tauri 2 (`rust/app/`), vẽ bằng WebView2 trên Windows và WebKit trên macOS | Ứng dụng cục bộ cho macOS 26+ và Windows x64 |
+| Backend | Rust (`rust/crates/`) | Chạy ngay trong app, không mở cổng |
 | Biên dịch | XeLaTeX, BibTeX/Biber (TeX Live gọn trên Mac; MiKTeX/TeX Live có sẵn trên Windows) | Shell escape tắt, tùy chọn sandbox Docker |
 | Word | Pandoc 3.11 đóng gói, CSL APA cục bộ | Nhập/xuất `.docx` |
 | Môi trường phát triển | Node.js 24 LTS, npm 11, Rust (rustup) | Xem mục *Phát triển và đóng gói* |
@@ -32,7 +32,7 @@ Kiến trúc chi tiết: [docs/development/ARCHITECTURE.md](docs/development/ARC
 
 ## Cài trên MacBook
 
-Mở `release-desktop/mac/Viet-Latex-Studio-<phiên bản>-universal.dmg`, kéo **Viet Latex Studio.app** vào **Applications** rồi mở app. Bộ cài universal dành cho macOS 26+, gồm Electron, backend Rust, Pandoc và TeX Live gọn. Không cần Node/Rust/MacTeX riêng để sử dụng các mẫu có sẵn, PDF và Word. Bản cục bộ có chữ ký ad-hoc, chưa notarize bằng Apple Developer ID.
+Mở `release-desktop/mac/Viet-Latex-Studio-<phiên bản>-universal.dmg`, kéo **Viet Latex Studio.app** vào **Applications** rồi mở app. Bộ cài universal dành cho macOS 26+, gồm app Rust, Pandoc và TeX Live gọn. Không cần Node/Rust/MacTeX riêng để sử dụng các mẫu có sẵn, PDF và Word. Bản cục bộ có chữ ký ad-hoc, chưa notarize bằng Apple Developer ID.
 
 Chi tiết build/cài và giới hạn: [Bộ cài MacBook](docs/guides/MAC-INSTALLER.md).
 
@@ -50,7 +50,7 @@ Từ 0.5.7, app tự kiểm tra GitHub Releases và cài bản mới sau khi lư
 | --- | --- |
 | `rust/` | Backend và kho dữ liệu: biên dịch PDF, Word, DOI, `studio.db` |
 | `backend/` | Bản Go cũ, app không dùng nữa; giữ thêm một bản phát hành để đối chiếu với `rust/` |
-| `electron/` | Tiến trình desktop; phần riêng từng hệ điều hành ở `electron/platform/mac` và `electron/platform/win` |
+| `electron/` | Vỏ Electron của các bản tới 0.10.0, giữ thêm hai bản phát hành để quay lại khi cần; phần riêng từng hệ điều hành ở `electron/platform/mac` và `electron/platform/win` |
 | `src/` | Giao diện React: `components`, `hooks`, `editor`, `services`, `styles`, `workers` |
 | `packaging/` | Đóng gói macOS và Windows (`packaging/mac`, `packaging/win`), biểu tượng và font, image Docker cho TeX (`packaging/tex-sandbox`) |
 | `scripts/` | Lệnh build, chạy và phát hành |
@@ -61,7 +61,7 @@ Từ 0.5.7, app tự kiểm tra GitHub Releases và cài bản mới sau khi lư
 
 ## Dữ liệu ứng dụng
 
-Dữ liệu nằm trong hồ sơ `userData` của Electron, ngoài thư mục cài ứng dụng. Trước khi chuyển máy, dùng **Quản lý tài liệu → Sao lưu** để xuất gói `.vls`. Đóng cửa sổ giữ app chạy; **Cmd+Q** lưu tài liệu rồi thoát.
+Dữ liệu nằm ở `%APPDATA%\latex-word-studio` hoặc `~/Library/Application Support/latex-word-studio`, ngoài thư mục cài ứng dụng. Trước khi chuyển máy, dùng **Quản lý tài liệu → Sao lưu** để xuất gói `.vls`. Đóng cửa sổ giữ app chạy; **Cmd+Q** lưu tài liệu rồi thoát.
 
 ## Chức năng
 
@@ -111,7 +111,7 @@ npm run test:go:race
 npm run desktop:build:mac
 ```
 
-`desktop:build` tạo bộ cài cho hệ điều hành đang chạy (`desktop:build:mac` hoặc `desktop:build:win`). `desktop:build:dir` tạo app chưa đóng gói thành bộ cài (trên Mac: `artifacts/mac-package/mac-universal`); `desktop:verify:mac` kiểm tra app đã đóng gói. DMG và SHA-256 đã qua kiểm tra nằm trong `release-desktop/mac`, Setup.exe Windows trong `release-desktop/win`. Xem [MAC-INSTALLER.md](docs/guides/MAC-INSTALLER.md) và [WINDOWS-INSTALLER.md](docs/guides/WINDOWS-INSTALLER.md).
+`desktop:build:tauri` tạo bộ cài được phát hành. Các lệnh còn lại trong đoạn này dựng bản Electron cũ: `desktop:build` tạo bộ cài cho hệ điều hành đang chạy (`desktop:build:mac` hoặc `desktop:build:win`). `desktop:build:dir` tạo app chưa đóng gói thành bộ cài (trên Mac: `artifacts/mac-package/mac-universal`); `desktop:verify:mac` kiểm tra app đã đóng gói. DMG và SHA-256 đã qua kiểm tra nằm trong `release-desktop/mac`, Setup.exe Windows trong `release-desktop/win`. Xem [MAC-INSTALLER.md](docs/guides/MAC-INSTALLER.md) và [WINDOWS-INSTALLER.md](docs/guides/WINDOWS-INSTALLER.md).
 
 Electron chạy backend trên cổng loopback ngẫu nhiên với token riêng. Backend tự tìm bộ TeX/Pandoc trong Resources; PATH được chuẩn bị cho Finder. Huỷ biên dịch dừng cả cây tiến trình (process group trên macOS, Job Object trên Windows). Font Latin Modern đi kèm nạp theo tên file, cache sinh ra nằm ngoài app có chữ ký.
 

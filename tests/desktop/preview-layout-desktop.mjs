@@ -11,6 +11,7 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { createTask, createProject } from '../../src/services/workspace/WorkspaceData.js'
 import { normalizeDocumentSpacing } from '../../src/services/document/DocumentSpacing.js'
 import { openMenu } from '../support/sheet-ui.mjs'
+import { isAppPage } from '../support/app-page.mjs'
 const previewTextKey = text => String(text || '').normalize('NFC').replace(/[^\p{L}\p{N}]/gu, '').toLocaleLowerCase()
 
 const output = resolve('artifacts/preview-layout')
@@ -42,7 +43,7 @@ try {
   }
   assert.ok(browser, 'application starts')
   while (!page && Date.now() < deadline) {
-    page = browser.contexts()[0]?.pages().find(p => p.url().startsWith('vietlatex:'))
+    page = browser.contexts()[0]?.pages().find(isAppPage)
     if (!page) await new Promise(resolve => setTimeout(resolve, 100))
   }
   assert.ok(page, 'renderer starts')

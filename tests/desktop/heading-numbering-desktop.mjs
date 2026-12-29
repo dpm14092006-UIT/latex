@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { createProject, createTask } from '../../src/services/workspace/WorkspaceData.js'
+import { isAppPage } from '../support/app-page.mjs'
 
 const output = resolve(process.env.HEADING_OUTPUT || 'artifacts/heading-numbering-desktop')
 const userData = await mkdtemp(join(tmpdir(), 'vietlatex-headings-'))
@@ -44,7 +45,7 @@ try {
     }
     assert.ok(browser, `Packaged application did not start: ${diagnostics}`)
     while (!page && Date.now() < deadline) {
-      page = browser.contexts()[0]?.pages().find(item => item.url().startsWith('vietlatex:'))
+      page = browser.contexts()[0]?.pages().find(isAppPage)
       if (!page) await new Promise(resolve => setTimeout(resolve, 100))
     }
     assert.ok(page, `Packaged renderer did not start: ${diagnostics}`)

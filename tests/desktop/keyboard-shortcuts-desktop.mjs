@@ -11,6 +11,7 @@ import { chromium } from 'playwright'
 import { createProject, createTask } from '../../src/services/workspace/WorkspaceData.js'
 import { openMenu } from '../support/sheet-ui.mjs'
 import { savedWorkspace } from '../support/saved-workspace.mjs'
+import { isAppPage } from '../support/app-page.mjs'
 
 const require = createRequire(import.meta.url)
 const root = resolve('.')
@@ -37,7 +38,7 @@ try {
   }
   assert.ok(browser, stderr)
   while (!page && Date.now() < deadline) {
-    page = browser.contexts()[0]?.pages().find(item => item.url().startsWith('vietlatex:'))
+    page = browser.contexts()[0]?.pages().find(isAppPage)
     if (!page) await delay(100)
   }
   assert.ok(page, stderr)

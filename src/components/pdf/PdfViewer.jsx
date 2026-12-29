@@ -120,8 +120,9 @@ export default function PdfViewer({ src, imageCount, imageFocusKey, imageSyncWar
     setRendering(true)
     async function load() {
       try {
-        const pdfjs = await import('pdfjs-dist')
-        const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url')
+        // This build brings functions that WebKit has only since macOS 26.2.
+        const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+        const worker = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')
         if (disposed) return
         pdfjs.GlobalWorkerOptions.workerSrc = worker.default
         const response = await fetch(src, { signal: controller.signal })

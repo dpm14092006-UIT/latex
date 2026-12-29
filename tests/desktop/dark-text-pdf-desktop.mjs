@@ -13,6 +13,7 @@ import { normalizeTextColor } from '../../src/services/document/RichTextFormats.
 import { documentEndKey, primaryKey } from '../support/platform-keys.mjs'
 import { openMenu } from '../support/sheet-ui.mjs'
 import { savedWorkspace } from '../support/saved-workspace.mjs'
+import { isAppPage } from '../support/app-page.mjs'
 
 const output = resolve('artifacts/dark-text-pdf')
 const userData = await mkdtemp(join(tmpdir(), 'vietlatex-dark-text-'))
@@ -59,7 +60,7 @@ try {
     }
     assert.ok(browser, `Packaged application did not start: ${diagnostics}`)
     while (!page && Date.now() < deadline) {
-      page = browser.contexts()[0]?.pages().find(item => item.url().startsWith('vietlatex:'))
+      page = browser.contexts()[0]?.pages().find(isAppPage)
       if (!page) await new Promise(resolve => setTimeout(resolve, 100))
     }
     assert.ok(page, `Packaged renderer did not start: ${diagnostics}`)

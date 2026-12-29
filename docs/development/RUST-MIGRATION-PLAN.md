@@ -306,9 +306,26 @@ Nếu đổi tên app, giữ các tên kỹ thuật trên cho tới khi mọi m�
 - Windows: bản 0.10.0 đã phát hành → Tauri → Electron của nhánh này → Tauri → gỡ, bằng `/S --updated --force-run`. Mỗi lần: cùng thư mục, một mục gỡ cài, không sót tệp của bản trước, app tự mở lại, chữ đã gõ còn đủ. Gỡ app không xóa tài liệu.
 - macOS: chính bộ cập nhật của bản Electron (`electron/app/updater.cjs`) lấy app từ DMG và thay app cũ; app mới có chữ ký hợp lệ, đủ hai kiến trúc, mở được, ghi dữ liệu và thoát.
 
-Hai bộ cài thử tải được từ mục Artifacts của lượt chạy. `release.yml` vẫn phát hành bản Electron.
+Hai bộ cài thử tải được từ mục Artifacts của lượt chạy.
 
-Còn thiếu trước khi phát hành: máy Windows không có WebView2, máy Apple Silicon thật, macOS quay lại bản Electron, ký Developer ID (script dừng nếu có `CSC_LINK`), và các mục chưa kiểm của giai đoạn 3.
+Chưa kiểm được trên CI: máy Windows không có WebView2, máy Apple Silicon thật, macOS quay lại bản Electron, ký Developer ID (script dừng nếu có `CSC_LINK`), và các mục chưa kiểm của giai đoạn 3.
+
+#### Rà soát trước khi phát hành, 29/12/2026
+
+Đã sửa:
+
+- Lỗi bất ngờ (panic) trong một lệnh làm trang chờ mãi. Lệnh giờ chạy trong tác vụ riêng và trả lỗi về trang.
+- Trên macOS 26.0 và 26.1, WebKit chưa có `Map.getOrInsertComputed` và `Math.sumPrecise` (có từ Safari 26.2) nên không hiện được PDF. App dùng bản `legacy` của PDF.js, có mã bù.
+
+Kiểm thử thêm:
+
+- `tests/desktop/tauri-suite.mjs` chạy 10 bài desktop viết cho Electron trên app Tauri, qua `tests/support/tauri-shell.mjs`. Trên máy phát triển Windows: 10/10 đạt. CI không có TeX trên Windows nên chạy 3 bài.
+- `tests/desktop/tauri-cases.mjs`: mọi lệnh với giá trị lạ; liên kết ra ngoài; nạp lại trang; tắt cưỡng bức 20 lần sau khi lưu; yêu cầu đăng xuất của Windows (`WM_QUERYENDSESSION`); đóng hai lần; kho bị chương trình khác giữ; tài liệu 2.000 đoạn với emoji và chữ nhiều hệ; hủy biên dịch và đóng app lúc đang biên dịch; kho hỏng; nhật ký không chứa chữ của tài liệu. Đạt. Bài gõ theo cách UniKey gửi phím (xóa lùi rồi chèn chữ) chỉ chạy trên CI.
+- App Tauri bản 0.9.9 tự cập nhật lên bản đang phát hành trên cả hai hệ (`upgrade-win.mjs`, `update-mac.mjs`).
+
+Từ 0.11.0, `release.yml` phát hành bản Tauri và chạy bài cài đè lên bản cũ với đúng tệp sẽ phát hành. `electron/` và Go được giữ cho tới sau hai bản ổn định.
+
+Phần chưa là Rust, theo thiết kế: giao diện và trình soạn thảo (React, Tiptap, MathLive, CodeMirror, PDF.js), cùng phần đổi tài liệu ra LaTeX và Word ở `src/services` (giai đoạn 5 và 6, chưa làm). XeLaTeX, Pandoc và bộ đọc PDF là chương trình ngoài.
 
 ### 5. Xử lý tài liệu → Rust
 

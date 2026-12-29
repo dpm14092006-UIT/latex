@@ -18,6 +18,7 @@ use vietlatex_pdf::file;
 use crate::assistant::Assistant;
 use crate::{Result, accessibility, app, dialogs, import, links, log, pdf_window, window};
 
+const FAULT: &str = "Không thể xử lý yêu cầu.";
 const MAX_SAVED_PDF: usize = 75 << 20;
 
 struct Answer(Value, Bytes);
@@ -48,13 +49,23 @@ pub async fn call(webview: Webview, request: Request<'_>) -> Result<Response> {
     };
     let (name, input, body) = open(&message).ok_or("Yêu cầu không hợp lệ.")?;
     let handle = tauri::Manager::app_handle(&webview).clone();
-    let Answer(value, bytes) = answer(handle, &name, input, body).await?;
+    let Answer(value, bytes) =
+        settled(async move { answer(handle, &name, input, body).await }).await?;
     let header = value.to_string();
     let mut reply = Vec::with_capacity(4 + header.len() + bytes.len());
     reply.extend((header.len() as u32).to_le_bytes());
     reply.extend(header.as_bytes());
     reply.extend(&bytes);
     Ok(Response::new(reply))
+}
+
+/// The answer, also when a fault ends the work halfway: otherwise the page would
+/// wait forever.
+async fn settled<T: Send + 'static>(
+    work: impl Future<Output = Result<T>> + Send + 'static,
+) -> Result<T> {
+    let done = tauri::async_runtime::spawn(work).await;
+    done.unwrap_or_else(|_| Err(FAULT.into()))
 }
 
 fn open(message: &Bytes) -> Option<(String, Value, Bytes)> {
@@ -75,7 +86,7 @@ async fn on_disk<T: Send + 'static>(
 ) -> Result<T> {
     let handle = handle.clone();
     let done = spawn_blocking(move || work(app(&handle))).await;
-    done.map_err(|_| "Không thể xử lý yêu cầu.".into())
+    done.map_err(|_| FAULT.into())
 }
 
 async fn answer(handle: AppHandle, name: &str, input: Value, body: Bytes) -> Result<Answer> {
@@ -373,6 +384,23 @@ mod tests {
         ]
         .concat()
         .into()
+    }
+
+    #[tokio::test]
+    async fn a_fault_is_an_error_for_the_page() {
+        assert_eq!(settled(async { Ok(1) }).await, Ok(1));
+        assert_eq!(
+            settled(async { Err::<(), _>("a".into()) }).await,
+            Err("a".into())
+        );
+        let fault = async {
+            if FAULT.is_empty() {
+                Ok(())
+            } else {
+                panic!("a fault of the test")
+            }
+        };
+        assert_eq!(settled(fault).await, Err(FAULT.into()));
     }
 
     #[test]

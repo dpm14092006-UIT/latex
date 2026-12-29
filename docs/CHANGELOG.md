@@ -2,6 +2,15 @@
 
 Mới nhất ở trên. Workspace v1 được giữ qua mọi phiên bản dưới đây; nâng cấp không cần chuyển đổi tệp.
 
+## 0.11.0 — app viết lại phần lõi và vỏ bằng Rust
+
+- **App không còn dùng Electron.** Cửa sổ, lưu tài liệu, tạo PDF, Word, Gemini, Zotero và cập nhật chạy trong một chương trình Rust (Tauri), vẽ bằng WebView2 trên Windows và WebKit trên macOS. Giao diện và cách dùng giữ nguyên. Bộ cài Windows còn khoảng một phần tư, bộ cài macOS nhỏ hơn khoảng 30%.
+- **Tài liệu, lịch sử và lựa chọn được giữ nguyên.** Bản cũ và bản này dùng chung một nơi lưu.
+- **Cần nhập lại API key Gemini một lần.** Khóa cũ do Electron mã hóa nên bản này không đọc được.
+- Tạo PDF và lưu tài liệu không còn cần thư viện Visual C++ có sẵn trên Windows.
+- Lỗi bất ngờ khi xử lý một yêu cầu hiện thành thông báo, không làm trang chờ mãi.
+- Cửa sổ PDF riêng quay về trang 1 sau mỗi lần cập nhật.
+
 ## 0.10.0 — lịch sử phiên bản mới, PDF không mất ký tự, logo mới
 
 - **Logo mới.** Tờ mã LaTeX nằm sau trang in có chữ và biểu đồ; vẽ riêng cho cỡ nhỏ và cho macOS. Tạo lại bằng `node scripts/generate-app-icon.mjs`.

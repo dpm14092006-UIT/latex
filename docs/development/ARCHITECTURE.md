@@ -3,9 +3,12 @@
 ## Cấu trúc thư mục
 
 ```text
-rust/                     backend (backend/ là điểm vào, crates/ là các phần) và kho dữ liệu
+rust/
+  app/                    app được phát hành từ 0.11.0: cửa sổ Tauri, lệnh cho trang, cập nhật
+  crates/                 compile, store, net, pdf, platform: app gọi thẳng
+  backend/                tiến trình backend riêng cho bản Electron và chế độ web để phát triển
 backend/                  bản Go cũ, chỉ để đối chiếu
-electron/
+electron/                 vỏ của các bản tới 0.10.0
   main.cjs, preload.cjs   điểm vào của tiến trình desktop
   app/                    giao thức nội bộ, backend client, cập nhật, trợ năng, liên kết ngoài
   documents/              tệp và cửa sổ PDF, ảnh công thức
@@ -21,7 +24,7 @@ src/
                           review, workspace, exchange, editing
   styles/                 CSS
   workers/                Web Worker
-packaging/                mac/, win/, assets/, tex-sandbox/
+packaging/                tauri/ (bộ cài phát hành), mac/, win/, assets/, tex-sandbox/
 scripts/                  lệnh build, chạy và phát hành
 tests/
   unit/                   chia theo miền như services
@@ -63,7 +66,7 @@ CodeMirror / .tex / ZIP → source thủ công → nguồn được chọn
                                                  ↓
                              tài nguyên + ảnh + thư mục tạm
                                                  ↓
-                         Electron IPC → Rust / HTTP loopback → Rust
+                         lệnh Tauri → Rust (Electron cũ, web: HTTP loopback → Rust)
                                                  ↓
                            hàng đợi → XeLaTeX → BibTeX nếu cần
                                                  ↓

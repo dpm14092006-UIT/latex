@@ -12,7 +12,7 @@ Các gói trả phí trong ứng dụng của Google, OpenAI và Anthropic chỉ
 2. Dán key, bấm **Kiểm tra và lưu**. App gọi thử danh sách model để xác nhận key trước khi lưu.
 3. Mặc định chọn model Flash ổn định mới nhất; có thể đổi trong ô **Model**.
 
-Key được mã hóa bằng `safeStorage` của Electron (Keychain trên macOS, DPAPI trên Windows) và lưu tại `ai-v1.json` trong thư mục dữ liệu app. Giao diện không đọc lại được key. Key chỉ gửi trong header `x-goog-api-key` tới `generativelanguage.googleapis.com`, không nằm trong URL, và app không đi theo redirect. **Xóa API key** xóa tệp này.
+Từ 0.11.0, key nằm trong Keychain trên macOS; trên Windows nó được mã hóa bằng DPAPI trong `ai-key-v2.json`. Phải nhập lại key một lần sau khi lên bản này. Với bản Electron cũ: Key được mã hóa bằng `safeStorage` của Electron (Keychain trên macOS, DPAPI trên Windows) và lưu tại `ai-v1.json` trong thư mục dữ liệu app. Giao diện không đọc lại được key. Key chỉ gửi trong header `x-goog-api-key` tới `generativelanguage.googleapis.com`, không nằm trong URL, và app không đi theo redirect. **Xóa API key** xóa tệp này.
 
 Tệp chỉ giải mã được bằng tài khoản hệ điều hành đã tạo nó. Chuyển máy, đổi tài khoản, hoặc khôi phục sao lưu sang máy khác thì phải nhập lại key. Key không nằm trong gói `.vls` và không đi qua đồng bộ LAN.
 

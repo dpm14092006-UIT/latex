@@ -1,5 +1,7 @@
 // Installs the released version, the Tauri app over it, the Electron app of this
 // tree over that, and the Tauri app again; then removes it. The documents stay.
+// An older Tauri app also updates itself to what is released. The Electron app
+// and that older one take part only when they were built.
 // It uses the data folder and the registry of the user, so only for CI.
 /* global window */
 import assert from 'node:assert/strict'
@@ -13,6 +15,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { tellCi } from '../../tests/support/ci-error.mjs'
 import { launchTauri } from '../../tests/support/tauri-app.mjs'
+import { OLDER } from './older.mjs'
 
 if (process.platform !== 'win32' || process.env.CI !== 'true') throw new Error('Chỉ chạy trên máy Windows của CI: bài thử này cài và gỡ app thật.')
 const pkg = createRequire(import.meta.url)('../../package.json')
@@ -64,7 +67,7 @@ async function install(path, isTauri, version = pkg.version) {
   await close()
 }
 /** Checks what was written before and writes some more. */
-async function visit(before, add) {
+async function visit(before, add, leave) {
   const app = await launchTauri(profile, { program: join(folder(), `${name}.exe`), env: { VIETLATEX_DISABLE_UPDATE_CHECK: 'true' } })
   const { page } = app
   try {
@@ -75,8 +78,29 @@ async function visit(before, add) {
     await page.keyboard.type(add)
     const environment = await page.evaluate(() => window.desktopAPI.environment())
     assert.equal(environment.word.available, true, JSON.stringify(environment))
+    assert.equal(environment.version, entries()[0].DisplayVersion)
+    if (leave) await leave(app)
     await close()
   } finally { if (app.child.exitCode === null) app.child.kill() }
+}
+
+/** Presses the buttons of the app: check, download, install. It ends, and the new version starts. */
+async function updateItself({ page, exited, output }) {
+  // Machines of CI share an address, and GitHub limits how often one may ask.
+  const found = await until('tìm thấy bản phát hành', async () => {
+    const status = await page.evaluate(() => window.desktopAPI.updates.check())
+    console.log(status.status, status.version ?? status.error ?? '')
+    return status.status === 'available' ? status : wait(20_000)
+  }, 600)
+  assert.ok(found.canInstall && found.downloadable, JSON.stringify(found))
+  const ready = await page.evaluate(() => window.desktopAPI.updates.download())
+  assert.equal(ready.status, 'ready')
+  await page.evaluate(() => { void window.desktopAPI.updates.install() })
+  assert.equal(await exited, 0, output())
+  await until('cài bản mới', () => entries()[0]?.DisplayVersion === found.version, 180)
+  await until('mở bản mới', () => running().length, 60)
+  console.log(`App tự cập nhật từ ${OLDER} lên ${found.version}.`)
+  await wait(8000)
 }
 
 try {
@@ -89,16 +113,27 @@ try {
   const released = join(downloads, 'released.exe')
   await writeFile(released, new Uint8Array(bytes))
   const tauri = join(root, 'artifacts', 'tauri-package', file), electron = join(root, 'artifacts', 'win-package', file)
+  const older = join(root, 'artifacts', 'tauri-package', `Viet-Latex-Studio-${OLDER}-Setup.exe`)
 
   await install(released, false, '0.10.0')
   await visit('', 'Bản đã phát hành ế.')
   const place = folder()
   await install(tauri, true)
   await visit('Bản đã phát hành ế.', ' Tauri ộ.')
-  await install(electron, false)
-  await visit('Bản đã phát hành ế. Tauri ộ.', ' Quay lại ữ.')
-  await install(tauri, true)
-  await visit('Bản đã phát hành ế. Tauri ộ. Quay lại ữ.', '')
+  if (existsSync(electron)) {
+    await install(electron, false)
+    await visit('Bản đã phát hành ế. Tauri ộ.', ' Quay lại ữ.')
+    await install(tauri, true)
+    await visit('Bản đã phát hành ế. Tauri ộ. Quay lại ữ.', '')
+  } else console.log('Bỏ qua lượt quay lại Electron: chưa dựng.')
+  if (existsSync(older)) {
+    await install(older, true, OLDER)
+    await visit('Tauri ộ.', ' Tự cập nhật ự.', updateItself)
+    assert.notEqual(entries()[0].DisplayVersion, OLDER)
+    await visit('Tự cập nhật ự.', '')
+    await install(tauri, true)
+    await visit('Tự cập nhật ự.', '')
+  } else console.log('Bỏ qua lượt tự cập nhật: chưa dựng bản cũ hơn.')
   assert.equal(folder(), place, 'cùng một thư mục cài')
 
   const link = join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', `${name}.lnk`)

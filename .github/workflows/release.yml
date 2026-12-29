@@ -2,7 +2,8 @@ name: Release
 
 # Push a tag created by `npm run release:patch` (or minor/major). The published
 # DMG (macOS) and Setup.exe (Windows) with their .sha256 files are what installed
-# apps download through the in-app updater (electron/app/updater.cjs).
+# apps download through the in-app updater (rust/app/src/updates.rs, and
+# electron/app/updater.cjs in versions before 0.11.0).
 on:
   push:
     tags: ['v*.*.*']
@@ -46,12 +47,13 @@ jobs:
       - run: npm run lint
       - run: npm run test:rust
       - run: npm run test:unit
-      - name: Build universal DMG
+      - name: Build universal DMG of the Tauri app
         shell: bash
         run: |
           # One dropped connection must not cost a platform its installer.
           for attempt in 1 2 3; do npm run setup:pandoc && npm run setup:tex && break; sleep 20; done
-          npm run desktop:build:mac
+          npm run desktop:build:tauri
+          node packaging/mac/copy-mac-installer.cjs --tauri
         env:
           GITHUB_TOKEN: ${{ github.token }}
           CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
@@ -59,9 +61,10 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      - name: Verify installer checksum
+      - name: Install over older versions, then check the checksum
         shell: bash
         run: |
+          node packaging/tauri/upgrade-mac.mjs
           cd release-desktop/mac
           shasum -a 256 -c "Viet-Latex-Studio-$VERSION-universal.dmg.sha256"
           mv manifest.json manifest-mac.json
@@ -91,16 +94,18 @@ jobs:
       - run: npm run lint
       - run: npm run test:rust
       - run: npm run test:updater
-      - name: Build Windows installer
+      - name: Build the Windows installer of the Tauri app
         shell: bash
         run: |
           for attempt in 1 2 3; do npm run setup:pandoc:win && break; sleep 20; done
-          npm run desktop:build:win
+          npm run desktop:build:tauri
+          node packaging/win/copy-win-installer.cjs --tauri
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      - name: Verify installer checksum
+      - name: Install over older versions, then check the checksum
         shell: bash
         run: |
+          node packaging/tauri/upgrade-win.mjs
           cd release-desktop/win
           sha256sum -c "Viet-Latex-Studio-$VERSION-Setup.exe.sha256"
           mv manifest.json manifest-win.json

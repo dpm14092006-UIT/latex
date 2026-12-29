@@ -64,7 +64,7 @@ try {
   await manager.getByRole('button', { name: 'Kiểm tra và lưu' }).click()
   await manager.getByText('Đã kết nối Gemini.').waitFor()
   assert.equal(await manager.getByLabel('Model').inputValue(), 'models/gemini-2.5-flash')
-  const stored = await readFile(join(userData, 'ai-v1.json'), 'utf8')
+  const stored = await readFile(join(userData, process.env.VIETLATEX_TEST_SHELL === 'tauri' ? 'ai-key-v2.json' : 'ai-v1.json'), 'utf8')
   assert.ok(!stored.includes(KEY), 'the key is stored encrypted')
   if (show) await page.screenshot({ path: join(output, 'settings.png') })
   await manager.getByRole('button', { name: 'Đóng' }).first().click()

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
 import { primaryKey } from '../support/platform-keys.mjs'
+import { isAppPage } from '../support/app-page.mjs'
 import { openMenu } from '../support/sheet-ui.mjs'
 
 const userData = await mkdtemp(join(tmpdir(), 'vietlatex-e2e-'))
@@ -38,7 +39,7 @@ async function rendererWindow() {
   // instead of accepting the first transient target from Electron.
   const deadline = Date.now() + 45_000
   while (Date.now() < deadline) {
-    const page = app.windows().find(page => !page.isClosed() && /^(?:vietlatex:|http:\/\/127\.0\.0\.1:)/.test(page.url()))
+    const page = app.windows().find(page => !page.isClosed() && (isAppPage(page) || page.url().startsWith('http://127.0.0.1:')))
     if (page) return page
     if (app.process().exitCode !== null) throw new Error(`Electron exited before its renderer was ready (${app.process().exitCode}).`)
     await new Promise(resolve => setTimeout(resolve, 50))
@@ -70,7 +71,7 @@ try {
   const runningVersion = await app.evaluate(({ app }) => app.getVersion())
   assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle()), `VietLaTeX Studio ${runningVersion}`)
   page.on('pageerror', error => errors.push(error.message))
-  if (process.env.VIETLATEX_TEST_PACKAGED_RENDERER === 'true') assert.equal(new URL(page.url()).protocol, 'vietlatex:')
+  if (process.env.VIETLATEX_TEST_PACKAGED_RENDERER === 'true') assert.ok(isAppPage(page), page.url())
   await page.getByTestId('doc-title').waitFor({ timeout: 30_000 })
   if (process.platform === 'darwin') {
     assert.equal(await page.evaluate(() => window.desktopAPI.platform), 'darwin')

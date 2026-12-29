@@ -5,7 +5,7 @@ const { createReadStream } = require('node:fs')
 const { execFileSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const { join } = require('node:path')
-const config = require('./electron-builder.config.cjs')
+const config = require(process.argv.includes('--tauri') ? '../tauri/electron-builder.config.cjs' : './electron-builder.config.cjs')
 const pkg = require('../../package.json')
 
 async function main() {

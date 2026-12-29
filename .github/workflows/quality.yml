@@ -130,7 +130,7 @@ jobs:
             release-desktop/mac/*.dmg
             release-desktop/mac/*.dmg.sha256
 
-  # The Tauri app, which is not released yet, with real keys and the Telex keyboard.
+  # The Tauri app with real keys and the Telex keyboard.
   macos-tauri:
     runs-on: macos-26-intel
     timeout-minutes: 40
