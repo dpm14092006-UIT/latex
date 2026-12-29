@@ -17,9 +17,9 @@ async function freePort() {
 }
 
 /** Starts the app of rust/app with its own data folder and connects to its page (Windows only). */
-export async function launchTauri(profile, { env = {}, program = appProgram } = {}) {
+export async function launchTauri(profile, { env = {}, program = appProgram, port } = {}) {
   if (!existsSync(program)) throw new Error(`Build the app first: cargo build -p vietlatex-app (${program})`)
-  const port = await freePort()
+  port ??= await freePort()
   const started = performance.now()
   // The Electron app takes the port as an argument.
   const child = spawn(program, [`--remote-debugging-port=${port}`], {

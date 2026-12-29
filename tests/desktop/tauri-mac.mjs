@@ -131,6 +131,10 @@ try {
   assert.match(await open('second', lines), /Plain keys\./)
   const swift = execFileSync('/usr/bin/swift', [join(root, 'tests/support/telex.swift')], { encoding: 'utf8' })
   console.log(swift.trim())
+  // The input method starts with its first key and may hand that one over late.
+  await type('x')
+  events('key code 51')
+  await wait(1000)
   await type('Tieengs Vieetj cos daaus, dduwowngf ddi.')
   execFileSync('/usr/sbin/screencapture', ['-x', join(artifacts, 'telex.png')])
   // Quit, as in the menu.
