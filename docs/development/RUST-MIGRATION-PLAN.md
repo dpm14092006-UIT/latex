@@ -274,7 +274,7 @@ Khác bản Electron: phải nhập lại khóa Gemini; cửa sổ PDF về tran
 
 `npm run test:tauri:mac` chạy trên máy macOS 26 Intel của CI. Playwright không vào được WKWebView, nên bản debug nạp một script thử (`VIETLATEX_TEST_SCRIPT`) và trả kết quả qua đường lưu tệp của app. Đã đạt: biên dịch, Pandoc, ảnh, cửa sổ PDF, `crypto.subtle`, clipboard có mặt, lưu khi nhận SIGTERM và khi bấm Cmd+Q, mở lại còn chữ và lựa chọn.
 
-Bộ gõ Telex có sẵn của macOS, phím thật qua System Events: "Tiếng Việt có dấu, đường đi." ra đúng. Dò thêm 60 lượt "Tiếng Việt" (đầu đoạn, giữa đoạn, tiêu đề, sau Enter, gõ nhanh 15 ms, trang bận 150 ms sau mỗi phím, ngay sau khi mở app): 59 đúng. Lượt sai là lần gõ đầu tiên sau khi máy vừa bật bộ gõ; trang không nhận được chữ "T" ở phím đầu, bộ gõ trả nó về muộn. Bài thử vì thế gõ mồi một phím. Chưa thử VNI, và OpenKey, EVKey trên macOS.
+Bộ gõ Telex có sẵn của macOS, phím thật qua System Events: "Tiếng Việt có dấu, đường đi." ra đúng. Dò thêm 31 lượt "Tiếng Việt" trong trình soạn thảo (đầu đoạn, giữa đoạn, tiêu đề, sau Enter, gõ nhanh 15 ms, trang bận 150 ms sau mỗi phím, ngay sau khi mở app): 30 đúng. Lượt sai là lần gõ đầu tiên sau khi máy vừa bật bộ gõ; trang không nhận được chữ "T" ở phím đầu, bộ gõ trả nó về muộn. Bài thử vì thế gõ mồi một phím. Chưa thử VNI, và OpenKey, EVKey trên macOS.
 
 ### 4. Phát hành bản Tauri cho máy đang dùng
 
