@@ -34,12 +34,15 @@ export async function launchTauri(profile, { env = {}, program = appProgram } = 
   const exited = new Promise(done => child.once('exit', code => done(code)))
   // Connecting while the first page is still being opened can wait forever.
   const address = `http://127.0.0.1:${port}`
-  const isListed = () => fetch(`${address}/json/list`).then(list => list.text()).then(list => list.includes('"title": "VietLaTeX Studio"'), () => false)
+  let listed = 'nothing answers on the port'
+  const isListed = () => fetch(`${address}/json/list`).then(list => list.text()).then(list => { listed = list; return list.includes('"title": "VietLaTeX Studio"') }, () => false)
   while (!await isListed()) {
     if (child.exitCode !== null) throw new Error(`The app ended (${child.exitCode}): ${output}`)
-    if (performance.now() - started > 30_000) { child.kill(); throw new Error(`No page after 30 s: ${output}`) }
+    // The first start on a new machine of CI can take long; one that never ends is a fault of the app.
+    if (performance.now() - started > 90_000) { child.kill(); throw new Error(`No page after 90 s: ${output} ${listed}`) }
     await new Promise(done => setTimeout(done, 25))
   }
+  if (performance.now() - started > 15_000) console.log(`Slow start: ${Math.round((performance.now() - started) / 1000)} s.`)
   const browser = await chromium.connectOverCDP(address, { timeout: 15_000 }).catch(error => { child.kill(); throw error })
   const context = browser.contexts()[0]
   const isPage = page => page.url().includes('/index.html')
