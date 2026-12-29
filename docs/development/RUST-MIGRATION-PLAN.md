@@ -1,6 +1,6 @@
 # Kế hoạch chuyển hệ thống sang Rust
 
-Ngày lập: 25/12/2026, trên commit `f670eac`. Nghiên cứu bổ sung cùng ngày trên commit `429c921`. Trạng thái ngày 28/12/2026: **giai đoạn 1 đã đủ chức năng và khớp bản Go trên Windows**, app và bộ cài đã dùng bản Rust, còn kiểm trên macOS; số liệu và chỗ chưa kiểm ở [danh sách test](RUST-TEST-PLAN.md). Kho dữ liệu của giai đoạn 2 đã chạy trong app, xem [DATA-ARCHITECTURE-PLAN](DATA-ARCHITECTURE-PLAN.md). App Tauri ở `rust/app` đã chạy đủ chức năng trên Windows, chưa phát hành; xem [kết quả giai đoạn 3](#kết-quả-trên-windows-28122026).
+Ngày lập: 25/12/2026, trên commit `f670eac`. Nghiên cứu bổ sung cùng ngày trên commit `429c921`. Trạng thái ngày 28/12/2026: **giai đoạn 1 đã đủ chức năng và khớp bản Go trên Windows**, app và bộ cài đã dùng bản Rust, còn kiểm trên macOS; số liệu và chỗ chưa kiểm ở [danh sách test](RUST-TEST-PLAN.md). Kho dữ liệu của giai đoạn 2 đã chạy trong app, xem [DATA-ARCHITECTURE-PLAN](DATA-ARCHITECTURE-PLAN.md). App Tauri ở `rust/app` chạy trên Windows và macOS Intel, đã có bộ cài để thử, chưa phát hành; xem [kết quả giai đoạn 3](#kết-quả-trên-windows-28122026) và [giai đoạn 4](#kết-quả-bộ-cài-29122026).
 
 Chủ dự án đã yêu cầu (25/12/2026): làm trên nhánh `nghiên-cứu-rust` (đã gộp vào `xây-dựng-database` ngày 28/12/2026), tách từng phần kèm test thật kỹ rồi đưa dần lên `main`, còn app đang dùng vẫn chạy Go. Danh sách test từng function: [RUST-TEST-PLAN](RUST-TEST-PLAN.md).
 
@@ -265,11 +265,16 @@ Khi rà thiết kế đã sửa: sau khi trang sập và được nạp lại, a
 Chưa kiểm:
 
 - Gõ Telex và VNI bằng UniKey, EVKey; đăng xuất Windows thật; NVDA.
-- Toàn bộ macOS: mã mới chỉ qua `clippy` cho `aarch64-apple-darwin`, chưa chạy lần nào.
-- Bộ cài (giai đoạn 4), và cài một bản cập nhật thật.
+- macOS trên máy Apple Silicon thật, Dock, đăng xuất và VoiceOver.
 - Dùng thử với tài liệu thật một tuần.
 
 Khác bản Electron: phải nhập lại khóa Gemini; cửa sổ PDF về trang 1 sau mỗi lần cập nhật.
+
+#### Kết quả trên macOS, 29/12/2026
+
+`npm run test:tauri:mac` chạy trên máy macOS 26 Intel của CI. Playwright không vào được WKWebView, nên bản debug nạp một script thử (`VIETLATEX_TEST_SCRIPT`) và trả kết quả qua đường lưu tệp của app. Đã đạt: biên dịch, Pandoc, ảnh, cửa sổ PDF, `crypto.subtle`, clipboard có mặt, lưu khi nhận SIGTERM và khi bấm Cmd+Q, mở lại còn chữ và lựa chọn.
+
+Bộ gõ Telex có sẵn của macOS, phím thật qua System Events: "Tiếng Việt có dấu, đường đi." ra đúng. Dò thêm 60 lượt "Tiếng Việt" (đầu đoạn, giữa đoạn, tiêu đề, sau Enter, gõ nhanh 15 ms, trang bận 150 ms sau mỗi phím, ngay sau khi mở app): 59 đúng. Lượt sai là lần gõ đầu tiên sau khi máy vừa bật bộ gõ; trang không nhận được chữ "T" ở phím đầu, bộ gõ trả nó về muộn. Bài thử vì thế gõ mồi một phím. Chưa thử VNI, và OpenKey, EVKey trên macOS.
 
 ### 4. Phát hành bản Tauri cho máy đang dùng
 
@@ -286,6 +291,24 @@ Bản đã cài tự tìm bộ cài mới, nên bản Tauri phải khớp với 
 Nếu đổi tên app, giữ các tên kỹ thuật trên cho tới khi mọi máy qua được bản này.
 
 **Đạt khi:** nâng cấp thật từ bản Electron cuối lên Tauri và quay ngược lại đều giữ nguyên tài liệu, trên máy Windows sạch, máy có dữ liệu cũ, Mac Intel và Mac Apple Silicon. Phát hành dạng thử trước khi thành `latest`. Sau hai bản ổn định mới xóa `electron/` và Go.
+
+#### Kết quả bộ cài, 29/12/2026
+
+`npm run desktop:build:tauri` dựng thư mục app rồi đưa cho `electron-builder --prepackaged`, nên bộ cài dùng đúng mẫu NSIS và DMG của bản Electron: cùng tên, khóa registry, tham số và chương trình gỡ. Không cần mẫu riêng của Tauri. Bộ cài Windows kèm bộ tải nhỏ của WebView2, chỉ chạy khi máy chưa có.
+
+| | Tauri | Electron 0.10.0 đã phát hành |
+|---|---:|---:|
+| Bộ cài Windows | 36,3 MB | 144,5 MB |
+| Bộ cài macOS universal | 513 MB | 744 MB |
+
+`.github/workflows/tauri.yml` thử trên máy chưa từng cài app:
+
+- Windows: bản 0.10.0 đã phát hành → Tauri → Electron của nhánh này → Tauri → gỡ, bằng `/S --updated --force-run`. Mỗi lần: cùng thư mục, một mục gỡ cài, không sót tệp của bản trước, app tự mở lại, chữ đã gõ còn đủ. Gỡ app không xóa tài liệu.
+- macOS: chính bộ cập nhật của bản Electron (`electron/app/updater.cjs`) lấy app từ DMG và thay app cũ; app mới có chữ ký hợp lệ, đủ hai kiến trúc, mở được, ghi dữ liệu và thoát.
+
+Hai bộ cài thử tải được từ mục Artifacts của lượt chạy. `release.yml` vẫn phát hành bản Electron.
+
+Còn thiếu trước khi phát hành: máy Windows không có WebView2, máy Apple Silicon thật, macOS quay lại bản Electron, ký Developer ID (script dừng nếu có `CSC_LINK`), và các mục chưa kiểm của giai đoạn 3.
 
 ### 5. Xử lý tài liệu → Rust
 

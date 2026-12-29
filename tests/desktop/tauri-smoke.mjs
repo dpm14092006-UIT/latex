@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { tellCi } from '../support/ci-error.mjs'
 import { launchTauri } from '../support/tauri-app.mjs'
 import { savedWorkspace } from '../support/saved-workspace.mjs'
 
@@ -128,6 +129,7 @@ try {
   console.log('Tauri smoke passed: editing, pictures, files, the PDF window, closing, a refused save, a lost page and opening again.')
 } catch (error) {
   console.error(app?.output())
+  tellCi(error)
   throw error
 } finally {
   if (app?.child.exitCode === null) app.child.kill()

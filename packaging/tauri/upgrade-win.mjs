@@ -11,13 +11,14 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import { tellCi } from '../../tests/support/ci-error.mjs'
 import { launchTauri } from '../../tests/support/tauri-app.mjs'
 
 if (process.platform !== 'win32' || process.env.CI !== 'true') throw new Error('Chỉ chạy trên máy Windows của CI: bài thử này cài và gỡ app thật.')
 const pkg = createRequire(import.meta.url)('../../package.json')
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const name = pkg.build.productName, file = `Viet-Latex-Studio-${pkg.version}-Setup.exe`
-const profile = join(process.env.APPDATA, pkg.name), PORT = 9333
+const profile = join(process.env.APPDATA, pkg.name)
 const powershell = command => {
   const env = { ...process.env }
   delete env.PSModulePath
@@ -64,7 +65,7 @@ async function install(path, isTauri, version = pkg.version) {
 }
 /** Checks what was written before and writes some more. */
 async function visit(before, add) {
-  const app = await launchTauri(profile, { port: PORT, program: join(folder(), `${name}.exe`), env: { VIETLATEX_DISABLE_UPDATE_CHECK: 'true' } })
+  const app = await launchTauri(profile, { program: join(folder(), `${name}.exe`), env: { VIETLATEX_DISABLE_UPDATE_CHECK: 'true' } })
   const { page } = app
   try {
     const editor = page.locator('.tiptap')
@@ -80,8 +81,6 @@ async function visit(before, add) {
 
 try {
   assert.ok(!existsSync(profile) && !entries().length, 'máy thử phải chưa từng cài app')
-  // With the rights of an administrator, which CI has, WebView2 takes the port only from a policy.
-  execFileSync('reg', ['add', 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments', '/v', `${name}.exe`, '/d', `--remote-debugging-port=${PORT}`, '/f'])
   const downloads = join(root, 'artifacts', 'released')
   await mkdir(downloads, { recursive: true })
   const from = `https://github.com/dpm14092006-UIT/latex/releases/download/v0.10.0/Viet-Latex-Studio-0.10.0-Setup.exe`
@@ -109,7 +108,6 @@ try {
   assert.ok(existsSync(profile), 'gỡ app không xóa tài liệu')
   console.log('Nâng cấp Windows đạt: bản đã phát hành → Tauri → Electron → Tauri → gỡ; tài liệu còn nguyên.')
 } catch (error) {
-  // Readable without signing in to GitHub.
-  console.log(`::error::${String(error?.stack ?? error).replaceAll('%', '%25').replaceAll('\r', '').replaceAll('\n', '%0A').slice(0, 3000)}`)
+  tellCi(error)
   throw error
 }

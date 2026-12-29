@@ -462,7 +462,7 @@ Tệp `electron/integrations/`, `electron/app/updater.cjs`.
 
 Tệp `main.cjs`, `preload.cjs`, `electron/app/`, `electron/platform/`. Chỉ làm sau khi bản thử Tauri đạt.
 
-Ngày 28/12/2026: `rust/app` có 18 test đơn vị và hai test desktop trên Windows (`npm run test:tauri`). Phạm vi đã kiểm và chưa kiểm ở [kế hoạch chuyển](RUST-MIGRATION-PLAN.md#kết-quả-trên-windows-28122026).
+Ngày 29/12/2026: `rust/app` có 18 test đơn vị, hai test desktop trên Windows (`npm run test:tauri`), một trên macOS (`npm run test:tauri:mac`) và hai bài thử cài đặt trên CI (`packaging/tauri/upgrade-*.mjs`). Phạm vi đã kiểm và chưa kiểm ở [kế hoạch chuyển](RUST-MIGRATION-PLAN.md#kết-quả-trên-windows-28122026).
 
 | Function | Tình huống phải kiểm | Loại |
 |---|---|---|

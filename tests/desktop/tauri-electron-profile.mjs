@@ -5,6 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron } from 'playwright'
+import { tellCi } from '../support/ci-error.mjs'
 import { launchTauri } from '../support/tauri-app.mjs'
 
 const profile = await mkdtemp(join(tmpdir(), 'vietlatex-both-'))
@@ -53,6 +54,9 @@ try {
   assert.equal(second.choice, 'Lựa chọn cũ', 'choices in the storage of Electron are taken over')
   assert.ok(third.backups.length >= 2 && first.backups.every(id => third.backups.includes(id)), 'both see the same history')
   console.log('Tauri and Electron share one data folder: documents, history and choices pass both ways.')
+} catch (error) {
+  tellCi(error)
+  throw error
 } finally {
   await rm(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 })
 }

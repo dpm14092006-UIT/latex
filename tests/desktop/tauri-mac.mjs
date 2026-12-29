@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import { tellCi } from '../support/ci-error.mjs'
 
 if (process.platform !== 'darwin') throw new Error('This test is for macOS.')
 const root = fileURLToPath(new URL('../..', import.meta.url))
@@ -153,8 +154,7 @@ try {
   console.log('Tauri on macOS passed: TeX, Pandoc, pictures, the PDF window, Telex, saving at the end and opening again.')
 } catch (error) {
   console.error(app?.output())
-  // Readable without signing in to GitHub.
-  if (process.env.CI) console.log(`::error::${String(error?.message ?? error).replaceAll('%', '%25').replaceAll('\n', '%0A').slice(0, 3000)}`)
+  tellCi(error)
   try { execFileSync('/usr/sbin/screencapture', ['-x', join(artifacts, 'failure.png')]) } catch { /* no screen */ }
   throw error
 } finally {

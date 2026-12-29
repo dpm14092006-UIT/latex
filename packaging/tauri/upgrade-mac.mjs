@@ -11,6 +11,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import { tellCi } from '../../tests/support/ci-error.mjs'
 
 if (process.platform !== 'darwin' || process.env.CI !== 'true') throw new Error('Chỉ chạy trên máy macOS của CI: bài thử này mở app bằng hồ sơ thật.')
 const require = createRequire(import.meta.url)
@@ -80,7 +81,6 @@ try {
   assert.deepEqual(readdirSync(applications), [`${name}.app`], 'không còn bản tạm')
   console.log('Cập nhật macOS đạt: bộ cập nhật Electron thay app bằng bản Tauri, app mới mở, ghi dữ liệu và thoát.')
 } catch (error) {
-  // Readable without signing in to GitHub.
-  console.log(`::error::${String(error?.stack ?? error).replaceAll('%', '%25').replaceAll('\n', '%0A').slice(0, 3000)}`)
+  tellCi(error)
   throw error
 }
