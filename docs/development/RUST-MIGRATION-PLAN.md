@@ -325,6 +325,8 @@ Kiểm thử thêm:
 
 Cả 8 mục CI của `d3c3dc3` đạt.
 
+Đo lại vỏ ngày 29/12/2026 bằng `tauri-electron-bench.mjs` (trung vị, Tauri / Electron): 400 đoạn, 3 lượt: mở 1.347 / 1.312 ms, gõ một chữ 10,4 / 9 ms, bộ nhớ riêng 372 / 371 MiB. 1.000 đoạn, 2 lượt: mở 1.823 / 1.964 ms, gõ 13 / 13,9 ms, 499 / 498 MiB. Hai vỏ ngang nhau.
+
 Từ 0.11.0, `release.yml` phát hành bản Tauri và chạy bài cài đè lên bản cũ với đúng tệp sẽ phát hành. `electron/` và Go được giữ cho tới sau hai bản ổn định.
 
 Phần chưa là Rust, theo thiết kế: giao diện và trình soạn thảo (React, Tiptap, MathLive, CodeMirror, PDF.js), cùng phần đổi tài liệu ra LaTeX và Word ở `src/services` (giai đoạn 5 và 6, chưa làm). XeLaTeX, Pandoc và bộ đọc PDF là chương trình ngoài.

@@ -1,6 +1,6 @@
 # Kế hoạch kiểm thử bản Rust
 
-Ngày lập: 25/12/2026. Cập nhật 28/12/2026. Trạng thái: **P1 và phần hàng đợi của P3 đạt trên Windows và macOS Intel. P2, phần còn lại của P3 và P4–P9 đạt trên Windows. P11 và P12 xong một phần, P13 chưa bắt đầu.** P10 theo dõi trong [DATA-ARCHITECTURE-PLAN](DATA-ARCHITECTURE-PLAN.md). Bản gộp ngày 28/12/2026 chưa chạy trên macOS. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md).
+Ngày lập: 25/12/2026. Cập nhật 29/12/2026. Trạng thái: **P1–P13 đã có trong app và chạy trên CI Windows và macOS Intel; phần cần máy hoặc người thật còn lại ghi ở cuối trang và trong RUST-MIGRATION-PLAN.** P10 theo dõi trong [DATA-ARCHITECTURE-PLAN](DATA-ARCHITECTURE-PLAN.md). Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md).
 
 ## Cách đưa từng phần lên `main`
 
@@ -124,7 +124,7 @@ Lần đo đầu, Rust lưu 50 MB mất 247 ms: Windows ghi một khối lớn c
 - Phần chạy tiến trình có thêm kiểu chờ lâu miễn là còn in ra chữ (`Running::follow`), kèm 3 test.
 - Test bắt được hai lỗi khi viết, đã sửa: chờ mãi sau khi chương trình kết thúc, và sập khi kết quả là một mảng JSON.
 
-**Chưa làm:** điều khiển cửa sổ PDF (P13). Chưa cài và chạy MinerU thật bằng bản Rust vì phải tải khoảng 1 GB.
+Điều khiển cửa sổ PDF đã làm ở P13. Chưa cài và chạy MinerU thật bằng bản Rust vì phải tải khoảng 1 GB.
 
 ### P12: Zotero, Gemini, bản cập nhật (một phần)
 
@@ -145,7 +145,7 @@ Tải và kiểm tra bộ cài 300 MB từ máy chủ trên cùng máy (trung v�
 - Câu trả lời của Gemini bị đứt giữa chừng được báo là lỗi mạng, không phải "không trả về kết quả". Câu trả lời dài quá 16 MB bị từ chối.
 - Dữ liệu JSON có nửa ký tự (nửa biểu tượng cảm xúc) hoặc lồng quá 128 lớp bị coi là không hợp lệ.
 
-**Chưa làm:** kho khóa của hệ điều hành (cần chọn cách chuyển khóa cũ), lịch tự kiểm tra và tệp cài đặt của bộ cập nhật, bước cài và thay app. Các phần này gắn với khung cửa sổ (P13). App hiện dùng proxy của Windows và macOS khi gọi Gemini và GitHub; `reqwest` ở đây mới đọc proxy từ biến môi trường, nên phải bật `system-proxy` khi ghép. Chưa thử với Zotero, Gemini và GitHub thật.
+Phần gắn với khung cửa sổ đã làm ở `rust/app`: lưu khóa (`key.rs`; khóa Gemini cũ phải nhập lại), lịch tự kiểm tra, cài và thay app (`updates.rs`, `updates_mac.rs`), proxy của hệ điều hành (`system-proxy`). Tự cập nhật đã thử với GitHub thật trên CI; chưa thử với Zotero và Gemini thật.
 
 P10 (lưu dữ liệu) nằm trong `crates/store`; kết quả ở [DATA-ARCHITECTURE-PLAN](DATA-ARCHITECTURE-PLAN.md).
 
