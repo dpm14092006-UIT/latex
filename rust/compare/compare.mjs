@@ -288,7 +288,8 @@ function synctex() {
   if (random(12)) return whole
   const cut = whole.subarray(0, random(whole.length))
   // Go believes a unit or offset that breaks off, Rust does not.
-  return cut.length > 18 && /(?:^|\n)[UY][^\n]*$/.test(gunzipSync(cut, { finishFlush: constants.Z_SYNC_FLUSH }).toString('latin1')) ? whole : cut
+  // The end of a page counts for Rust also as the very last byte that can be unpacked, which Go does not get.
+  return cut.length > 18 && /(?:^|\n)[UY}][^\n]*$/.test(gunzipSync(cut, { finishFlush: constants.Z_SYNC_FLUSH }).toString('latin1')) ? whole : cut
 }
 
 /** A document and a log that names its lines, separated with a zero byte. */

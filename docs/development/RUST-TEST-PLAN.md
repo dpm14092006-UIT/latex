@@ -63,7 +63,10 @@ Gồm cả `runCommand`, `runCommandWithLimit`, `Write`, `joinOutput` chuyển t
 - Mục lớn hơn cả kho thì chỉ bỏ mục đó. Go giữ bản cũ của cùng khóa trong cache PDF, và làm trống cả kho vị trí dòng.
 - SyncTeX có số vô lý (số dòng quá 32 bit, tọa độ quá 64 bit, đơn vị vô cực): bỏ riêng bản ghi đó. Go có thể mất toàn bộ vị trí. XeLaTeX không tạo ra số như vậy.
 - Tệp SyncTeX bị cắt giữa dòng `Unit` hoặc `Y Offset`: bỏ dòng đó. Go đọc phần số còn lại nên có thể đặt sai vị trí mọi dòng.
+- Tệp SyncTeX bị cắt cụt: Rust đọc được tới byte cuối giải nén được, Go có thể thiếu byte đó. Nếu byte ấy là dấu đóng trang thì Rust giữ được thêm vị trí của trang đó.
 - Sau khi máy ngủ dậy chỉ đo bộ nhớ một lần.
+
+**Lỗi tìm thấy ngày 29/12/2026** nhờ CI đổi bộ ngẫu nhiên theo số lần chạy: gói Word hỏng mà mục cuối khai ghi chú dài trùm lên bản ghi kết thúc thì Rust vẫn kiểm tra tiếp, có thể nhận gói đó; Go từ chối. Đã sửa ở `archive.rs`, có test riêng. Sau khi sửa: 0 khác biệt trên 22 bộ ngẫu nhiên (15–36). Một lượt chạy của bộ 26 dừng giữa chừng không rõ lý do khi bốn bộ chạy cùng lúc; chạy lại hai lần đều đạt.
 
 ### P5, P6 và P7: tìm TeX, biên dịch, XeLaTeX chờ sẵn
 

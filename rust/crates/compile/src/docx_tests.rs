@@ -234,6 +234,16 @@ fn limits_files_and_sizes() {
 }
 
 #[test]
+fn refuses_an_entry_that_covers_the_end_record() {
+    let mut archive = zip(&[file("a", b"x")]);
+    let entry = archive.len() - 22 - 47;
+    assert!(archive[entry..].starts_with(b"PK\x01\x02"));
+    // Its comment is as long as the end record, so nothing follows it.
+    archive[entry + 32] = 22;
+    assert_eq!(check(&archive), Err(INVALID));
+}
+
+#[test]
 fn stops_while_unpacking() {
     let archive = zip(&[file("a", &vec![0; 8 << 20])]);
     let pieces = std::cell::Cell::new(0);

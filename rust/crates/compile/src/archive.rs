@@ -199,11 +199,14 @@ fn zip64_end(archive: &[u8], end: usize) -> Option<Option<u64>> {
 enum Header {
     Entry(Entry, usize),
     Other,
-    /// The archive ends where the name should be.
+    /// The archive ends where an entry or its name should begin.
     Ended,
 }
 
 fn entry(from: &[u8]) -> Header {
+    if from.is_empty() {
+        return Header::Ended;
+    }
     if from.len() < HEADER || !from.starts_with(b"PK\x01\x02") {
         return Header::Other;
     }
