@@ -4,7 +4,7 @@ name: Tauri installers
 # had the app. They are for testing; releases still carry the Electron app.
 on:
   push:
-    paths: ['rust/**', 'packaging/**', 'electron/app/updater.cjs', 'tests/support/tauri-app.mjs', '.github/workflows/tauri.yml']
+    paths: ['rust/**', 'packaging/**', 'electron/app/updater.cjs', 'tests/support/**', '.github/workflows/tauri.yml']
   workflow_dispatch:
 
 permissions:
