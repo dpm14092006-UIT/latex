@@ -206,12 +206,13 @@ const cases = {
     // It takes the keyboard, so only where nobody works.
     if (process.env.CI !== 'true') return 'only on CI'
     await editor.fill('')
-    await editor.click()
+    // The mouse of Windows brings its keyboard to the page; a click of the test does not.
+    const at = await editor.evaluate(node => { const box = node.querySelector('p').getBoundingClientRect(); return [box.left + 20, box.top + box.height / 2].map(value => String(Math.round(value * window.devicePixelRatio))) })
     // Backspaces and new letters, as for the Telex "Tieesng Vieejt cos daaus, dduwowfng ddi."
     const steps = [[0, 'T'], [0, 'i'], [0, 'e'], [1, 'ê'], [1, 'ế'], [0, 'n'], [0, 'g'], [0, ' '], [0, 'V'], [0, 'i'], [0, 'e'], [1, 'ê'], [0, 't'], [2, 'ệt'], [0, ' '], [0, 'c'], [0, 'o'], [1, 'ó'], [0, ' '], [0, 'd'], [0, 'a'], [1, 'â'], [0, 'u'], [2, 'ấu'], [0, ','], [0, ' '], [0, 'd'], [1, 'đ'], [0, 'u'], [1, 'ư'], [0, 'o'], [1, 'ơ'], [0, 'n'], [0, 'g'], [3, 'ờng'], [0, ' '], [0, 'd'], [1, 'đ'], [0, 'i'], [0, '.']]
     const line = 'Tiếng Việt có dấu, đường đi.'
     for (let round = 0; round < 10; round++) {
-      tell('-Type', JSON.stringify(steps).replaceAll('"', '\\"'))
+      tell('-Type', JSON.stringify(steps).replaceAll('"', '\\"'), '-X', at[0], '-Y', at[1])
       await page.waitForTimeout(150)
       assert.equal(await editor.innerText(), line, `round ${round}`)
       await page.keyboard.press('Control+a')
