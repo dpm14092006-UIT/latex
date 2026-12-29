@@ -47,6 +47,14 @@ async function add(text) {
   await editor.press('Control+End')
   await page.keyboard.insertText(text)
 }
+// With the keys, as people do: just after a long document opens, the editor puts
+// its own selection back over the one `fill` makes.
+async function replaceAll(text) {
+  await editor.press('Control+a')
+  await page.keyboard.press('Delete')
+  assert.equal((await editor.innerText()).trim(), '', 'the page is empty')
+  if (text) await page.keyboard.insertText(text)
+}
 const isSaved = async text => {
   for (let i = 0; i < 100; i++) {
     const saved = await page.evaluate(async () => new TextDecoder().decode((await window.desktopAPI.loadWorkspace()).json))
@@ -160,7 +168,7 @@ const cases = {
   async 'a PDF is shown by an engine without the newest functions'() {
     const { compiler } = await page.evaluate(() => window.desktopAPI.environment())
     if (!compiler.available) return 'no TeX here'
-    await editor.fill('Trang in thử.')
+    await replaceAll('Trang in thử.')
     // Those of macOS 26.0.
     await page.addInitScript(() => {
       delete Map.prototype.getOrInsertComputed
@@ -205,7 +213,7 @@ const cases = {
   async 'Vietnamese as UniKey types it'() {
     // It takes the keyboard, so only where nobody works.
     if (process.env.CI !== 'true') return 'only on CI'
-    await editor.fill('')
+    await replaceAll()
     // The mouse of Windows brings its keyboard to the page; a click of the test does not.
     const at = await editor.evaluate(node => { const box = node.querySelector('p').getBoundingClientRect(); return [box.left + 20, box.top + box.height / 2].map(value => String(Math.round(value * window.devicePixelRatio))) })
     // Backspaces and new letters, as for the Telex "Tieesng Vieejt cos daaus, dduwowfng ddi."
@@ -220,7 +228,7 @@ const cases = {
     }
   },
   async 'a damaged database gives way to the last good copy'() {
-    await editor.fill('Bản cuối cùng còn nguyên.')
+    await replaceAll('Bản cuối cùng còn nguyên.')
     await isSaved('Bản cuối cùng còn nguyên.')
     await close()
     await writeFile(database, 'không phải kho dữ liệu'.repeat(500))
