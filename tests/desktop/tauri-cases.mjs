@@ -212,7 +212,7 @@ const cases = {
     const steps = [[0, 'T'], [0, 'i'], [0, 'e'], [1, 'ê'], [1, 'ế'], [0, 'n'], [0, 'g'], [0, ' '], [0, 'V'], [0, 'i'], [0, 'e'], [1, 'ê'], [0, 't'], [2, 'ệt'], [0, ' '], [0, 'c'], [0, 'o'], [1, 'ó'], [0, ' '], [0, 'd'], [0, 'a'], [1, 'â'], [0, 'u'], [2, 'ấu'], [0, ','], [0, ' '], [0, 'd'], [1, 'đ'], [0, 'u'], [1, 'ư'], [0, 'o'], [1, 'ơ'], [0, 'n'], [0, 'g'], [3, 'ờng'], [0, ' '], [0, 'd'], [1, 'đ'], [0, 'i'], [0, '.']]
     const line = 'Tiếng Việt có dấu, đường đi.'
     for (let round = 0; round < 10; round++) {
-      tell('-Type', JSON.stringify(steps).replaceAll('"', '\\"'), '-X', at[0], '-Y', at[1])
+      tell('-Type', JSON.stringify(steps), '-X', at[0], '-Y', at[1])
       await page.waitForTimeout(150)
       assert.equal(await editor.innerText(), line, `round ${round}`)
       await page.keyboard.press('Control+a')

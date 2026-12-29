@@ -4,6 +4,7 @@
 #   -Type <json>           [[backspaces, text], ...] as UniKey sends them,
 #                         after a click of the mouse at -X, -Y inside the window
 param([int]$ProcessId, [string]$Message, [string]$Type, [int]$X, [int]$Y)
+$ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Runtime.InteropServices;
 public static class Win {

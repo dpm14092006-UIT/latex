@@ -49,9 +49,18 @@ try {
   await writeFile(file, script)
   const app = spawn(program, [], { stdio: 'inherit', env: { ...process.env, VIETLATEX_USER_DATA: profile, VIETLATEX_TEST_SCRIPT: file, VIETLATEX_TEST_SAVE_FOLDER: saves, VIETLATEX_DISABLE_UPDATE_CHECK: 'true' } })
   const steps = async () => Promise.all((await readdir(saves)).sort((a, b) => parseInt(a.slice(5)) - parseInt(b.slice(5))).map(step => readFile(join(saves, step), 'utf8')))
-  const code = await Promise.race([new Promise(done => app.once('exit', done)), wait(20 * 60_000, 'still open', { ref: false })])
-  console.log((await steps()).join('\n'))
-  assert.equal(code, 0)
+  let code
+  app.once('exit', (number, signal) => { code = number ?? signal })
+  const started = Date.now()
+  let told = []
+  while (code === undefined && Date.now() - started < 25 * 60_000 && !told.some(step => step.startsWith('failed'))) {
+    await wait(2000)
+    const all = await steps()
+    for (const step of all.slice(told.length)) console.log(Math.round((Date.now() - started) / 1000), step)
+    told = all
+  }
+  if (code !== 0) app.kill()
+  assert.equal(code, 0, `the app did not end by itself: ${told.map(step => step.slice(0, 400)).join('\n')}`)
   let running
   for (let i = 0; i < 240 && !running; i++) {
     await wait(500)
