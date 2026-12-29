@@ -2,6 +2,10 @@
 
 Mới nhất ở trên. Workspace v1 được giữ qua mọi phiên bản dưới đây; nâng cấp không cần chuyển đổi tệp.
 
+## 0.11.1 — bộ cài cho macOS
+
+- Có bộ cài macOS. Bản 0.11.0 chỉ phát hành được cho Windows vì một bài kiểm thử hỏng trên máy dựng bản macOS. App giống bản 0.11.0.
+
 ## 0.11.0 — app viết lại phần lõi và vỏ bằng Rust
 
 - **App không còn dùng Electron.** Cửa sổ, lưu tài liệu, tạo PDF, Word, Gemini, Zotero và cập nhật chạy trong một chương trình Rust (Tauri), vẽ bằng WebView2 trên Windows và WebKit trên macOS. Giao diện và cách dùng giữ nguyên. Bộ cài Windows còn khoảng một phần tư, bộ cài macOS nhỏ hơn khoảng 30%.

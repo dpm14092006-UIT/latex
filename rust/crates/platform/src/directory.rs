@@ -65,7 +65,8 @@ mod tests {
         let started = Instant::now();
         remove(&root.path().join("missing")).unwrap();
         remove(&root.path().join("missing/inside")).unwrap();
-        assert!(started.elapsed() < Duration::from_millis(25));
+        // Trying again would take 775 ms for each.
+        assert!(started.elapsed() < Duration::from_millis(700));
         let file = root.path().join("file");
         fs::write(&file, "x").unwrap();
         remove(&file).unwrap();

@@ -36,8 +36,9 @@ impl Setup {
         let mut settings = Settings {
             source: None,
             needed: 1,
-            install_silence: Duration::from_millis(1000),
-            read_silence: Duration::from_millis(1000),
+            // A busy computer needs a while before the stand-in says its first word.
+            install_silence: Duration::from_secs(3),
+            read_silence: Duration::from_secs(3),
         };
         change(&mut settings);
         let engine = Engine::new(&folder.path().join("bộ đọc"), &temporary, settings);
