@@ -96,6 +96,16 @@ test('a separately formatted table caption stays editable in IEEE source', async
   }
 })
 
+test('editing a fitted IEEE equation restores the two expressions and the original tag', async () => {
+  const template = builtInDocumentTemplates.find(item => item.id === 'ieee-conference').source
+  const formula = 'a=\\frac{x}{z},\\qquad b=y\\tag{5}'
+  const { latex, sourceBlocks } = toLatex({ type: 'doc', content: [
+    p('Before'), { type: 'blockMath', attrs: { latex: formula } }, p('After'),
+  ] }, 'Math', template)
+  const { document } = await readLatexSource(latex.replace('b=y', 'b=w'), [], [], sourceBlocks)
+  assert.equal(find(document, 'blockMath')[0].attrs.latex, formula.replace('b=y', 'b=w'))
+})
+
 test('blocks inside a rewritten environment fall back to reading the whole source', async () => {
   const { latex, sourceBlocks } = toLatex({ type: 'doc', content: [p('Một.'), p('Hai.')] }, 'Tên')
   const moved = latex.replace('Một.\n\nHai.', 'Hai.\n\nMột. Thêm \\emph{nhấn}.')

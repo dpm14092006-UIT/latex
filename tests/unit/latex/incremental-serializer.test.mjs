@@ -114,6 +114,18 @@ test('editing another block does not reread unchanged prose text', () => {
   assert.deepEqual(actual, toLatex(after, 'Cache'))
 })
 
+test('two-column display fitting respects nested spacing, explicit tags and multiline math', () => {
+  const serialize = createLatexSerializer()
+  const template = builtInDocumentTemplates.find(item => item.id === 'ieee-journal').source
+  const formula = latex => ({ type: 'blockMath', attrs: { latex } })
+  const nested = formula('x=\\left(a,\\quad b\\right),\\qquad y=z\\tag{5}')
+  const aligned = formula('\\begin{aligned}a&=b\\\\c&=d\\end{aligned}')
+  const result = check(serialize, document([nested, aligned]), 'Math', template)
+  assert.ok(result.latex.includes('\\vietlatexfitmath{(5)}{x=\\left(a,\\quad b\\right),}{\\qquad}{ y=z}\\tag{5}'))
+  assert.ok(result.latex.includes('\n' + aligned.attrs.latex + '\n'))
+  check(serialize, document([aligned, nested]), 'Math', template, { numberedEquations: false })
+})
+
 test('raw TeX document controls and bibliography-math neighbors remain equivalent', () => {
   const serialize = createLatexSerializer()
   for (const latex of [String.raw`\end{document}`, String.raw`\hypersetup{colorlinks=true}`,

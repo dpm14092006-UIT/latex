@@ -3,6 +3,7 @@ import { normalizeTextColor } from '../document/RichTextFormats.js'
 import { tableNoteContent } from '../tables/TableNoteContent.js'
 import { textIn, inferredHeading, withoutPrefix } from '../document/DocumentHeadings.js'
 import { imageLatex } from './LatexImages.js'
+import { fitDisplayMath } from './DisplayMath.js'
 import { latexEscape } from './LatexPrimitives.js'
 import { renderLatexTable } from './LatexTables.js'
 import { imageSource } from '../workspace/StoredFiles.js'
@@ -140,8 +141,10 @@ export function nodeLatex(node, context = { images: [] }) {
     const latex = String(node.attrs?.latex || '').replace(/\r?\n(?:[\t ]*\r?\n)+/g, '\n').trim()
     if (!latex) return ''
     const label = safeLabel(node.attrs?.label)
-    if (context.settings?.numberedEquations || label) return `\\begin{equation}${label ? `\\label{${label}}` : ''}\n${latex}\n\\end{equation}\n`
-    return `\\[\n${latex}\n\\]`
+    const numbered = context.settings?.numberedEquations || label
+    const display = context.twoColumn ? fitDisplayMath(latex, numbered) : latex
+    if (numbered) return `\\begin{equation}${label ? `\\label{${label}}` : ''}\n${display}\n\\end{equation}\n`
+    return `\\[\n${display}\n\\]`
   }
   if (node.type === 'citation') {
     return citationPartsForLatex(node).map(part => citationPartLatex(part, node.attrs?.mode, context)).join('')

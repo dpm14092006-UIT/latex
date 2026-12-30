@@ -1,5 +1,11 @@
 # Kế hoạch triển khai toàn diện
 
+## Bản vá công thức 0.11.3
+
+- Kiểm tra trên bản sao tài liệu hai cột với 7 hình và 7 số công thức. Trước sửa hai công thức tràn 32,03 và 93,76 pt, một đường dẫn tràn 128,98 pt. Sau sửa XeLaTeX tạo 19 trang, không báo tràn khung, đủ 7 số. Khoảng cách nhỏ nhất từ công thức tới số là 13,7 pt.
+- Trong bản thảo, số công thức dài từng chồng 95,08 px, sau sửa cách ký hiệu cuối 16,33 px và cuộn được. Chromium kiểm tra cả công thức ngắn và dài. Đạt kiểm thử tọa độ PDF, đối chiếu bộ sinh tăng dần và sửa công thức qua Pandoc. Giữ nguyên môi trường toán nhiều dòng, mã riêng và giao diện.
+- Tag v0.11.2 đã đẩy và đang chờ máy chạy của GitHub tại thời điểm chuẩn bị v0.11.3. Phân biệt kết quả cục bộ với kết quả phát hành trên Actions.
+
 ## Bản vá PDF 0.11.2
 
 - Đã sửa tiêu đề cấp 3 trong IEEE Conference và Journal, gồm lệnh có sao và không sao. Kiểm tọa độ XeLaTeX với đoạn văn, danh sách, công thức, bảng, tiêu đề kế tiếp và hình. Trong mẫu đối chiếu hai cột, 23/24 tiêu đề bị nối dòng trước vá, sau vá cả 24 đứng riêng.

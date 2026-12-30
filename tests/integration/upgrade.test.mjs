@@ -504,6 +504,30 @@ test('the compiler rejects unresolved citation warnings instead of returning a P
   }
 })
 
+test('IEEE keeps both expressions and the tag within the column', async () => {
+  const template = builtInDocumentTemplates.find(item => item.id === 'ieee-conference').source
+  const formula = value => ({ type: 'blockMath', attrs: { latex: value } })
+  const url = 'https://example.org/' + 'long-hyphenated-report-title-'.repeat(5)
+  const { latex } = toLatex({ type: 'doc', content: [
+    formula('a=' + 'x+'.repeat(9) + '1234,\\qquad b=' + 'y+'.repeat(9) + '5678\\tag{5}'),
+    formula('c=' + 'z+'.repeat(22) + '9876'),
+    { type: 'paragraph', content: [{ ...text(url), marks: [{ type: 'link', attrs: { href: url } }] }] },
+  ] }, 'Survey', template, { numberedEquations: true })
+  const response = await backend.request('/api/compile', { method: 'POST', body: JSON.stringify({ latex, fresh: true, images: [] }) })
+  assert.equal(response.status, 200)
+  assert.doesNotMatch(response.headers.get('X-Vietlatex-Layout') || '', /:h:/)
+  const loading = getDocument({ data: new Uint8Array(await response.arrayBuffer()), useSystemFonts: true })
+  try {
+    const { items } = await (await (await loading.promise).getPage(1)).getTextContent()
+    const item = word => items.find(entry => entry.str.includes(word))
+    assert.ok(item('1234').transform[5] > item('5678').transform[5])
+    for (const word of ['1234', '5678', '(5)', '9876']) {
+      const part = item(word)
+      assert.ok(part.transform[4] + part.width < 306, word + ' stays in the left column')
+    }
+  } finally { await loading.destroy() }
+})
+
 test('real overfull table, image and equation warnings survive PDF cache hits', async () => {
   const latex = String.raw`\documentclass{article}
 \usepackage{graphicx}

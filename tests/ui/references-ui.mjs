@@ -116,6 +116,26 @@ try {
   await dialog.getByText('Không tìm thấy nhãn eq:nang-luong').waitFor()
   await dialog.getByRole('button', { name: 'Xóa tham chiếu' }).click()
   assert.equal(await references.count(), 0)
+
+  // KaTeX paints explicit tags itself. A long equation must scroll with its
+  // tag after the final symbol, while short equations remain centered.
+  await draft.evaluate(dom => dom.editor.commands.setContent({ type: 'doc', content: [
+    { type: 'blockMath', attrs: { latex: 'x=y\\tag{4}' } },
+    { type: 'blockMath', attrs: { latex: 'a+'.repeat(48) + 'z\\tag{5}' } },
+  ] }))
+  const equations = await draft.locator('[data-type="block-math"]').evaluateAll(async blocks => {
+    await blocks[0].ownerDocument.fonts.ready
+    return blocks.map(block => {
+      const bases = block.querySelectorAll('.katex-html > .katex-base')
+      const left = bases[0].getBoundingClientRect().left
+      const right = bases[bases.length - 1].getBoundingClientRect().right
+      const tag = block.querySelector('.katex-tag > .mord').getBoundingClientRect()
+      const box = block.getBoundingClientRect()
+      return { gap: tag.left - right, offset: (left + right - box.left - box.right) / 2, overflow: block.scrollWidth - block.clientWidth }
+    })
+  })
+  assert.ok(equations[1].overflow > 0 && equations[1].gap > 0, 'the number follows the overflowing equation')
+  assert.ok(equations[0].gap > 0 && Math.abs(equations[0].offset) < 1, 'short equations stay centered')
   assert.deepEqual(errors, [])
   console.log('Cross-references and footnotes passed.')
 } finally { await browser?.close(); await server.close() }

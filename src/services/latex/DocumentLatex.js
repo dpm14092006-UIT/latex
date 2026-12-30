@@ -11,6 +11,7 @@ import { withSymbolFallbacks } from './TextSymbols.js'
 import { editorImageAnchors } from './LatexImages.js'
 import { normalizeBibliographyMathNodes } from './DocumentMathNormalizer.js'
 import { incrementalLatex } from './IncrementalLatex.js'
+import { fitMathDefinition } from './DisplayMath.js'
 import { storedFilesRevision } from '../workspace/StoredFiles.js'
 import { tableCaptionParts, tableCaptionText } from '../tables/TableCaptions.js'
 
@@ -288,7 +289,11 @@ function serializeLatex(doc, title, templateSource, documentSettings, cache) {
   if (settings.abstractEnabled) {
     latex = latex.replace(/\\begin\{document\}/, () => `${abstractDefinition}\n\\begin{document}`)
   }
-  if (/\\(?:includegraphics|resizebox)\b/.test(inspect())) latex = ensureLatexPackage(latex, 'graphicx')
+  if (/\\(?:includegraphics|resizebox|vietlatexfitmath)\b/.test(inspect())) latex = ensureLatexPackage(latex, 'graphicx')
+  if (/\\vietlatexfitmath\{/u.test(inspect())) {
+    latex = ensureLatexPackage(latex, 'amsmath')
+    latex = ensureLatexDefinition(latex, 'vietlatexfitmath', fitMathDefinition)
+  }
   if (/\\(?:href|hyperlink|hypertarget|url|nolinkurl|ref|label|vietlatextablelabel|cite\w*)\b/.test(inspect())) {
     latex = ensureLatexPackage(latex, 'hyperref')
     if (!/\\hypersetup\s*\{[^}]*\b(?:pdfborder|colorlinks)\s*=/is.test(inspect())) {
@@ -297,6 +302,9 @@ function serializeLatex(doc, title, templateSource, documentSettings, cache) {
   }
   if (/\\nolinkurl\s*\{/.test(inspect())) {
     latex = ensureLatexPackage(latex, 'url')
+    // hyperref can load url before our own package declaration.
+    if (context.twoColumn) latex = latex.replace(/\\begin\{document\}/i,
+      '\\makeatletter\n\\g@addto@macro\\UrlBigBreaks{\\do\\-}\n\\makeatother\n\\begin{document}')
     if (!/\\urlstyle\s*\{/i.test(inspect())) latex = latex.replace(/\\begin\{document\}/i, '\\urlstyle{rm}\n\\begin{document}')
   }
   if (/\\(?:toprule|midrule|bottomrule)\b/.test(inspect())) latex = ensureLatexPackage(latex, 'booktabs')

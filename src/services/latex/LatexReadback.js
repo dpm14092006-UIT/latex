@@ -2,6 +2,8 @@
 // itself writes (longtable headers, merged cells, colours, page breaks), so
 // blocks the user did not touch keep their draft nodes and only the rest is
 // parsed, after the app's own constructs are put in a form Pandoc understands.
+import { fitMathDefinition } from './DisplayMath.js'
+
 export const HIGHLIGHT_LINK = 'vietlatex-highlight:'
 const keptMark = /^VIETLATEXKEPT(\d+)X$/u
 const blockStart = /(?:^|\n[ \t]*\n|\n%[^\n]*\n|\\\]|\\par\}|\\(?:end|begin)\{[^{}]*\}|\\(?:maketitle|newpage|endgroup|hrule|twocolumn)|VIETLATEXKEPT\d+X)\s*$/u
@@ -169,6 +171,10 @@ function readableCode(source) {
 /** Rewrites the app's own constructs into LaTeX that Pandoc reads without loss. */
 export function readableLatex(source, definitions) {
   let text = String(source).replace(/\r\n/gu, '\n')
+  if (text.includes(fitMathDefinition)) {
+    text = replaceCommand(text.replace(fitMathDefinition, ''), '\\vietlatexfitmath', 4,
+      (_reserve, left, gap, right) => left + gap + right)
+  }
   text = text.replace(definitions.abstract, '')
     .replace(definitions.highlight, () => `\\newcommand{\\vietlatexhl}[2]{\\href{${HIGHLIGHT_LINK}#1}{#2}}`)
     .replace(definitions.strike, () => '\\newcommand{\\vietlatexstrike}[1]{\\sout{#1}}')
