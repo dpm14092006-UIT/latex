@@ -28,9 +28,9 @@ Chạy ngày 26/12/2026 trên Windows 11, Rust 1.101.0, Go 1.26.12.
 | Độ phủ | 96,3% dòng, đo trước khi thêm 2 test kết nối cuối. Nhánh chưa phủ: không tạo được runtime, không ghi được stdout, hết handle khi nhận kết nối, dừng quá 10 giây, không có quyền mở tiến trình cha |
 | Chạy trên GitHub, Windows và macOS Intel | `fmt`, `clippy`, `cargo test`, bản phát hành và phần so với Go đều đạt trên cả hai máy ([lượt chạy](https://github.com/dpm14092006-UIT/latex/actions/runs/51821000489)). Cả lượt mang nhãn "cancelled" vì một lần đẩy nhánh sau đó đã thay nó khi đang ở bước quét lỗ hổng |
 
-P1 đã đủ điều kiện kỹ thuật để đề nghị đưa lên `main`; còn chờ chủ dự án đồng ý.
+Ngày 26/12, P1 đã đủ điều kiện kỹ thuật để đề nghị đưa lên main. Đến ngày 29/12, main đã có mã P1–P13.
 
-**Tệp Rust hiện có gì:** đủ mọi địa chỉ mà app gọi: biên dịch, vị trí dòng, Word, Markdown, LaTeX, DOI, thông tin TeX và Pandoc, sức khỏe, dừng. Chưa ghép vào app Electron và chưa chạy test trên macOS, nên app vẫn dùng bản Go.
+**Tệp Rust hiện có gì:** đủ mọi địa chỉ mà app gọi: biên dịch, vị trí dòng, Word, Markdown, LaTeX, DOI, thông tin TeX và Pandoc, sức khỏe, dừng. Đến 29/12, Electron dùng hai chương trình Rust do `scripts/build-backend.mjs` dựng. Tauri gọi trực tiếp các crate trong tiến trình app.
 
 ### P2: tiến trình, bộ nhớ, tìm và dọn tệp
 
@@ -465,7 +465,7 @@ Tệp `electron/integrations/`, `electron/app/updater.cjs`.
 
 **Đã làm** trong `rust/app` và phát hành từ 0.11.0; xem giai đoạn 4 trong RUST-MIGRATION-PLAN.md. Thay cho `main.cjs`, `preload.cjs`, `electron/app/`, `electron/platform/`.
 
-Ngày 29/12/2026: `rust/app` có 18 test đơn vị, hai test desktop trên Windows (`npm run test:tauri`), một trên macOS (`npm run test:tauri:mac`) và hai bài thử cài đặt trên CI (`packaging/tauri/upgrade-*.mjs`). Phạm vi đã kiểm và chưa kiểm ở [kế hoạch chuyển](RUST-MIGRATION-PLAN.md#kết-quả-trên-windows-28122026).
+Ngày 29/12/2026: `rust/app` có 19 test đơn vị, bốn script desktop trên Windows (`npm run test:tauri`), một trên macOS (`npm run test:tauri:mac`) và hai bài thử cài đặt trên CI (`packaging/tauri/upgrade-*.mjs`). Phạm vi đã kiểm và chưa kiểm ở [kế hoạch chuyển](RUST-MIGRATION-PLAN.md#kết-quả-trên-windows-28122026).
 
 | Function | Tình huống phải kiểm | Loại |
 |---|---|---|

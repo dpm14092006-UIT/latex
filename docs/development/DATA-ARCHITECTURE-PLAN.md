@@ -1,6 +1,6 @@
 # Kiến trúc dữ liệu và hệ thống mới
 
-Ngày lập: 25/12/2026, trên commit `219a3b0`. Trạng thái: **đã duyệt ngày 26/12/2026; đã chọn engine bằng số đo; D1 đến D4 và phần gửi tệp của D6 xong trên Windows, chưa chạy trên macOS**. Đi cùng [RUST-MIGRATION-PLAN](RUST-MIGRATION-PLAN.md) và [RUST-TEST-PLAN](RUST-TEST-PLAN.md). Nhánh `nghiên-cứu-rust` đã gộp vào `xây-dựng-database` ngày 28/12/2026 (`8683b14`).
+Cập nhật 29/12/2026 trên main `a2f0d0c`. **D1–D7 đều có mã.** Tauri gọi trực tiếp kho và bộ biên dịch. D1–D4 có số đo Windows, D5 đã chạy cả trên macOS Intel. Xem [kiểm tra kho và giới hạn](SYSTEM-REVIEW-0.11.0.md) và [lộ trình](#lộ-trình) để phân biệt kiểm thử chức năng với số đo từng nền tảng.
 
 ## Duyệt và tích hợp ngày 26/12/2026
 
@@ -338,9 +338,9 @@ Mỗi bước dùng được riêng, quay lại được, và phải đạt trê
 | D2b | Trang giữ ảnh bằng mã băm và tải khi cần, thay vì giữ `data:` trong RAM | **Xong trên Windows**, còn macOS | Mở với 15 MB không chép ảnh vào trang; dán ra Word, `.vls`, xuất Word vẫn có ảnh | Trước giai đoạn 2 |
 | D3 | Lịch sử theo phiên bản, nhập bản sao lưu cũ, nhãn và ghim | **Xong trên Windows**, còn macOS | Khôi phục được tài liệu đã xóa; mở lịch sử 41 bản dưới 200 ms | Trước giai đoạn 2 |
 | D4 | Bản vá khối, bỏ `recovery-journal/` | **Xong trên Windows**, còn macOS | Gõ ngẫu nhiên 100.000 lần sửa, gộp lại giống hệt tài liệu trong trang | Trước giai đoạn 3 |
-| D5 | Tauri gọi thẳng `crates/store`, bỏ tiến trình riêng | **Đã chạy trên Windows và macOS Intel, chưa phát hành**: `rust/app` gọi thẳng kho, và hai app mở được `studio.db` của nhau | Cùng bộ kiểm thử của kho đạt khi gọi từ Tauri; mở được tệp do bản Electron ghi | Giai đoạn 2 |
-| D6 | Biên dịch nhận mã băm, bỏ HTTP | **Nhận mã băm: xong trên Windows với cả backend Go và Rust.** Bỏ HTTP thì chờ backend Rust thành mặc định và Tauri | Yêu cầu trúng bộ nhớ đệm có 20 MB tệp dưới 10 ms, so với 807 ms | Giai đoạn 3 |
-| D7 | Sinh LaTeX theo khối, giữ kết quả của khối không đổi | **Đã triển khai; kiểm chứng Windows bên dưới.** CI phải đạt trước khi lên main | Giống từng ký tự với bản hiện nay trên mọi mẫu; dưới 10 ms với 3.000 khối | Giai đoạn 5 |
+| D5 | Tauri gọi thẳng `crates/store`, bỏ tiến trình riêng | **Đã chạy trên Windows và macOS Intel**: `rust/app` gọi thẳng kho, và hai app mở được `studio.db` của nhau | Cùng bộ kiểm thử của kho đạt khi gọi từ Tauri; mở được tệp do bản Electron ghi | Giai đoạn 2 |
+| D6 | Biên dịch nhận mã băm, bỏ HTTP | **Nhận mã băm: xong trên Windows với cả backend Go và Rust.** Tauri gọi trực tiếp qua `latex:compile`, còn HTTP ở bản web và Electron. Chưa đo lại ngưỡng 20 MB qua Tauri | Yêu cầu trúng bộ nhớ đệm có 20 MB tệp dưới 10 ms, so với 807 ms | Giai đoạn 3 |
+| D7 | Sinh LaTeX theo khối, giữ kết quả của khối không đổi | **Đã triển khai; kiểm chứng Windows bên dưới.** Đã gộp vào main | Giống từng ký tự với bản hiện nay trên mọi mẫu; dưới 10 ms với 3.000 khối | Giai đoạn 5 |
 
 ### Kết quả D7 ngày 27/12/2026
 

@@ -1,8 +1,18 @@
 # Kế hoạch triển khai toàn diện
 
+## Bản vá PDF 0.11.2
+
+- Đã sửa tiêu đề cấp 3 trong IEEE Conference và Journal, gồm lệnh có sao và không sao. Kiểm tọa độ XeLaTeX với đoạn văn, danh sách, công thức, bảng, tiêu đề kế tiếp và hình. Trong mẫu đối chiếu hai cột, 23/24 tiêu đề bị nối dòng trước vá, sau vá cả 24 đứng riêng.
+- Đã giữ thứ tự bảng ngắn hai cột và ghép tên gõ riêng với bảng chưa có tên. Mẫu đối chiếu có 9/11 bảng tách tên hoặc bị vượt qua trước vá, sau vá 11/11 đúng thứ tự. Bảng rộng bắt đầu trang mới, có thể tăng số trang. Kiểm đọc lại qua Pandoc khi sửa tên hoặc đoạn kế tiếp. Không viết lại mã riêng.
+- Kiểm thử cục bộ đạt 81 bài LaTeX và bảng, 36 bài tích hợp nâng cấp và đọc lại. Hai bài PDF chạy lại sau khi mở rộng các loại nội dung. Theo dõi bộ cài và CI trên tag v0.11.2.
+
+Theo dõi từng bước, phép đo trước/sau và giới hạn trong [kế hoạch tối ưu 0.11.0](OPTIMIZATION-0.11.0.md).
+
+**30/12/2026 · PERF-03, PERF-05, PERF-09 vẫn một phần.** [Vòng 2](OPTIMIZATION-0.11.0.md#kết-quả-vòng-2) trên Tauri Windows, 10.000 đoạn, ba lượt mỗi bản. Trung vị p95 đến khung hình 351,4 → 207,6 ms, heap sau gõ 412,6 → 118,4 MiB. Bộ nhớ riêng sau gõ 2.171 → 2.079 MiB nhưng trước gõ tăng 1.797 → 2.013 MiB. Cần đo tiếp bộ nhớ lúc mở và bố cục. Chưa giảm RAM ở 3.000 đoạn.
+
 Tài liệu này theo dõi các mục trong bản đánh giá kỹ thuật được gửi ngày 13/12/2026. Trạng thái chỉ được chuyển sang hoàn thành khi có mã nguồn hoặc phép kiểm tra xác nhận. Giữ nguyên giao diện ứng dụng.
 
-Đợt nâng cấp backend, lưu trữ và CI ngày 23/12/2026 có bảng riêng: [BACKEND-UPGRADE-PLAN.md](BACKEND-UPGRADE-PLAN.md). Lỗi giao diện, các màn phụ và phần gộp cùng ngày: [SYSTEM-UPGRADE-PLAN.md](SYSTEM-UPGRADE-PLAN.md). Chuyển sang Rust (app và bộ cài đã dùng backend Rust, chưa kiểm trên macOS): [RUST-MIGRATION-PLAN.md](RUST-MIGRATION-PLAN.md). Thiết kế lại cơ sở dữ liệu và kiến trúc, đã duyệt và tích hợp kho Rust trên nhánh `xây-dựng-database` (D1–D4 và phần nhận mã băm của D6 đã có mã, nhánh `nghiên-cứu-rust` đã gộp vào; xem giới hạn kiểm thử trong kế hoạch): [DATA-ARCHITECTURE-PLAN.md](DATA-ARCHITECTURE-PLAN.md).
+Xem [đánh giá hệ thống 0.11.0 ngày 29/12](SYSTEM-REVIEW-0.11.0.md) để đối chiếu các kế hoạch. [Rust và Tauri](RUST-MIGRATION-PLAN.md) đã tích hợp trên main, [kho dữ liệu](DATA-ARCHITECTURE-PLAN.md) có mã D1–D7. Phạm vi xác minh còn khác nhau giữa Windows, macOS Intel và Apple Silicon. Kế hoạch trước đó gồm [backend và CI](BACKEND-UPGRADE-PLAN.md) và [nâng cấp hệ thống](SYSTEM-UPGRADE-PLAN.md).
 
 ## Giai đoạn 1 — Hiệu năng và tài nguyên
 
@@ -10,13 +20,13 @@ Tài liệu này theo dõi các mục trong bản đánh giá kỹ thuật đư�
 |---|---|---|---|
 | PERF-01 | Dựng công thức nội dòng theo vùng nhìn | Hoàn thành | Gộp đo cho công thức lặp; UI cuộn, fallback accessibility và công thức đơn nhất đã qua. Benchmark 400 công thức sau hoàn nguyên nhánh thử nghiệm đạt |
 | PERF-02 | Tối ưu công thức khối và công thức khác nhau | Chưa hoàn thành; thử nghiệm bị loại | Nhánh unique/block giảm DOM và độ trễ gõ nhưng tăng khởi động và RSS ở cả ba kịch bản; giữ render đầy đủ an toàn, thiết kế tiếp hướng ít chi phí hơn |
-| PERF-03 | Xử lý tăng dần theo vùng tài liệu thay đổi | Một phần | Regression trên fixture 5.000 đoạn xác nhận delimiter/formula recognition chỉ truy vấn vùng sửa khi gõ ký tự thường (2 tests). 28/12/2026: thêm 5 test so nhận dạng theo vùng với nhận dạng cả tài liệu (dán nhiều chỗ, xóa ngược thứ tự, nối đoạn, hoàn tác/làm lại); sửa hai lỗi: nối hai đoạn `$x` và `y$` không thành công thức, hoàn tác tự đổi lại dấu `$` người dùng gõ. Chưa xác minh mọi transaction/editor plugin và tài liệu cực lớn bằng desktop. |
+| PERF-03 | Xử lý tăng dần theo vùng tài liệu thay đổi | Một phần | Regression trên fixture 5.000 đoạn xác nhận delimiter/formula recognition chỉ truy vấn vùng sửa khi gõ ký tự thường (2 tests). 28/12/2026: thêm 5 test so nhận dạng theo vùng với nhận dạng cả tài liệu (dán nhiều chỗ, xóa ngược thứ tự, nối đoạn, hoàn tác/làm lại); sửa hai lỗi: nối hai đoạn `$x` và `y$` không thành công thức, hoàn tác tự đổi lại dấu `$` người dùng gõ. Chưa xác minh mọi transaction/editor plugin và tài liệu cực lớn bằng desktop. Đã tối ưu tra dấu phân trang và đếm từ theo khối, kiểm tra ngắt trang bằng Chromium đạt. Còn độ trễ ở tài liệu rất dài. |
 | PERF-04 | Chuyển tác vụ CPU nặng sang Worker | Hoàn thành phần rà soát dự án | Regex/spellcheck và Project Review chạy Worker; snapshot chia lô có thể hủy, giữ ngữ nghĩa ảnh/tài nguyên, giới hạn 128 MiB; parity/cancel 19/19 và Project Review UI đạt |
-| PERF-05 | Quản lý ngân sách cache và RAM | Một phần | Cache KaTeX 4 MiB/4.000 mục; HTML pool giới hạn 4 MiB/editor và 12 MiB toàn app. `npm run test:perf` 13/13 xác nhận eviction, giới hạn dùng chung giữa editor, và formula sau khi pool bị từ chối vẫn render đầy đủ. Inline math UI + fallback UI đạt sau sửa lỗi. Ngân sách chung cho PDF/Word/media và soak RAM vẫn còn thiếu |
+| PERF-05 | Quản lý ngân sách cache và RAM | Một phần | Cache KaTeX 4 MiB/4.000 mục; HTML pool giới hạn 4 MiB/editor và 12 MiB toàn app. `npm run test:perf` 13/13 xác nhận eviction, giới hạn dùng chung giữa editor, và formula sau khi pool bị từ chối vẫn render đầy đủ. Inline math UI + fallback UI đạt sau sửa lỗi. Ngân sách chung cho PDF/Word/media và soak RAM vẫn còn thiếu. Tauri 10.000 đoạn dùng 2.171 MiB riêng ngay sau nhập, tăng 222 MiB. Cần đo thêm bộ nhớ lúc nghỉ và khi mở nhiều tài liệu. |
 | PERF-06 | Tạo thumbnail và tải ảnh theo nhu cầu | Một phần | Preview chỉ bật từ 8 ảnh, source PNG/JPEG >1.800 px và data URL ≤650 KiB ký tự. Stage height parity, UI, lint và desktop build đạt. 5 cặp ảnh tổng hợp 2.400 px cho thấy Electron median/peak −30/−70 MiB, nhưng renderer peak +24 MiB và cuộn +15,6%; giữ gate >1.800 px. Ảnh thực >650 KiB và kích thước khác chưa đo |
 | PERF-07 | Tối ưu phân trang và PDF Preview/canvas | Hoàn thành | Giới hạn 96 MiB bitmap cho 3 trang cùng bộ đệm, 2 cache văn bản và tọa độ ước tính 8 MiB mỗi loại. Zoom chỉ yêu cầu trang đang dựng. Tối đa 4 lượt đo khổ trang nền và 3 lượt đọc văn bản mỗi lần tìm. Kiểm tra Chromium và tìm trong PDF thật đạt. |
 | PERF-08 | Tối ưu hàng đợi biên dịch PDF | Hoàn thành | Chỉ chạy một tác vụ và giữ yêu cầu mới nhất. Gộp yêu cầu làm mới trùng, giữ PDF đúng khi undo, chống khôi phục nhầm tab sau khi băm dữ liệu. Khi đang biên dịch tài liệu nhỏ, 22 phím đạt P95 3,1 ms tới lúc DOM đổi. |
-| PERF-09 | Bộ benchmark hỗn hợp và độ bền | Một phần | Đã chạy desktop bảng 1.000 hàng, văn bản và tiếng Việt 3.000 đoạn, 1.000 công thức khác nhau (một lượt). Chưa chạy 10.000 đoạn, ảnh, bộ gõ IME, soak |
+| PERF-09 | Bộ benchmark hỗn hợp và độ bền | Một phần | Đã chạy desktop bảng 1.000 hàng, văn bản và tiếng Việt 3.000 đoạn, 1.000 công thức khác nhau (một lượt). 29/12 thêm một lượt 10.000 đoạn trên Electron, p95 gõ đến DOM 249,2 ms, tự lưu đủ. Ba lượt 400 đoạn tiếng Việt mỗi vỏ, p95 ước lượng đến khung hình Tauri/Electron 22,6/23,2 ms. Tauri 10.000 đoạn đã đo trước/sau, p95 đến khung hình 809,2 → 432,2 ms khi không ghi CPU. Còn ảnh, IME thật và đo dài hạn. |
 
 ## Giai đoạn 2 — Kiến trúc và bảo trì mã nguồn
 
@@ -52,7 +62,7 @@ Tài liệu này theo dõi các mục trong bản đánh giá kỹ thuật đư�
 | ACAD-04 | Danh mục ký hiệu toán học | Hoàn thành | Gán ý nghĩa, nhảy tới công thức, xuất LaTeX; giữ nội dung đang gõ khi đóng bằng Escape |
 | ACAD-05 | Tìm kiếm toàn dự án nâng cao | Hoàn thành | Có lọc định dạng, trích dẫn và phạm vi bản tổng hợp, regex Worker, bỏ dấu, xem trước, thay thế và hoàn tác; unit và Project Review UI đạt |
 | ACAD-06 | Quản lý chương và biên dịch một phần | Một phần | Test biên dịch chương 7/7 bảo vệ thứ tự và nhãn khi di chuyển chương. Chọn một chương dùng cấu hình/mẫu của chương đó, bỏ tài nguyên và mã riêng của chương bị loại, không chèn ngắt trang đầu. Chọn lại toàn bộ khôi phục thứ tự, cấu hình và cảnh báo xung đột. 28/12/2026: `npm run test:chapters:desktop` đạt trên app desktop với giao diện đã dựng: PDF và gói LaTeX của một chương, toàn bộ, đổi thứ tự; đã vào CI macOS. Còn chạy trên bản đóng gói. |
-| ACAD-07 | Word và Excel fidelity | Một phần | Báo cáo phần chuyển đổi, hỗ trợ cấu trúc học thuật và nhiều sheet |
+| ACAD-07 | Word và Excel fidelity | Một phần | Báo cáo phần chuyển đổi, hỗ trợ cấu trúc học thuật và nhiều sheet. Đã sửa cách đếm cột Excel ẩn, 3/3 kiểm thử nhập đạt. Còn giới hạn như [báo cáo](FEATURE-EXCHANGE.md). |
 | ACAD-08 | Zotero thật, collections và DOI | UI mock đạt; dịch vụ thật chưa xác nhận | Collections/tags/DOI/ISBN/cache offline và chọn metadata; UI smoke và mock IPC 5/5; Local API thật không chạy trên máy này |
 | ACAD-09 | OCR công thức/tài liệu | Một phần | Xem trước, xác nhận trước khi gửi, sửa kết quả và thử nhiều công thức |
 | ACAD-10 | Theo dõi thay đổi và nhận xét | Chưa làm | Thêm/xóa/nhận xét, chấp nhận/từ chối và xuất bản sạch |
@@ -65,8 +75,8 @@ Tài liệu này theo dõi các mục trong bản đánh giá kỹ thuật đư�
 | REL-02 | Soak test 2–8 giờ và 100 chu kỳ tài liệu | Chưa làm | RAM ổn định, không rò rỉ tăng dần |
 | REL-03 | Ma trận RAM 8/16 GB và Windows | Chưa làm | Không treo, giới hạn tài nguyên hợp lý |
 | REL-04 | macOS Intel và Apple Silicon thực tế | Chưa làm | Cần máy macOS; đã cross-compile là chưa đủ |
-| REL-05 | Nâng cấp/gỡ cài đặt và bảo toàn dữ liệu | Một phần | Cập nhật bản cũ, mở dữ liệu cũ, giữ workspace |
-| REL-06 | Báo cáo phát hành hoàn chỉnh | Đang làm | Ghi số liệu, kiểm thử, hạn chế và tệp build |
+| REL-05 | Nâng cấp/gỡ cài đặt và bảo toàn dữ liệu | Một phần | Cập nhật bản cũ, mở dữ liệu cũ, giữ workspace. Kiểm Electron → Tauri → Electron → Tauri trên hồ sơ tạm đạt, giữ nội dung, lịch sử và lựa chọn. Còn cài đặt, cập nhật và gỡ thực tế. |
+| REL-06 | Báo cáo phát hành hoàn chỉnh | Đang làm | [Báo cáo 0.11.0](SYSTEM-REVIEW-0.11.0.md) có số liệu và giới hạn. Bổ sung kiểm thử toàn workspace vào cả hai job phát hành, còn xác minh trên CI sau thay đổi và kiểm bộ cài thực tế |
 
 ## Việc đã được xác nhận từ đợt trước
 

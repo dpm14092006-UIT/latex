@@ -1,0 +1,16 @@
+# Rà soát tính năng soạn thảo và dữ liệu
+
+Phạm vi là luồng đang có trên Windows. Xem thêm [nhập, xuất, học thuật](FEATURE-EXCHANGE.md) và [đo trước/sau](OPTIMIZATION-0.11.0.md). Phân loại theo mục đích thao tác và dữ liệu thu được. Chưa có thống kê tần suất người dùng nên không kết luận tính năng ít dùng.
+
+| Luồng | Đã có và phần trùng | Khoảng trống, quyết định |
+|---|---|---|
+| [Bản thảo và LaTeX](../../src/hooks/editor/useSourceEditing.js) | Soạn trực quan, sửa mã riêng và khôi phục bản thảo cùng làm việc với một tài liệu. | Giữ hai chế độ và bản dự phòng mã nguồn. Đã xử lý trường hợp sửa sớm không lên lịch PDF. Cần thêm kiểm tra đổi nguồn qua lại trên tài liệu có mã tự viết. |
+| [Công thức](../../src/editor/EditorExtensions.js) | Gõ dấu phân cách, nhận chỉ số Unicode và mở trình sửa công thức phục vụ nhập nhanh hoặc sửa có chủ đích. | Giữ các cách nhập. Còn thiếu đo bộ gõ Telex/VNI thật ở phím đầu và sau hoàn tác. |
+| [Chính tả](../../src/components/review/SpellcheckTools.jsx) | Worker dùng cả thuật ngữ cá nhân và dự án. Hai phạm vi có thể chứa cùng từ. | Không hợp nhất hai phạm vi. Từ cá nhân vẫn dùng JSON trong [Rust](../../rust/app/src/spelling.rs). Cần quy định nguồn chuẩn trước khi đồng bộ thêm với bảng personal_word. |
+| [AI](../../src/components/editor/AiAssistant.jsx) | Khi tóm tắt mà không chọn chữ, app lấy tối đa 20.000 ký tự đầu. Giải thích lỗi có thể gửi thêm mã quanh dòng lỗi. Cần thao tác gửi của người dùng. | **Ưu tiên cao.** Mô tả cài đặt hiện chỉ nói gửi đoạn chọn. Xem trước cắt ở 4.000 ký tự và không hiện nội dung context. Đề xuất cho xem đầy đủ và ghi chính xác phần gửi, chờ phạm vi cho phép sửa giao diện. Không gửi dữ liệu thật trong đợt rà soát. |
+| [Lưu và lịch sử](../../src/hooks/workspace/useWorkspacePersistence.js) | Tự lưu giữ trạng thái mới nhất. [Lịch sử](../../src/services/workspace/DocumentHistory.js) dùng các phiên bản để xem khác biệt và phục hồi. VLS chuyển cả workspace giữa máy. | Các đường có mục tiêu khác nhau. Đã bổ sung tự lưu khi gõ liên tục và kiểm phản hồi cũ. Vẫn cần xác minh mất điện thực tế. |
+| [Hồ sơ](../../rust/app/src/paths.rs) | Tauri và [Electron](../../electron/main.cjs) ưu tiên VIETLATEX_USER_DATA, sau đó đọc user-data-location.json nếu có. Windows mặc định dùng thư mục latex-word-studio trong AppData/Roaming. | Lúc kiểm tra không có tệp chuyển đường dẫn trong thư mục mặc định. JSON 21.249.976 byte còn đó, chưa thấy studio.db. Thư mục user-data trong repo có JSON khác 468.460 byte. Không tự gộp hai hồ sơ. Chỉ thử chuyển đổi trên bản sao. |
+| [Kho dự phòng Electron](../../electron/storage/database-client.cjs) | JSON xuất ngược giữ đường quay lui. Tauri dùng kho trực tiếp. | Chưa xóa đường lui. Đặt hạn cho xuất sau khi hàng đợi ghi đã xong. Chưa kiểm chứng cập nhật/hạ cấp trên máy cá nhân thực. |
+| [PDF và cache](../../src/hooks/pdf/usePdfPipeline.js) | PDF lưu trên đĩa hỗ trợ mở lại, cache biên dịch tránh chạy TeX khi đầu vào trùng, bộ đệm canvas phục vụ cuộn. | Giữ ba tầng. Cần đo đồng thời ảnh, nhiều tab và PDF lớn trước khi thay ngân sách bộ nhớ. |
+
+Không có chức năng nào đủ bằng chứng để loại bỏ trong đợt này. Phần trùng có thể bỏ an toàn nằm ở tính toán lặp lại trong editor và serializer. Hạn chế về AI là phát hiện từ mã nguồn, chưa thay đổi nội dung hiển thị hoặc cơ chế gửi.
