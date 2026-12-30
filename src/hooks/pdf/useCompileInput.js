@@ -18,7 +18,7 @@ export function createSerializer(templateSource, settings) {
 // live editor state, even before the next deferred render.
 export function useCompileInput({
   editor, docData, title, templateSource, settings, assets, compilation, taskId, editorPageCount,
-  sourceTrusted, sourceEdited, sourceEditedRef, sourceDraftRef, openReferencesDialogRef,
+  sourceTrusted, sourceEdited, sourceEditedRef, sourceDraftRef, openReferencesDialogRef, pdfEditRevisionRef,
 }) {
   const current = useMemo(() => ({ taskId, docData, title }), [taskId, docData, title])
   const deferred = useDeferredValue(current)
@@ -42,7 +42,7 @@ export function useCompileInput({
   }, [editor, citationEntries, citationStyle, openReferencesDialogRef])
   const compileAssetError = useMemo(() => compilation?.errors.length ? compilation.errors.join(' ') : assetBudgetError(compileAssets), [compileAssets, compilation])
   const captureCompileInput = useCallback(({ trusted = sourceTrusted } = {}) => {
-    // Manual update/export reads the editor itself, not its deferred 120 ms snapshot.
+    // Manual update/export reads the editor itself, not its deferred snapshot.
     // ProseMirror documents are immutable: while the editor state is unchanged the
     // previous serialization is reused (this runs on every snapshot, deferred
     // render, and a long manuscript takes a while to serialize).
@@ -52,10 +52,11 @@ export function useCompileInput({
       : live.latex
     return {
       id: taskId, source, images: live.images, assets: compileAssets,
+      editRevision: pdfEditRevisionRef.current,
       pageCount: sourceEdited ? estimateSourcePages(source) : editorPageCount,
       blocked: !trusted ? 'Mã LaTeX nhập từ ngoài đang chờ bạn xác nhận tin cậy.'
         : compileAssetError ? `Không thể biên dịch với cấu hình tài nguyên hiện tại. ${compileAssetError}` : '',
     }
-  }, [editor, docData, title, serialize, taskId, compileAssets, sourceTrusted, sourceEdited, compileAssetError, editorPageCount, sourceDraftRef, sourceEditedRef])
+  }, [editor, docData, title, serialize, taskId, compileAssets, sourceTrusted, sourceEdited, compileAssetError, editorPageCount, sourceDraftRef, sourceEditedRef, pdfEditRevisionRef])
   return { deferredDocData, serialization, compileAssets, compileAssetError, captureCompileInput }
 }

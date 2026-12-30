@@ -3,6 +3,8 @@ import test from 'node:test'
 import katex from 'katex'
 import { Schema } from 'prosemirror-model'
 import { EditorState, TextSelection } from 'prosemirror-state'
+import { DecorationSet } from '@tiptap/pm/view'
+import { createPageSpacersPlugin, setPageSpacers } from '../../../src/editor/PageSpacers.js'
 import { FormulaDelimiters, UnicodeScriptRecognition } from '../../../src/editor/EditorExtensions.js'
 import { renderMathHtml } from '../../../src/services/math/CachedMath.js'
 
@@ -14,6 +16,58 @@ const schema = new Schema({
     inlineMath: { group: 'inline', inline: true, atom: true, attrs: { latex: { default: '' } } },
     blockMath: { group: 'block', atom: true, attrs: { latex: { default: '' }, label: { default: '' } } },
   },
+})
+
+test('page marks stay on blocks and line widgets follow edits without rescanning every mark per child', () => {
+  const plugin = createPageSpacersPlugin()
+  const paragraph = schema.node('paragraph', null, schema.text('example'))
+  const doc = schema.node('doc', null, Array(100).fill(paragraph))
+  const view = {
+    state: EditorState.create({ doc, plugins: [plugin] }),
+    dispatch(tr) { this.state = this.state.apply(tr) },
+  }
+  const spacers = []
+  doc.forEach((node, from, index) => {
+    const to = from + node.nodeSize
+    if (index % 4 === 1) spacers.push({ kind: 'block', from, to, space: 80 })
+    if (index % 4 === 3) spacers.push({ kind: 'line', from: from + 3, block: { from, to }, space: 75 })
+  })
+  const verify = expectedWidgets => {
+    const set = plugin.props.decorations(view.state)
+    const standard = DecorationSet.create(view.state.doc, set.find())
+    assert.ok(standard.eq(set))
+    let widgets = 0
+    view.state.doc.forEach((node, from) => {
+      const child = set.forChild(from, node)
+      assert.ok(standard.forChild(from, node).eq(child))
+      widgets += child.find().length
+    })
+    assert.equal(widgets, expectedWidgets)
+    // Reading a child's decorations must not visit its siblings' block marks.
+    const probe = Object.create(set, { local: { get() { throw new Error('scanned root marks') } } })
+    probe.forChild(0, paragraph)
+  }
+  setPageSpacers(view, spacers, { keepMarks: false })
+  verify(25)
+  view.dispatch(view.state.tr.insertText('abc', 1))
+  verify(25)
+  setPageSpacers(view, [], { keepMarks: true })
+  verify(0)
+  const formerBlocks = () => plugin.props.decorations(view.state).find(undefined, undefined, spec => spec.formerBlock)
+  assert.equal(formerBlocks().length, 50)
+  // Moving the first line break retains the other marks until the next full pass.
+  const line = spacers[1]
+  const moved = [{ ...line, from: line.from + 3, block: { from: line.block.from + 3, to: line.block.to + 3 } }]
+  setPageSpacers(view, moved, { keepMarks: true })
+  assert.equal(formerBlocks().length, 49)
+  setPageSpacers(view, moved, { keepMarks: false })
+  assert.equal(formerBlocks().length, 0)
+  verify(1)
+  const [widget] = plugin.props.decorations(view.state).find().filter(item => item.from === item.to)
+  assert.equal(widget.from, line.from + 3)
+  const settled = view.state
+  setPageSpacers(view, moved, { keepMarks: false })
+  assert.equal(view.state, settled)
 })
 
 test('ordinary typing in a large document keeps formula recognition inside the changed range', () => {

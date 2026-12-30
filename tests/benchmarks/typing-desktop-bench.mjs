@@ -8,6 +8,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { createTask, createProject } from '../../src/services/workspace/WorkspaceData.js'
 import { savedWorkspace } from '../support/saved-workspace.mjs'
+import { typingStats } from './typing-stats.mjs'
 
 const round = n => Math.round(n * 100) / 100
 const DEFAULT_SIZES = [10, 400, 1000, 3000]
@@ -245,9 +246,10 @@ const bench = async (size, options) => {
     const typing = summary(await measure())
     const timings = await page.evaluate(() => globalThis.benchSamples)
     const stats = isEnter => {
-      const times = timings.filter(({ key }) => (key === 'Enter') === isEnter).map(({ ms }) => ms).sort((a, b) => a - b)
+      const times = timings.filter(({ key }) => (key === 'Enter') === isEnter).map(({ ms }) => ms)
       assert.equal(times.length, isEnter ? 10 : typedText.length)
-      return { n: times.length, medianMs: round(times[Math.ceil(times.length / 2) - 1]), p95Ms: round(times[Math.ceil(times.length * .95) - 1]) }
+      const { medianMs, p95Ms } = typingStats(times)
+      return { n: times.length, medianMs: round(medianMs), p95Ms: round(p95Ms) }
     }
     assert.ok((await draft.innerText()).includes(typedText))
     assert.equal(await draft.locator('p').count(), originalParagraphCount + 10)

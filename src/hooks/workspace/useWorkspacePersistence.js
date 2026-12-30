@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { createWorkspaceChanges } from '../../services/workspace/WorkspaceChanges.js'
 import { updateWorkspaceTask, writeWorkspaceData } from '../../services/workspace/WorkspaceData.js'
 
@@ -33,6 +33,14 @@ export function documentJson(doc, earlier) {
 
 const SAVE_FAILED = 'Không thể lưu tiến trình trên máy. Hãy kiểm tra dung lượng ổ đĩa rồi thử lại.'
 
+// Catch up once if typing continued during the write. If still dirty, leave
+// the window open so that the last edit cannot be silently discarded.
+export async function flushBeforeClose(persistRef, dirtyRef) {
+  if (!await persistRef.current(true)) return false
+  if (dirtyRef.current && !await persistRef.current(false)) return false
+  return !dirtyRef.current
+}
+
 // Serialize native writes and always read the live task when each queued save begins.
 export function useWorkspacePersistence({
   store, workspace, workspaceRef, editor, editorTaskIdRef, activeTaskId, contentStamp,
@@ -59,6 +67,12 @@ export function useWorkspacePersistence({
   }
   const workspaceRevisionRef = useRef(0)
   const workspaceDirtyRef = useRef(false)
+  // Editor updates can keep deferring docData. Invalidate a pending write
+  // immediately and let the next scheduled save read the live editor.
+  const markEditorChanged = useCallback(() => {
+    workspaceRevisionRef.current += 1
+    workspaceDirtyRef.current = true
+  }, [])
   const workspaceWriteQueueRef = useRef(Promise.resolve())
   const preferences = useRef({})
   const changesRef = useRef(null)
@@ -124,12 +138,11 @@ export function useWorkspacePersistence({
     return pending
   }
   useEffect(() => {
-    workspaceRevisionRef.current += 1
-    workspaceDirtyRef.current = true
+    markEditorChanged()
     setSaved(false)
     const timer = window.setTimeout(() => { void persistWorkspaceRef.current?.(false) }, 300)
     return () => window.clearTimeout(timer)
-  }, [title, docData, sourceDraft, sourceEdited, sourceDraftBackup, theme, customTemplates, documentTemplates, activeDocumentTemplateId, mode, activeTab, workspace, settings, assets, sourceTrusted, setSaved])
+  }, [title, docData, sourceDraft, sourceEdited, sourceDraftBackup, theme, customTemplates, documentTemplates, activeDocumentTemplateId, mode, activeTab, workspace, settings, assets, sourceTrusted, setSaved, markEditorChanged])
   useEffect(() => {
     const interval = window.setInterval(() => {
       if (workspaceDirtyRef.current) void persistWorkspaceRef.current?.(false)
@@ -140,8 +153,8 @@ export function useWorkspacePersistence({
     document.addEventListener('visibilitychange', visibility)
     const unregisterClose = window.desktopAPI?.onFlushBeforeClose(async () => {
       try {
-        const saved = await persistWorkspaceRef.current?.(true)
-        window.desktopAPI.completeClose(saved === true)
+        const saved = await flushBeforeClose(persistWorkspaceRef, workspaceDirtyRef)
+        window.desktopAPI.completeClose(saved)
       } catch (error) {
         console.error('Không thể hoàn tất lần lưu trước khi đóng:', error)
         window.desktopAPI.completeClose(false)
@@ -154,5 +167,5 @@ export function useWorkspacePersistence({
       unregisterClose?.()
     }
   }, [])
-  return { latestWorkspaceRef, persistWorkspaceRef }
+  return { latestWorkspaceRef, persistWorkspaceRef, markEditorChanged }
 }

@@ -3,6 +3,28 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
 const pageSpacersKey = new PluginKey('pagePagination')
 
+// ProseMirror scans every root decoration for inline ranges on *each*
+// forChild call. Page marks are exclusively node decorations and widgets.
+// Keep the full set for mapping and drawing, but search only the shared
+// child tree for decorations inside paragraphs.
+class PageDecorations extends DecorationSet {
+  constructor(set) {
+    super(set.local, set.children)
+    this.nested = new DecorationSet([], set.children)
+  }
+
+  forChild(offset, node) {
+    return this.nested.forChild(offset, node)
+  }
+}
+
+function pageDecorations(set) {
+  // These fields are internal to prosemirror-view. Fall back to its public
+  // implementation if their representation changes.
+  return Array.isArray(set.local) && set.local.length && Array.isArray(set.children)
+    ? new PageDecorations(set) : set
+}
+
 // Page spacers are decorations: ProseMirror re-renders a block whose DOM attributes are changed by hand,
 // which silently dropped hand-set spacers and let text run into the gap between pages.
 // A block spacer pushes a whole block to the next page; a line spacer is a block-level widget placed
@@ -25,8 +47,9 @@ function spacerDecorations(spacer) {
 function apply(transaction, value) {
   const next = transaction.getMeta(pageSpacersKey)
   // Keep spacers in place until the next pass re-measures the edited layout.
-  if (!next) return transaction.docChanged ? { ...value, decorations: value.decorations.map(transaction.mapping, transaction.doc) } : value
+  if (!next) return transaction.docChanged ? { ...value, decorations: pageDecorations(value.decorations.map(transaction.mapping, transaction.doc)) } : value
   const decorations = next.spacers.flatMap(spacerDecorations)
+  const activeCount = decorations.length
   if (next.keepMarks) {
     // The browser remembers the height a block had with its former spacer, so
     // such a block stays marked until a full pass measures every block again.
@@ -35,7 +58,11 @@ function apply(transaction, value) {
       if (!marked.has(from)) decorations.push(Decoration.node(from, to, { 'data-page-split': 'true' }, { formerBlock: true }))
     }
   }
-  return { spacers: next.spacers, decorations: DecorationSet.create(transaction.doc, decorations) }
+  return {
+    spacers: next.spacers,
+    hasFormerBlocks: decorations.length > activeCount,
+    decorations: pageDecorations(DecorationSet.create(transaction.doc, decorations)),
+  }
 }
 
 export function createPageSpacersPlugin() {
@@ -49,12 +76,16 @@ export function createPageSpacersPlugin() {
 export const removePageSpacers = editor => editor.unregisterPlugin(pageSpacersKey)
 
 export function setPageSpacers(view, spacers, { keepMarks }) {
-  const current = pageSpacersKey.getState(view.state)?.spacers || []
+  const state = pageSpacersKey.getState(view.state)
+  const current = state?.spacers || []
   const unchanged = current.length === spacers.length && current.every((spacer, index) => {
     const next = spacers[index]
     return spacer.kind === next.kind && spacer.from === next.from && Math.abs(spacer.space - next.space) < 1
   })
-  if (!unchanged) view.dispatch(view.state.tr.setMeta(pageSpacersKey, { spacers, keepMarks }).setMeta('addToHistory', false))
+  // A full pass refreshes intrinsic heights even when all breaks stayed put.
+  if (!unchanged || (!keepMarks && state?.hasFormerBlocks)) {
+    view.dispatch(view.state.tr.setMeta(pageSpacersKey, { spacers, keepMarks }).setMeta('addToHistory', false))
+  }
 }
 
 export function hasPageSpacer(state, from, to) {

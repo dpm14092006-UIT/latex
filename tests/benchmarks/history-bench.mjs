@@ -1,6 +1,7 @@
 // Opening the history of a document: 41 snapshots of 10 documents and 32
 // pictures (15 MB), as the page asks for it and turns it into versions.
 //   node scripts/build-backend.mjs; node tests/benchmarks/history-bench.mjs
+import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -39,12 +40,15 @@ try {
     taken.push(spent)
   }
   const [listMs, list] = await time(() => database.listBackups())
-  let versions
   const [askMs, history] = await time(() => database.documentHistory('d0', ''))
-  const [parseMs] = await time(() => { versions = Object.values(openStored(history).versions); versions.forEach(documentVersion) })
+  const [decodeMs, versions] = await time(() => Object.values(openStored(history).versions))
+  const [versionMs, entries] = await time(() => versions.map(documentVersion))
+  const parseMs = Math.round((decodeMs + versionMs) * 10) / 10
+  assert.equal(list.length, 41)
+  assert.equal(new Set(entries.map(entry => entry.stamp)).size, 41)
   const [copyMs] = await time(() => client.request({ action: 'copy' }))
   console.log(JSON.stringify({
-    snapshots: list.length, versions: versions.length, listMs, askMs, parseMs, historyMs: Math.round(listMs + askMs + parseMs),
+    snapshots: list.length, versions: versions.length, listMs, askMs, decodeMs, versionMs, parseMs, historyMs: Math.round(listMs + askMs + parseMs),
     snapshotMs: taken.sort((a, b) => a - b)[20], copyMs, databaseMB: Math.round((await stat(join(folder, 'studio.db'))).size / 104857.6) / 10,
   }))
 } finally {

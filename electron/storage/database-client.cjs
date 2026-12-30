@@ -1,6 +1,15 @@
 const { spawn } = require('node:child_process')
 
+const EXPORT_TIMEOUT_MS = 60_000
 const EXIT_TIMEOUT_MS = 5000
+
+async function waitForShutdown(pending, ms) {
+  let timer
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Đóng kho dữ liệu quá thời gian cho phép.')), ms)
+  })
+  try { await Promise.race([pending, timeout]) } finally { clearTimeout(timer) }
+}
 
 const stopped = cause => Object.assign(new Error('Tiến trình lưu dữ liệu đã dừng.', { cause }), { kind: 'stopped' })
 
@@ -70,13 +79,19 @@ function createDatabaseClient({ executable, folder, spawnProcess = spawn }) {
   async function close({ exportForOlder = true } = {}) {
     const current = session
     if (!current) return
-    // EOF still checkpoints the database, but must not overwrite a newer fallback file.
-    try { if (current.open && exportForOlder) await request({ action: 'close' }) } finally {
-      current.child.stdin.end()
-      const timer = setTimeout(() => current.child.kill(), EXIT_TIMEOUT_MS)
-      await current.exited
-      clearTimeout(timer)
+    // Workspace writes are drained before close. The optional legacy JSON
+    // export contains all images and can take much longer than process exit.
+    let failure
+    try {
+      if (current.open && exportForOlder) await waitForShutdown(request({ action: 'close' }), EXPORT_TIMEOUT_MS)
+    } catch (error) { failure = error }
+    // EOF checkpoints without overwriting a newer fallback file.
+    current.child.stdin.end()
+    try { await waitForShutdown(current.exited, EXIT_TIMEOUT_MS) } catch (error) {
+      current.child.kill()
+      failure ??= error
     }
+    if (failure) throw failure
   }
 
   return { open, request, close }

@@ -214,11 +214,11 @@ test('asset changes invalidate PDF; repeated export reuses a matching PDF', asyn
 
 test('reverting an edit reuses current PDF and cancels scheduled work', async () => {
   const f = fixture()
-  const pending = f.scheduler.request(input('original'))
+  const pending = f.scheduler.request(input('original', { editRevision: 0 }))
   f.jobs[0].resolve(new Blob(['pdf'])); await pending
-  f.scheduler.update(input('different'))
-  f.scheduler.update(input('original'))
-  f.scheduler.update(input('original', { pageCount: 10 }))
+  f.scheduler.update(input('different', { editRevision: 1 }))
+  f.scheduler.update(input('original', { editRevision: 2 }))
+  f.scheduler.update(input('original', { editRevision: 2, pageCount: 10 }))
   await f.advance(120000)
   assert.equal(f.jobs.length, 1)
   assert.equal(f.states.at(-1).status, 'ready')
@@ -258,6 +258,46 @@ test('idle mode (default) never compiles on open or while typing, only after a 2
   await f.advance(1)
   assert.equal(f.jobs.length, 1)
   assert.equal(f.jobs[0].source, 'typed another word')
+})
+
+for (const delay of [1000, 3000, 3001]) {
+  test(`a single user edit ${delay} ms after opening compiles once after 20 seconds`, async () => {
+    const f = fixture()
+    f.scheduler.update(input('opened', { editRevision: 4 }))
+    await f.advance(delay)
+    f.scheduler.update(input('edited', { editRevision: 5 }))
+    await f.advance(19_999)
+    assert.equal(f.jobs.length, 0)
+    await f.advance(1)
+    assert.deepEqual(f.jobs.map(job => job.source), ['edited'])
+    f.jobs[0].resolve(new Blob(['pdf']))
+    await flush()
+    await f.advance(30_000)
+    assert.equal(f.jobs.length, 1)
+    f.scheduler.dispose()
+  })
+}
+
+test('early typing postpones idle work, switching documents clears it and manual mode stays manual', async () => {
+  const f = fixture()
+  f.scheduler.update(input('opened', { editRevision: 0 }))
+  f.scheduler.update(input('normalized', { editRevision: 0 }))
+  await f.advance(500)
+  f.scheduler.update(input('edit', { editRevision: 1 }))
+  await f.advance(1000)
+  f.scheduler.update(input('edit again', { editRevision: 2 }))
+  await f.advance(19_999)
+  assert.equal(f.jobs.length, 0)
+  f.scheduler.update(input('second', { id: 'other', editRevision: 2 }))
+  f.scheduler.update(input('normalized second', { id: 'other', editRevision: 2 }))
+  await f.advance(30_000)
+  assert.equal(f.jobs.length, 0)
+  f.scheduler.setMode('manual')
+  f.scheduler.update(input('third', { id: 'third', editRevision: 2 }))
+  f.scheduler.update(input('edited third', { id: 'third', editRevision: 3 }))
+  await f.advance(30_000)
+  assert.equal(f.jobs.length, 0)
+  f.scheduler.dispose()
 })
 
 test('idle mode still compiles immediately when the user asks', async () => {

@@ -86,7 +86,7 @@ function tableFor(root, ctx) {
   if (hidden.size) ctx.warnings.add('Đã bỏ qua hàng hoặc cột ẩn.')
   if (first(root, 'mergeCells')) ctx.warnings.add('Ô gộp dùng giá trị ở ô đầu.')
   const rows = []
-  let min = Infinity, max = -1, previousRow = 0, lastData = 0, skipped = 0
+  let min, max, width = 0, previousRow = 0, lastData = 0, skipped = 0
   for (const row of children(sheet, 'row')) {
     const index = Number(row.getAttribute('r') || previousRow + 1)
     if (!Number.isInteger(index) || index <= previousRow || index > 1048576) throw new Error('Số hàng Excel không hợp lệ.')
@@ -106,8 +106,11 @@ function tableFor(root, ctx) {
       ctx.characters += value.length
       if (ctx.characters > MAX_TEXT) throw new Error('Văn bản trong Excel vượt một triệu ký tự.')
       values.set(col, value)
-      min = Math.min(min, col)
-      max = Math.max(max, col)
+      // Count visible columns only. Each edge moves outwards, so even a
+      // sparse sheet visits at most 16,384 column positions across all rows.
+      if (!width) { min = max = col; width = 1 }
+      while (col < min) if (!hidden.has(--min)) width++
+      while (col > max) if (!hidden.has(++max)) width++
     }
     if (values.size) {
       const gap = lastData ? index - skipped - lastData - 1 : 0
@@ -116,7 +119,7 @@ function tableFor(root, ctx) {
       rows.push(values)
       lastData = index - skipped
     }
-    if (max - min + 1 > MAX_TABLE_COLUMNS || ctx.count + rows.length * (max - min + 1) > MAX_CELLS) throw new Error('Hãy tách bảng Excel thành các tệp tối đa 256 cột và 10.000 ô.')
+    if (width > MAX_TABLE_COLUMNS || ctx.count + rows.length * width > MAX_CELLS) throw new Error('Hãy tách bảng Excel thành các tệp tối đa 256 cột và 10.000 ô.')
   }
   if (!rows.length) return null
   const columns = Array.from({length: max - min + 1}, (_, i) => min + i).filter(i => !hidden.has(i))

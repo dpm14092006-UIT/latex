@@ -41,22 +41,23 @@ export class PdfCompileScheduler {
 
   update(input) {
     if (this.disposed) return
-    const opened = !this.input || this.input.id !== input.id
-    const switched = Boolean(this.input) && opened
-    const changed = !sameCompileInput(this.input, input) || this.input?.blocked !== input.blocked
+    const previous = this.input
+    const opened = !previous || previous.id !== input.id
+    const switched = Boolean(previous) && opened
+    const changed = !sameCompileInput(previous, input) || previous?.blocked !== input.blocked
+    this.input = input
     // A deferred editor snapshot can arrive again after a live capture. Preserve
     // the existing deadline, including a pending page-threshold timer.
-    if (!changed && this.input.pageCount === input.pageCount) return
-    this.input = input
+    if (!changed && previous.pageCount === input.pageCount) return
     if (switched || input.blocked) {
       this.active?.controller.abort()
       this.rejectWaiters(input.blocked ? new Error(input.blocked) : cancelled())
     }
     if (switched) { this.result = null; this.lastStarted = -Infinity; this.dirtySince = null }
     if (opened) { this.openedAt = this.now(); this.pristine = true }
-    // Opening settles the serialized source once or twice (fonts, normalization);
-    // only a change after that counts as an edit that may trigger 'idle' compiles.
-    else if (changed && this.now() - this.openedAt > OPEN_SETTLE_MS) this.pristine = false
+    // Direct edits count even while opening normalizes the document. Keep the
+    // settling window for other changes (e.g. fonts and template settings).
+    else if (changed && (previous.editRevision !== input.editRevision || this.now() - this.openedAt > OPEN_SETTLE_MS)) this.pristine = false
     if (changed) {
       this.lastChanged = this.now()
       this.dirtySince ??= this.now()

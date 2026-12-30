@@ -18,6 +18,23 @@ test('document metrics separate blocks and formulas but keep formatting runs in 
   assert.deepEqual(documentMetrics(doc), { wordCount: 7, formulaCount: 2, imageCount: 1, outline: [{ label: 'Mở đầu', level: 1 }] })
 })
 
+test('immutable block metrics reuse prose and renumber empty headings after edits', () => {
+  const cache = new WeakMap()
+  let reads = 0
+  const prose = { type: 'paragraph', content: [{ type: 'text', get text() { reads++; return 'Tiếng Việt' } }] }
+  const empty = { type: 'heading', attrs: { level: 2 } }
+  const title = { type: 'paragraph', content: [{ type: 'text', text: '# Test' }, { type: 'hardBreak' }, { type: 'text', text: 'Body' }] }
+  const measure = (...content) => documentMetrics({ type: 'doc', content }, cache)
+  assert.equal(measure(prose, empty).outline[0].label, 'Tiêu đề 1')
+  const before = reads
+  const updated = measure(title, prose, empty, { type: 'imageBlock' })
+  assert.equal(reads, before)
+  assert.equal(updated.outline[1].label, 'Tiêu đề 2')
+  assert.equal(updated.wordCount, 4)
+  assert.equal(updated.imageCount, 1)
+  assert.equal(measure(empty).wordCount, 0)
+})
+
 test('image captions are optional and limited to 500 characters', () => {
   const image = { type: 'imageBlock', attrs: { src: 'data:image/png;base64,iVBORw0KGgo=' } }
   const document = { type: 'doc', content: [image] }

@@ -76,6 +76,24 @@ test('Excel import preserves visible sheet order, skips hidden columns and forma
   assert.ok(result.warnings.some(warning => /Công thức Excel/u.test(warning)))
 })
 
+test('Excel limits the visible rectangle even when hidden columns separate the data', async () => {
+  const sheet = (lastColumn, lastRow, hidden = '') => workbook({
+    sheets: '<sheet name="Data" r:id="r1"/>',
+    relationships: '<Relationship Id="r1" Target="worksheets/data.xml"/>',
+    worksheets: {
+      'data.xml': `<worksheet>${hidden}<sheetData>
+        <row r="1"><c r="${lastColumn}1"><v>10</v></c></row>
+        <row r="${lastRow}"><c r="A${lastRow}"><v>20</v></c></row>
+      </sheetData></worksheet>`,
+    },
+  })
+  const hidden = '<cols><col min="2" max="256" hidden="1"/></cols>'
+  const result = await readExcel(sheet('IW', 2, hidden))
+  assert.deepEqual(tableTexts(result.document.content[1]), [['', '10'], ['20', '']])
+  await assert.rejects(readExcel(sheet('IW', 2)), /256 cột/)
+  await assert.rejects(readExcel(sheet('IW', 5001, hidden)), /10.000 ô/)
+})
+
 test('Excel import rejects sheet traversal paths and inconsistent cell row references', async () => {
   const unsafeSheet = workbook({
     sheets: '<sheet name="Sai đường dẫn" r:id="r1"/>',

@@ -3,6 +3,15 @@ import test from 'node:test'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { makeDocumentContent, parseOptions, scenarios } from '../benchmarks/typing-desktop-bench.mjs'
+import { median, typingStats } from '../benchmarks/typing-stats.mjs'
+
+test('typing medians average both middle values and p95 uses nearest rank', () => {
+  assert.equal(median([13, 9]), 11)
+  assert.equal(median([13, 9, 10]), 10)
+  const times = Array.from({ length: 20 }, (_, i) => 20 - i)
+  assert.deepEqual(typingStats(times), { medianMs: 10.5, p95Ms: 19, slowMs: 18 })
+  assert.equal(times[0], 20)
+})
 
 const benchmark = fileURLToPath(new URL('../benchmarks/typing-desktop-bench.mjs', import.meta.url))
 

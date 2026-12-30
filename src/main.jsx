@@ -170,7 +170,8 @@ function App({ initialWorkspace }) {
   const [editingFormulaPosition, setEditingFormulaPosition] = useState(null)
   const [imageError, setImageError] = useState('')
   const [imageFocusVersion, setImageFocusVersion] = useState(0)
-  const sourceActions = useSourceEditing({ initialTask: activeTask, summaryModeRef, setImageError })
+  const pdfEditRevisionRef = useRef(0)
+  const sourceActions = useSourceEditing({ initialTask: activeTask, summaryModeRef, setImageError, pdfEditRevisionRef })
   const {
     sourceDraft, setSourceDraft, sourceEdited, setSourceEdited, sourceDraftBackup, setSourceDraftBackup,
     sourceSyncStatus, setSourceSyncStatus, sourceEditedRef, sourceDraftRef, sourceSyncRequestRef,
@@ -196,7 +197,14 @@ function App({ initialWorkspace }) {
   }, [])
   const docSnapshotTimerRef = useRef(0)
   // Drops the delayed document snapshot when the editor's content is about to be replaced.
-  const cancelDocSnapshot = useCallback(() => window.clearTimeout(docSnapshotTimerRef.current), [])
+  const cancelDocSnapshot = useCallback(() => {
+    window.clearTimeout(docSnapshotTimerRef.current)
+    docSnapshotTimerRef.current = 0
+  }, [])
+  const publishDraft = useCallback(current => {
+    cancelDocSnapshot()
+    if (!current.isDestroyed) setDocData(editorSnapshot(current))
+  }, [cancelDocSnapshot])
   const editor = useEditor({
     extensions: manuscriptExtensions(summaryModeRef, (latex, pos, type) => {
       if (summaryModeRef.current) return
@@ -218,14 +226,19 @@ function App({ initialWorkspace }) {
       // editor runs any normalization that could be mistaken for a user edit.
       if (sourceEditedRef.current) return
       const transaction = convertDelimitedMath(createdEditor.state)
-      if (transaction) createdEditor.view.dispatch(transaction.setMeta('unicodeScriptsSkip', true))
+      if (transaction) createdEditor.view.dispatch(transaction.setMeta('unicodeScriptsSkip', true).setMeta('openingDocument', true))
     },
     onUpdate: ({ editor: updatedEditor, transaction, appendedTransactions }) => {
       if (!transaction.docChanged && !appendedTransactions?.some(item => item.docChanged)) return
       if (summaryModeRef.current || cvModeRef.current) return
       contentRevisionRef.current += 1
-      window.clearTimeout(docSnapshotTimerRef.current)
-      docSnapshotTimerRef.current = window.setTimeout(() => setDocData(editorSnapshot(updatedEditor)), 120)
+      markEditorChanged()
+      if (!transaction.getMeta('openingDocument')) pdfEditRevisionRef.current += 1
+      cancelDocSnapshot()
+      // On multi-million-character drafts a single keystroke can take longer
+      // than 120 ms. Coalesce display snapshots, not live saves or exports.
+      const delay = updatedEditor.state.doc.content.size >= 4_000_000 ? 450 : 120
+      docSnapshotTimerRef.current = window.setTimeout(() => publishDraft(updatedEditor), delay)
       const wasSourceEdited = sourceEditedRef.current
       if (wasSourceEdited) {
         lastSourceSyncRef.current = null
@@ -311,10 +324,11 @@ function App({ initialWorkspace }) {
   useEffect(() => cancelDocSnapshot, [cancelDocSnapshot])
   const { deferredDocData, serialization, compileAssets, compileAssetError, captureCompileInput } = useCompileInput({
     editor, docData, title, templateSource: activeDocumentTemplate?.source, settings, assets, compilation, taskId: activeTask.id, editorPageCount,
-    sourceTrusted, sourceEdited, sourceEditedRef, sourceDraftRef, openReferencesDialogRef,
+    sourceTrusted, sourceEdited, sourceEditedRef, sourceDraftRef, openReferencesDialogRef, pdfEditRevisionRef,
   })
   compileAssetsRef.current = compileAssets
-  const { outline, wordCount, imageCount } = useMemo(() => documentMetrics(deferredDocData), [deferredDocData])
+  const metricsCache = useMemo(() => new WeakMap(), [])
+  const { outline, wordCount, imageCount } = useMemo(() => documentMetrics(deferredDocData, metricsCache), [deferredDocData, metricsCache])
   imageCountRef.current = imageCount
   const latex = serialization.latex
   const effectiveLatex = sourceEdited ? sourceDraft : latex
@@ -406,7 +420,7 @@ function App({ initialWorkspace }) {
     const timer = window.setTimeout(() => saveCurrentTaskSnapshot(), 220)
     return () => window.clearTimeout(timer)
   }, [saveCurrentTaskSnapshot])
-  const { latestWorkspaceRef, persistWorkspaceRef } = useWorkspacePersistence({
+  const { latestWorkspaceRef, persistWorkspaceRef, markEditorChanged } = useWorkspacePersistence({
     store, workspace, workspaceRef, editor, editorTaskIdRef, activeTaskId: activeTask.id, contentStamp,
     title, docData, sourceDraft, sourceEdited, sourceDraftBackup, theme, customTemplates, documentTemplates,
     activeDocumentTemplateId, mode, activeTab, settings, assets, sourceTrusted, setSaved, setLastSavedAt, setImageError,
@@ -461,7 +475,10 @@ function App({ initialWorkspace }) {
   const { currentView, sourceShown, layout, draftHidden, changeView, changeLayout, changeKind, withEditorPane } = useDocumentViewActions({
     sourceOnly: cvMode,
     isCompact, activeTab, mode, setActiveTab, setMode, layoutMemory, summaryMode, taskId: activeTask.id,
-    readLayoutMap, store, editorApiRef, onLeave: () => leaveLayerRef.current?.(),
+    readLayoutMap, store, editorApiRef, onLeave: () => {
+      if (docSnapshotTimerRef.current && editor) publishDraft(editor)
+      leaveLayerRef.current?.()
+    },
   })
   const blockMap = useBlockMap({ editor, serialization, sourceEdited, pdfBlob, pdfStale, compiler })
   useLayerPosition({ editor, layout, sourceShown, sourceView: spellingSourceView, errorLine: compileErrorLine, pdfApiRef, pdfDocument, map: blockMap, leaveRef: leaveLayerRef })
@@ -527,7 +544,11 @@ function App({ initialWorkspace }) {
     margin: sheetUi.margin, notes: activeTask.notes, document: docData, issue: compileIssue, onResolveNote: resolveNote, onOpenNotes: openNotes,
     onShowIssue: () => changeKind(true), onAi: window.desktopAPI?.ai ? () => openTool('ai') : null,
   }
-  const changeTitle = event => { if (!summaryMode) setTitle(event.target.value) }
+  const changeTitle = event => {
+    if (summaryMode) return
+    pdfEditRevisionRef.current += 1
+    setTitle(event.target.value)
+  }
   const editorPane = <EditorPane
     card={blockCard}
     readOnly={summaryMode}
