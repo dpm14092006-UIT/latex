@@ -1,4 +1,5 @@
 import HeadingNumberTool from './HeadingNumberTool.jsx'
+import PartTabs from './PartTabs.jsx'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { EditorContent, useEditorState } from '@tiptap/react'
@@ -9,6 +10,7 @@ import ZoomControls, { ZOOM_LEVELS } from '../shared/ZoomControls.jsx'
 import { formatShortcut, matchesShortcut, shortcutKeys } from '../../services/editing/KeyboardShortcuts.js'
 import { useEditorPages } from '../../hooks/editor/useEditorPages.js'
 import { PAGE_STEP, PAGE_GAP, PAGE_HEIGHT } from '../../editor/PageLayout.js'
+import { enableParts, partsState } from '../../editor/DocumentParts.js'
 import { editorFormat } from '../../editor/EditorFormat.js'
 import { isSlashCommandAvailable } from '../../services/editing/SlashCommands.js'
 import FindBar from './FindBar.jsx'
@@ -48,7 +50,7 @@ export default function EditorPane({
   editor,
   readOnly = false,
   documentId,
-  title, onTitleChange, settings = {}, onEditAbstract,
+  title, onTitleChange, settings = {}, twoColumn = false, onEditAbstract,
   onFormat,
   onPageCountChange,
   uploadInputRef,
@@ -59,7 +61,15 @@ export default function EditorPane({
   onOpenReferences, onInsertReference, onOpenTableLibrary,
   apiRef, statusSlot = null, toolbarSlot = null, sourceEdited, sourceSyncStatus, onResetSource, sourceDraftBackupAvailable, onRestoreSourceDraft, card = null,
 }) {
-  const { stageRef, paperRef, pageCount, activePage, setActivePage, pageBridges, goToPage, zoom, setZoom } = useEditorPages({ editor, documentId, title, settings, onPageCountChange })
+  const part = useEditorState({ editor, selector: ({ editor: current }) => current && partsState(current.state).active }) || 'body'
+  const { stageRef, paperRef, pageCount, activePage, setActivePage, pageBridges, goToPage, zoom, zoomLevel, setZoom } = useEditorPages({ editor, documentId, title, settings, twoColumn, part, onPageCountChange })
+  // A tab opens at the top of its page while the caret is still on the first lines.
+  useLayoutEffect(() => {
+    if (!editor || editor.isDestroyed || !stageRef.current || !paperRef.current) return
+    const { top } = editor.view.coordsAtPos(editor.state.selection.head)
+    if (top - paperRef.current.getBoundingClientRect().top < 260) stageRef.current.scrollTo({ top: 0, behavior: 'instant' })
+  }, [part, editor, stageRef, paperRef])
+  useEffect(() => { if (editor) enableParts(editor, !readOnly) }, [editor, readOnly])
   const format = useEditorState({ editor, selector: editorFormat }) || {}
   const linkInputRef = useRef(null)
   // `request` counts the times find was asked for, so asking again puts the caret back in the field.
@@ -264,7 +274,7 @@ export default function EditorPane({
 
   const statusContent = <>
     <span className="studio-page-indicator" aria-live="polite">Trang {activePage + 1} / {pageCount}</span>
-    <ZoomControls value={zoom} onChange={setZoom} label="Thu phóng bản thảo" subject="bản thảo" />
+    <ZoomControls value={zoomLevel} onChange={setZoom} label="Thu phóng bản thảo" subject="bản thảo" />
   </>
 
   return (
@@ -297,6 +307,7 @@ export default function EditorPane({
       {toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar}
       {editor && find.open && <FindBar editor={editor} replacing={find.replacing} onReplacing={replacing => setFind(value => ({ ...value, replacing }))} focusRequest={find.request} memory={findMemory} readOnly={readOnly} onClose={() => setFind(value => ({ ...value, open: false }))} />}
       {!readOnly && showLink && <div className="studio-inline-tools" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setShowLink(false); editor?.view.focus() } }}><input ref={linkInputRef} aria-label="Địa chỉ liên kết" placeholder="example.com hoặc email…" value={linkUrl} onChange={event => setLinkUrl(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && linkHref) { event.preventDefault(); applyLink() } }} /><button type="button" disabled={!linkHref} title={linkUrl.trim() && !linkHref ? 'Nhập địa chỉ web (ví dụ example.com) hoặc email' : undefined} onClick={() => { applyLink() }}>Áp dụng</button><button type="button" onClick={() => { editor?.chain().focus().unsetLink().run(); setShowLink(false) }}>Gỡ liên kết</button><button type="button" className="noir-inline-close" aria-label="Đóng công cụ liên kết" title="Đóng công cụ liên kết · Esc" onClick={() => { setShowLink(false); editor?.view.focus() }}><X size={14} /></button></div>}
+      {editor && !readOnly && <PartTabs editor={editor} twoColumn={twoColumn} bibliography={Boolean(settings.bibliography?.trim())} onOpenReferences={() => onOpenReferences?.('library')} />}
       <input ref={uploadInputRef} type="file" accept="image/*" hidden onChange={onImageChange} />
       <div ref={stageRef} className="studio-paper-stage min-h-0 flex-1 overflow-auto px-3 py-6 sm:px-5 sm:py-7 lg:px-6" onScroll={() => {
         const stage = stageRef.current
@@ -304,9 +315,9 @@ export default function EditorPane({
         const page = Math.floor((stage.scrollTop / zoom + Math.min(stage.clientHeight * 0.38 / zoom, PAGE_STEP - 1)) / PAGE_STEP)
         setActivePage(Math.max(0, Math.min(pageCount - 1, page)))
       }}>
-        <div ref={paperRef} style={zoom === 1 ? undefined : { zoom }} className="studio-paper mx-auto min-h-[1240px] w-full px-7 pb-24 pt-[58px] sm:px-12 lg:px-14">
+        <div ref={paperRef} style={zoom === 1 ? undefined : { zoom }} className={(twoColumn ? 'is-two-column ' : '') + 'studio-paper mx-auto min-h-[1240px] w-full px-7 pb-24 pt-[58px] sm:px-12 lg:px-14'}>
           {pageBridges.map(gapIndex => <div key={gapIndex} className="studio-page-bridge" aria-hidden="true" style={{ top: gapIndex * PAGE_STEP + PAGE_HEIGHT - 1, height: PAGE_GAP + 2 }} />)}
-          {settings.abstractEnabled && <div className="studio-frontmatter" aria-label="Khung đầu tài liệu">
+          {part === 'body' && settings.abstractEnabled && <div className="studio-frontmatter" aria-label="Khung đầu tài liệu">
             <textarea className="studio-frontmatter-title" rows={1} readOnly={readOnly} maxLength={160} value={title} onChange={onTitleChange} aria-label="Tiêu đề trên trang" placeholder="Chưa đặt tên" spellCheck={false}
               onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); goToText() } }} />
             {settings.author && <p className="studio-frontmatter-meta">{settings.author}</p>}

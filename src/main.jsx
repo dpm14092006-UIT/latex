@@ -31,7 +31,7 @@ import {
   starter,
 } from './services/latex/DocumentSerializer.js'
 import { isValidDocument } from './services/document/DocumentData.js'
-import { isChaptered } from './services/document/References.js'
+import { isChaptered, isTwoColumn } from './services/document/References.js'
 import { automaticNumbers } from './editor/HeadingNumbers.js'
 import { LocalDocumentStore } from './services/workspace/LocalDocumentStore.js'
 import { createTask, loadWorkspace, makeId as createTemplateId, updateWorkspaceTask, updateWorkspaceProject, editWorkspace, sanitizeWorkspace, documentTasks } from './services/workspace/WorkspaceData.js'
@@ -92,6 +92,7 @@ import './styles/spellcheck.css'
 import './styles/ai.css'
 import './styles/workbench.css'
 import './styles/sheet.css'
+import './styles/manuscript.css'
 import './styles/dialogs.css'
 
 function App({ initialWorkspace }) {
@@ -406,6 +407,7 @@ function App({ initialWorkspace }) {
     mode, setMode, setActiveTab, documentTemplates, activeProjectId: activeProject.id,
   })
   const ieee = effectiveLatex.slice(0, 2000).includes('IEEEtran')
+  const twoColumn = isTwoColumn(effectiveLatex.slice(0, 2000))
   const { props: referenceProps, dialog: referenceTool, open: openReferenceTool, close: closeReferenceTool } = useReferenceTools({
     editor, summaryModeRef, chaptered: isChaptered(activeDocumentTemplate?.source || ''), numberedEquations: settings.numberedEquations, automaticHeadings: settings.automaticHeadings, ieee,
     tasks: activeProject.tasks, activeTaskId: activeTask.id, focusEditorAfterDialogRef,
@@ -557,6 +559,7 @@ function App({ initialWorkspace }) {
     title={title}
     onTitleChange={changeTitle}
     settings={settings}
+    twoColumn={twoColumn}
     onEditAbstract={() => { setManagerContext({ tab: 'settings' }); setManagerOpen(true) }}
     onPageCountChange={setEditorPageCount}
     focusMode={focusMode}

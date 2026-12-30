@@ -97,6 +97,19 @@ test('a separately formatted table caption stays editable in IEEE source', async
   }
 })
 
+test('a table across both columns and the appendix are read back from IEEE source', async () => {
+  const template = builtInDocumentTemplates.find(item => item.id === 'ieee-conference').source
+  const heading = value => ({ type: 'heading', attrs: { level: 1 }, content: [t(value)] })
+  const cells = (type, value) => row(...Array.from({ length: 9 }, (_, index) => cell(type, `${value}${index}`)))
+  const content = [p('Before'), { type: 'table', attrs: { label: 'tab:wide' }, content: [cells('tableHeader', 'Header'), cells('tableCell', '0.032')] }, { type: 'pageBreak' }, heading('Appendix'), p('Survey'), heading('References'), p('[1] A.')]
+  const { latex } = toLatex({ type: 'doc', content }, 'Title', template)
+  assert.match(latex, /\\begin\{vietlatexwidetable\}/)
+  const { document } = await readLatexSource(latex)
+  assert.deepEqual(document.content.map(node => node.type), content.map(node => node.type))
+  assert.deepEqual(document.content.filter(node => node.type === 'heading').map(text), ['Appendix', 'References'])
+  assert.deepEqual(find(document, 'table')[0].content.map(line => line.content.map(text)), content[1].content.map(line => line.content.map(text)))
+})
+
 test('editing a fitted IEEE equation restores the two expressions and the original tag', async () => {
   const template = builtInDocumentTemplates.find(item => item.id === 'ieee-conference').source
   const formula = 'a=\\frac{x}{z},\\qquad b=y\\tag{5}'

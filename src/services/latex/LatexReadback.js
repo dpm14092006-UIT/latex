@@ -3,6 +3,8 @@
 // blocks the user did not touch keep their draft nodes and only the rest is
 // parsed, after the app's own constructs are put in a form Pandoc understands.
 import { fitMathDefinition } from './DisplayMath.js'
+import { wideTableDefinition } from './WideTables.js'
+import { appendixDefinition } from './LatexNodeSerializer.js'
 
 export const HIGHLIGHT_LINK = 'vietlatex-highlight:'
 const keptMark = /^VIETLATEXKEPT(\d+)X$/u
@@ -140,6 +142,7 @@ function readableTables(source) {
     const start = body.indexOf('\\centering\n\\vietlatextablelabel')
     return start < 0 ? box : body.slice(0, start) + '\\begin{table}\n' + body.slice(start) + '\\end{table}'
   })
+  text = text.replace(/\\(begin|end)\{vietlatexwidetable\}/gu, '\\$1{table}')
   text = text.replace(/\\begin\{(table\*?)\}[\s\S]*?\\end\{\1\}/gu, table => {
     if (!table.includes('\\setbox0=\\hbox{\\begin{tabular}')) return table
     let note = '', typedCaption = ''
@@ -180,7 +183,7 @@ export function readableLatex(source, definitions) {
     text = replaceCommand(text.replace(fitMathDefinition, ''), '\\vietlatexfitmath', 4,
       (_reserve, left, gap, right) => left + gap + right)
   }
-  text = text.replace(definitions.abstract, '')
+  text = text.replace(definitions.abstract, '').replace(wideTableDefinition, '').replace(appendixDefinition, '').replace(/^\\vietlatexappendix[ \t]*\r?\n/gmu, '')
     .replace(definitions.highlight, () => `\\newcommand{\\vietlatexhl}[2]{\\href{${HIGHLIGHT_LINK}#1}{#2}}`)
     .replace(definitions.strike, () => '\\newcommand{\\vietlatexstrike}[1]{\\sout{#1}}')
   text = text.replace(/\{\\(raggedright|centering|raggedleft)\n((?:(?!\n\n)[\s\S])*?)\\par\}(?=\n|$)/gu, (_match, align, body) => `\n\n\\begin{vietlatex${align}}\n${body}\n\\end{vietlatex${align}}\n\n`)

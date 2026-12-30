@@ -8,6 +8,7 @@ import { TableRow, TableCell, TableHeader } from '@tiptap/extension-table'
 import TextAlign from '@tiptap/extension-text-align'
 import { AcademicAttributes, AcademicTable, Citation, CrossReference, Footnote } from '../services/document/AcademicNodes.js'
 import { richTextExtensions } from '../services/document/RichTextExtensions.js'
+import { DocumentParts } from './DocumentParts.js'
 import { ReferenceNumbers } from './ReferenceNumbers.js'
 import { FormulaDelimiters, HeadingRecognition, StableNodeViews, ThreeLevelHeading, UnicodeScriptRecognition } from './EditorExtensions.js'
 
@@ -33,6 +34,7 @@ export function manuscriptExtensions(summaryModeRef, editFormula) {
   return [
     StableNodeViews,
     DocumentEdgeNavigation,
+    DocumentParts.configure({ readOnly: () => summaryModeRef.current }),
     Extension.create({
       name: 'compilationReadOnly',
       addProseMirrorPlugins() {

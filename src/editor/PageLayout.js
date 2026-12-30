@@ -1,7 +1,7 @@
 export const PAGE_HEIGHT = 1240
 export const PAGE_GAP = 36
 export const PAGE_STEP = PAGE_HEIGHT + PAGE_GAP
-const PAGE_TOP_INSET = 58
+export const PAGE_TOP_INSET = 58
 export const PAGE_BOTTOM_INSET = 96
 const USABLE_PAGE_HEIGHT = PAGE_HEIGHT - PAGE_TOP_INSET - PAGE_BOTTOM_INSET
 const pageOf = top => Math.max(0, Math.floor(Math.max(0, top - PAGE_TOP_INSET) / PAGE_STEP))
@@ -10,7 +10,7 @@ const pageTextEnd = page => page * PAGE_STEP + PAGE_HEIGHT - PAGE_BOTTOM_INSET
 const roundSpace = value => Math.round(value * 10) / 10
 
 // Line boxes of a paragraph in paper units; KaTeX fragments overlap their line and merge into it.
-function measureLines(dom, paperTop, zoom) {
+export function measureLines(dom, paperTop, zoom) {
   const range = document.createRange()
   range.selectNodeContents(dom)
   const rects = Array.from(range.getClientRects())
@@ -27,7 +27,7 @@ function measureLines(dom, paperTop, zoom) {
 }
 
 // Document position of the first character (or inline formula) laid out at or below `lineTop`.
-function lineStartPosition(view, dom, lineTop, paperTop, zoom) {
+export function lineStartPosition(view, dom, lineTop, paperTop, zoom) {
   const walker = document.createTreeWalker(dom, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
     acceptNode: node => {
       if (node.nodeType === Node.ELEMENT_NODE) {
@@ -118,6 +118,7 @@ export function layoutPages(view, paper, zoom) {
   let heading = null
   for (let index = 0; index < blocks.length; index++) {
     const { node, from, to, dom } = blocks[index]
+    if (dom.classList.contains('is-other-part')) { heights[index] = 0; continue }
     const rect = dom.getBoundingClientRect()
     const naturalTop = (rect.top - paperTop) / zoom
     const height = rect.height / zoom

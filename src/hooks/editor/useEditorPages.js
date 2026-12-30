@@ -4,7 +4,10 @@ import { PAGE_STEP, PAGE_BOTTOM_INSET } from '../../editor/PageLayout.js'
 import { PageMeasure } from '../../editor/PageMeasure.js'
 import { createPageSpacersPlugin, removePageSpacers } from '../../editor/PageSpacers.js'
 
-export function useEditorPages({ editor, documentId, title, settings, onPageCountChange }) {
+// Width of a two-column sheet: 516 pt of text at 1.56 px per point, and its margins.
+const COLUMN_SHEET = 861
+
+export function useEditorPages({ editor, documentId, title, settings, twoColumn = false, part = 'body', onPageCountChange }) {
   const stageRef = useRef(null)
   const paperRef = useRef(null)
   const paginationRefreshRef = useRef(null)
@@ -12,10 +15,27 @@ export function useEditorPages({ editor, documentId, title, settings, onPageCoun
   const [activePage, setActivePage] = useState(0)
   const [pageBridges, setPageBridges] = useState([])
   useEffect(() => { onPageCountChange?.(pageCount) }, [onPageCountChange, pageCount])
-  const [zoom, setZoom] = useState(1)
+  const [zoomLevel, setZoom] = useState(1)
   useTrackpadZoom(stageRef, setZoom)
+  // Two columns keep their line breaks at any window size: a narrow window shrinks the sheet instead.
+  const [stageWidth, setStageWidth] = useState(COLUMN_SHEET)
+  useLayoutEffect(() => {
+    const stage = stageRef.current
+    if (!twoColumn || !stage) return undefined
+    const read = () => {
+      const { paddingLeft, paddingRight } = getComputedStyle(stage)
+      setStageWidth(stage.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight))
+    }
+    const observer = new ResizeObserver(read)
+    observer.observe(stage)
+    read()
+    return () => observer.disconnect()
+  }, [twoColumn])
+  const zoom = zoomLevel * (twoColumn && stageWidth > 0 ? Math.round(Math.max(0.5, Math.min(1, stageWidth / COLUMN_SHEET)) * 100) / 100 : 1)
   const zoomRef = useRef(1)
   zoomRef.current = zoom
+  const twoColumnRef = useRef(twoColumn)
+  twoColumnRef.current = twoColumn
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed) return undefined
     const view = editor.view
@@ -25,7 +45,7 @@ export function useEditorPages({ editor, documentId, title, settings, onPageCoun
     // passes by their measured cost so typing does not stall on layout.
     let paginationCost = 0
     let full = true
-    const pages = new PageMeasure(view, { getPaper: () => paperRef.current, getStage: () => stageRef.current, getZoom: () => zoomRef.current })
+    const pages = new PageMeasure(view, { getPaper: () => paperRef.current, getStage: () => stageRef.current, getZoom: () => zoomRef.current, isTwoColumn: () => twoColumnRef.current })
     editor.registerPlugin(createPageSpacersPlugin())
 
     const paginate = () => {
@@ -49,7 +69,8 @@ export function useEditorPages({ editor, documentId, title, settings, onPageCoun
     // A timer rather than requestAnimationFrame: Electron pauses frames for hidden or occluded windows,
     // which left a document opened in the background unpaginated until the next edit.
     const schedulePagination = (needs = 'full') => {
-      if (needs === 'full') full = true
+      if (needs !== 'quick') full = true
+      if (needs === 'now') { window.clearTimeout(paginationTimer); paginationTimer = 0; paginate(); return }
       if (paginationTimer) return
       paginationTimer = window.setTimeout(() => {
         paginationTimer = 0
@@ -105,12 +126,14 @@ export function useEditorPages({ editor, documentId, title, settings, onPageCoun
     }
   }, [editor])
 
-  useEffect(() => { paginationRefreshRef.current?.() }, [zoom, documentId, title, settings.abstractEnabled, settings.abstract, settings.author, settings.date])
+  // The page ends of the tab just left must not show in the one opened.
+  useLayoutEffect(() => { paginationRefreshRef.current?.('now') }, [part])
+  useEffect(() => { paginationRefreshRef.current?.() }, [zoom, documentId, title, twoColumn, settings.abstractEnabled, settings.abstract, settings.author, settings.date])
 
   const goToPage = page => {
     const nextPage = Math.max(0, Math.min(pageCount - 1, page))
     stageRef.current?.scrollTo({ top: nextPage * PAGE_STEP * zoom, behavior: 'smooth' })
     setActivePage(nextPage)
   }
-  return { stageRef, paperRef, pageCount, activePage, setActivePage, pageBridges, goToPage, zoom, setZoom }
+  return { stageRef, paperRef, pageCount, activePage, setActivePage, pageBridges, goToPage, zoom, zoomLevel, setZoom }
 }

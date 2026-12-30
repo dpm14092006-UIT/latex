@@ -8,6 +8,12 @@ const PREFIX = { heading: 'sec', equation: 'eq', figure: 'fig', table: 'tab' }
 // Roman numerals only in capitals: "Hình vi khuẩn" is a caption, not figure VI.
 const FIGURE_NUMBER = /^(?:[Ff]igure|FIGURE|[Ff]ig\.?|FIG\.?|[Hh]ình|HÌNH)\s+([A-Za-z]?\.?\d+(?:\.\d+)*[A-Za-z]?|[IVXLCDM]+)(?:[.:](?:\s+|$)|\s+|$)(.*)$/u
 
+/** Two-column pages, as IEEEtran sets them unless told otherwise. */
+export const isTwoColumn = templateSource => {
+  const [, options = '', name = ''] = /\\documentclass(?:\[([^\]]*)\])?\s*\{([^}]*)\}/u.exec(templateSource) || []
+  return !/onecolumn|draftcls/u.test(options) && (/IEEEtran/u.test(name) || /twocolumn/u.test(options) || /\\twocolumn\b/u.test(templateSource))
+}
+
 export const isChaptered = templateSource => /\\documentclass(?:\[[^\]]*\])?\s*\{\s*(?:report|book)\s*\}/iu.test(templateSource)
 
 /** Figures are numbered by their author, at the start of the caption: "Figure 1. Sơ đồ". */

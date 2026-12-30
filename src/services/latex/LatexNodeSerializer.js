@@ -187,11 +187,12 @@ ${graphic}${captionLine}
         : { 1: 'section', 2: 'subsection', 3: 'subsubsection' }
       const inferred = inferredHeading(node)
       const isBibliographyHeading = isBibliographyHeadingNode(node)
+      const isAppendix = isAppendixHeadingNode(node)
       const keepLiteralNumber = inferred?.kind === 'numbered'
-        && (context.ieee || !inferred.automaticNumbering || inferred.depth > 3 || isBibliographyHeading)
+        && (context.ieee || !inferred.automaticNumbering || inferred.depth > 3 || isBibliographyHeading || isAppendix)
       const baseCommand = commands[node.attrs?.level] || 'paragraph'
       const automatic = context.settings?.automaticHeadings !== false
-      const unnumbered = keepLiteralNumber || (inferred?.kind !== 'numbered' && !automatic)
+      const unnumbered = isAppendix || keepLiteralNumber || (inferred?.kind !== 'numbered' && !automatic)
       const command = isBibliographyHeading || unnumbered
         ? `${isBibliographyHeading ? (context.chaptered ? 'chapter' : 'section') : baseCommand}*`
         : baseCommand
@@ -203,7 +204,7 @@ ${graphic}${captionLine}
       // Seed every explicit counter, then let the heading command advance its own.
       // IEEE prints the typed number itself; the headings counted after it still go on from there.
       const countsOn = context.ieee && automatic && inferred?.automaticNumbering && inferred.depth <= 3
-      const seeds = !inferred?.numbers || isBibliographyHeading ? []
+      const seeds = !inferred?.numbers || isBibliographyHeading || isAppendix ? []
         : !keepLiteralNumber ? inferred.numbers.map((number, index) => number - (index === inferred.numbers.length - 1 ? 1 : 0))
           : countsOn ? [0, 1, 2].map(index => inferred.numbers[index] || 0) : []
       const counters = seeds.map((number, index) => `\\setcounter{${commands[index + 1]}}{${number}}\n`).join('')
@@ -215,7 +216,7 @@ ${graphic}${captionLine}
       const anchor = !label ? '' : unnumbered
         ? `\\vietlatextablelabel{${inferred?.numbers?.join('.') || latexEscape(textIn(node))}}{${label}}`
         : `\\label{${label}}`
-      return counters + '\\' + command + `${shortArgument}{${headingText}}${tocEntry}${anchor}\n\n`
+      return (isAppendix && automatic ? '\\vietlatexappendix\n' : counters) + '\\' + command + `${shortArgument}{${headingText}}${tocEntry}${anchor}\n\n`
     }
     case 'bulletList':
       return String.raw`\begin{itemize}
@@ -248,7 +249,8 @@ ${inner}\end{quote}
     case 'hardBreak':
       return context.inHeading ? ' ' : String.raw`\leavevmode\newline ` + '\n'
     case 'pageBreak':
-      return context.inTable ? '' : String.raw`\newpage` + '\n\n'
+      // In two columns \newpage only ends the column.
+      return context.inTable ? '' : `${context.twoColumn ? '\\clearpage' : '\\newpage'}\n\n`
     case 'horizontalRule':
       return String.raw`\hrule` + '\n'
     default:
@@ -256,8 +258,8 @@ ${inner}\end{quote}
   }
 }
 
-export function isBibliographyHeadingNode(node) {
-  const normalized = textIn(node)
+function plainHeadingText(node) {
+  return textIn(node)
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLocaleLowerCase('en')
@@ -265,8 +267,29 @@ export function isBibliographyHeadingNode(node) {
     .replace(/^\d+(?:\.\d+)*\.?\s+/u, '')
     .replace(/\s+/g, ' ')
     .trim()
-  return /^(?:references?|reference list|list of references|bibliography|bibliographies|works cited|literature cited|tai lieu tham khao|danh muc tai lieu tham khao|thu muc tai lieu tham khao)$/u.test(normalized)
 }
+
+export function isBibliographyHeadingNode(node) {
+  return /^(?:references?|reference list|list of references|bibliography|bibliographies|works cited|literature cited|tai lieu tham khao|danh muc tai lieu tham khao|thu muc tai lieu tham khao)$/u.test(plainHeadingText(node))
+}
+
+/** "Appendix", "Appendix B" or "Phụ lục 1. Bảng hỏi", which count no section of the text. */
+export function isAppendixHeadingNode(node) {
+  return /^(?:appendix|appendices|phu luc)(?:\s+(?:[a-z]|\d{1,2})(?:\s.*)?)?(?:\s*[.:–—-].*)?$/u.test(plainHeadingText(node))
+}
+
+// Sections after the appendix heading are lettered; those right under it have no
+// section number of their own to show.
+export const appendixDefinition = String.raw`% Letter the sections of the appendix.
+\makeatletter
+\newcommand{\vietlatexappendix}{%
+  \@ifundefined{c@chapter}{\def\vietlatex@top{section}\def\vietlatex@sub{subsection}}{\def\vietlatex@top{chapter}\def\vietlatex@sub{section}}%
+  \setcounter{\vietlatex@top}{0}\setcounter{\vietlatex@sub}{0}%
+  \expandafter\gdef\csname the\vietlatex@top\endcsname{\@Alph{\csname c@\vietlatex@top\endcsname}}%
+  \expandafter\gdef\csname theH\vietlatex@top\endcsname{appendix.\number\csname c@\vietlatex@top\endcsname}%
+  \expandafter\let\expandafter\vietlatex@number\csname the\vietlatex@sub\endcsname
+  \expandafter\gdef\csname the\vietlatex@sub\endcsname{\ifnum\csname c@\vietlatex@top\endcsname=0 \@Alph{\csname c@\vietlatex@sub\endcsname}\else\vietlatex@number\fi}}
+\makeatother`
 
 // LaTeX of one table as it will be compiled (one-column layout); used by the
 // table library preview.

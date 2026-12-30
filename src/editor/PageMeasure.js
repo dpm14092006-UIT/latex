@@ -1,5 +1,6 @@
+import { columnBlocks, layoutColumns, measureFormulas } from './ColumnLayout.js'
 import { changedBlocks, layoutPages } from './PageLayout.js'
-import { hasPageSpacer, setPageSpacers } from './PageSpacers.js'
+import { hasPageSpacer, pageSpacers, setPageSpacers } from './PageSpacers.js'
 
 // Short manuscripts gain nothing from skipping off-screen paragraphs.
 const MIN_SKIPPED_BLOCKS = 40
@@ -10,8 +11,8 @@ const close = (a, b) => Math.abs(a - b) < 0.5
 // A skipped paragraph keeps the height it had when last rendered, so a pass may rely on it unless
 // paragraphs off screen changed, or the width did; then a full pass renders every paragraph again.
 export class PageMeasure {
-  constructor(view, { getPaper, getStage, getZoom }) {
-    Object.assign(this, { view, getPaper, getStage, getZoom, last: null, frame: 0, carets: new Set() })
+  constructor(view, { getPaper, getStage, getZoom, isTwoColumn }) {
+    Object.assign(this, { view, getPaper, getStage, getZoom, isTwoColumn, last: null, frame: 0, carets: new Set(), lost: [] })
   }
 
   // Blocks around the caret are on screen while they are edited, so their height is known
@@ -63,26 +64,57 @@ export class PageMeasure {
   run(full) {
     const { view } = this
     const paper = this.getPaper()
+    const columns = this.isTwoColumn()
     const stage = this.getStage()
     const scrollTop = stage?.scrollTop ?? 0
     if (full) this.renderAll(paper)
     // Measure the layout without spacers (CSS on the paper, which ProseMirror does not own), so each pass
     // starts from the natural flow instead of the previous pass's result.
-    paper.classList.add('is-measuring-pages')
+    if (!columns) paper.classList.add('is-measuring-pages')
     let layout
     try {
-      layout = layoutPages(view, paper, this.getZoom())
+      layout = columns ? this.runColumns(paper, full) : layoutPages(view, paper, this.getZoom())
     } finally {
       paper.classList.remove('is-measuring-pages')
       // The stage scrolls smoothly; restoring a clamped offset must not animate.
       if (stage && stage.scrollTop !== scrollTop) stage.scrollTo({ top: scrollTop, behavior: 'instant' })
     }
-    setPageSpacers(view, layout.spacers, { keepMarks: !full })
+    if (!columns) setPageSpacers(view, layout.spacers, { keepMarks: !full })
     const { doc } = view.state
     this.carets.clear()
     this.last = layout.heights.length === doc.childCount ? { doc, heights: layout.heights, sizes: this.sizes() } : null
-    if (full && doc.childCount >= MIN_SKIPPED_BLOCKS) this.skipOffscreen(paper)
+    // Skipped paragraphs cannot break between columns.
+    if (full && !columns && doc.childCount >= MIN_SKIPPED_BLOCKS) this.skipOffscreen(paper)
     return layout
+  }
+
+  runColumns(paper, full) {
+    const { view } = this
+    if (full) this.lost = []
+    measureFormulas(view)
+    const blocks = columnBlocks(view.state.doc)
+    // Tables get their width before anything is measured; old page ends collapse while measuring.
+    const drawn = pageSpacers(view.state)
+    // Page ends stay drawn while typing; a replaced table or formula has lost its looks and needs them again.
+    const stale = blocks.length !== drawn.blocks.length || blocks.some((block, index) => block.class !== drawn.blocks[index].class || block.style !== drawn.blocks[index].style
+      || (block.class && !view.nodeDOM(block.from)?.classList?.contains(block.class.split(' ').at(-1))))
+    if (full || stale) setPageSpacers(view, [], { keepMarks: false, blocks, redraw: true })
+    return layoutColumns(view, paper, this.getZoom(), {
+      measure: read => {
+        paper.classList.add('is-measuring-pages')
+        try { return read() } finally { paper.classList.remove('is-measuring-pages') }
+      },
+      // Page ends that only wait to be measured keep the heights they had, so an unchanged page is not set anew.
+      apply: (next, estimate = false) => {
+        const sized = estimate ? next.map((spacer, index) => ({ ...spacer, space: drawn.spacers[index]?.space || 1 })) : next
+        // Each page end keeps its element, resized here: new elements would restyle and lay out the whole text.
+        setPageSpacers(view, sized.map((spacer, index) => ({ ...spacer, key: `page-end-${index}` })), { keepMarks: false, blocks })
+        const elements = Array.from(view.dom.querySelectorAll('.studio-page-spacer'))
+        elements.forEach((element, index) => { element.style.height = `${sized[index].space}px` })
+        return elements.map(element => element.getBoundingClientRect())
+      },
+      lost: this.lost,
+    })
   }
 
   renderAll(paper) {

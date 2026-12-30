@@ -7,32 +7,6 @@ export function tableCellText(node) {
   return (node?.content || []).map(tableCellText).join(' ')
 }
 
-// Widths of Latin Modern Roman in em: close enough to tell whether a table fits one column.
-function textWidth(value) {
-  let width = 0
-  for (const char of value) width += /\p{Lu}/u.test(char) ? 0.72 : /[\p{L}\d–+=<>−]/u.test(char) ? 0.5 : 0.32
-  return width
-}
-function cellWidth(node) {
-  if (node?.type === 'inlineMath' || node?.type === 'blockMath') {
-    return textWidth(tableCellText(node).replace(/\\(?:math\w+|text\w*|left|right|hat|bar|tilde|operatorname)\b/gu, '').replace(/\\[a-zA-Z]+/gu, 'x').replace(/[{}^_\\\s]/gu, ''))
-  }
-  if (node?.type === 'text') return textWidth(node.text || '')
-  return (node?.content || []).reduce((sum, child) => sum + cellWidth(child), 0)
-}
-
-/** Natural table width in em; wrapped columns count with the least width that still reads well. */
-export function naturalTableWidth({ rows, columns, headerRows, wraps }, headerBold) {
-  const widths = Array(columns).fill(1)
-  for (const [rowIndex, row] of rows.entries()) {
-    for (const { cell, column, colspan } of row) {
-      const width = cellWidth(cell) * (headerBold && rowIndex < headerRows ? 1.15 : 1) / colspan
-      for (let index = column; index < column + colspan; index += 1) widths[index] = Math.max(widths[index], wraps[index] ? Math.min(width, 10) : width)
-    }
-  }
-  return widths.reduce((sum, width) => sum + width, 0)
-}
-
 export function analyzeTableLayout(node, style) {
   const grid = style.tableStyle === 'grid'
   const coloured = style.tableStyle === 'striped' || style.tableStyle === 'shaded'
@@ -129,5 +103,129 @@ export function analyzeTableLayout(node, style) {
   // Repeated headers must include an entire merged group.
   while (headerRows > 0 && headerRows < rows.length && spanContinues[headerRows - 1]) headerRows++
 
-  return { grid, coloured, padded, rows, columns, headerRows, lengths, widths, alignments, wraps, spanContinues }
+  return { grid, coloured, padded, rows, columns, headerRows, widths, alignments, wraps, blockColumns, spanContinues }
+}
+
+// IEEE pages: two columns of 252 pt, 516 pt across both, about 670 pt tall.
+const COLUMN_POINTS = 252, TEXT_POINTS = 516
+// The tallest table that still fits one page with its caption and note.
+const PAGE_POINTS = 560
+// A taller table would leave too little text beside it in a column.
+const COLUMN_TABLE_POINTS = 330
+const FONT_POINTS = { scriptsize: 7, footnotesize: 8, small: 9, normalsize: 10 }
+
+// Widths of Latin Modern Roman in em, rounded up a little so that a word
+// estimated to fit really does.
+function textWidth(value) {
+  let width = 0
+  for (const char of value) width += /[mwMW]/u.test(char) ? 0.9 : /\p{Lu}/u.test(char) ? 0.74 : /[\p{L}\d–+=<>−]/u.test(char) ? 0.51 : 0.33
+  return width
+}
+
+/** Natural width of a cell and that of its widest unbreakable part, both in em. */
+function cellWidths(cell) {
+  let natural = 0, word = 0, widest = 0
+  const visit = node => {
+    if (node?.type === 'inlineMath' || node?.type === 'blockMath') {
+      const width = textWidth(tableCellText(node).replace(/\\(?:math\w+|text\w*|left|right|hat|bar|tilde|operatorname)\b/gu, '').replace(/\\[a-zA-Z]+/gu, 'x').replace(/[{}^_\\\s]/gu, ''))
+      natural += width
+      word += width
+      widest = Math.max(widest, word)
+    } else if (node?.type === 'text') {
+      for (const part of String(node.text || '').split(/(\s+|(?<=[-–/]))/u)) {
+        if (!part) continue
+        const width = /^\s/u.test(part) ? 0.33 : textWidth(part)
+        natural += width
+        word = /^\s/u.test(part) || /[-–/]$/u.test(part) ? 0 : word + width
+        widest = Math.max(widest, word, /^\s/u.test(part) ? 0 : width)
+      }
+    } else {
+      for (const child of node?.content || []) visit(child)
+      if (node?.type === 'paragraph') word = 0
+    }
+  }
+  visit(cell)
+  return { natural, widest }
+}
+
+/**
+ * Finds how a table fits a two-column page. It stays in one column whenever it
+ * reads well there: at its own size, then at 8 pt (the size IEEE sets tables
+ * in), then with text wrapped inside its cells. Only a table that needs more
+ * spans both columns. Widths are fractions of the space it gets.
+ */
+export function fitTwoColumnTable(layout, style) {
+  const { grid, padded, rows, columns, headerRows } = layout
+  const natural = Array(columns).fill(0.5), least = Array(columns).fill(0.5)
+  const cells = rows.map((row, rowIndex) => row.map(({ cell, column, colspan }) => {
+    const bold = rowIndex < headerRows && style.headerBold ? 1.15 : 1
+    const width = cellWidths(cell)
+    const item = { column, colspan, natural: width.natural * bold, widest: width.widest * bold }
+    for (let index = column; index < column + colspan; index += 1) {
+      natural[index] = Math.max(natural[index], item.natural / colspan)
+      least[index] = Math.max(least[index], item.widest / colspan)
+    }
+    return item
+  }))
+  // Lists, images and displayed formulas set their own width inside a cell.
+  const blocks = layout.blockColumns
+  blocks.forEach((block, index) => { if (block) { least[index] = Math.max(least[index], 8); natural[index] = Math.max(natural[index], 16) } })
+  const padding = (columns - 1) * (grid ? 10 : 8) + (grid ? 10 + columns * 0.4 : padded ? 8 : 0)
+  const own = FONT_POINTS[style.fontSize]
+  const sizes = own > 8 ? [[style.fontSize, own], ['footnotesize', 8]] : [[style.fontSize, own]]
+  const sum = values => values.reduce((total, value) => total + value, 0)
+  const mayWrap = style.tableWidth !== 'natural' || blocks.some(Boolean)
+
+  const attempt = (space, [fontSize, points], wrapped) => {
+    const available = (space - padding) / points
+    const lineHeight = points * 1.2 * Number(style.rowSpacing) + 1
+    const full = style.tableWidth === 'full'
+    if (!wrapped) {
+      if (full || blocks.some(Boolean) || sum(natural) > available) return null
+      return { fontSize, wraps: Array(columns).fill(false), widths: natural.map(width => width * points / space), height: rows.length * lineHeight }
+    }
+    if (!mayWrap || sum(least) > available) return null
+    const linesOf = (item, widths) => Math.max(1, Math.ceil(item.natural * 1.08 / sum(widths.slice(item.column, item.column + item.colspan)) - 0.08))
+    const totalLines = widths => cells.reduce((total, row) => total + Math.max(1, ...row.map(item => linesOf(item, widths))), 0)
+    // Every column gets its longest word. The rest goes, step by step, where
+    // it saves the most lines, and what saves none to the columns still short.
+    const widths = [...least]
+    let spare = available - sum(least)
+    for (let lines = totalLines(widths); rows.length <= 60 && lines > rows.length;) {
+      let best = null
+      for (let column = 0; column < columns; column += 1) {
+        const most = Math.min(spare, natural[column] * 1.08 - widths[column])
+        for (let extra = 0.5; extra <= most + 0.49; extra += 0.5) {
+          const step = Math.min(extra, most)
+          const saved = lines - totalLines(widths.map((width, index) => index === column ? width + step : width))
+          if (step > 0 && saved > 0 && (!best || saved / step > best.saved / best.step)) best = { column, step, saved }
+        }
+      }
+      if (!best) break
+      widths[best.column] += best.step
+      spare -= best.step
+      lines -= best.saved
+    }
+    const wish = natural.map((width, index) => Math.max(0, width - widths[index]))
+    const wished = sum(wish)
+    widths.forEach((width, index) => { widths[index] = width + (wished ? wish[index] * Math.min(full ? Infinity : 1, spare / wished) : full ? spare / columns : 0) })
+    const wraps = natural.map((width, index) => full || blocks[index] || widths[index] < width - 0.01)
+    let height = 0, deepest = 1
+    for (const row of cells) {
+      const lines = Math.max(1, ...row.map(item => linesOf(item, widths)))
+      deepest = Math.max(deepest, lines)
+      height += lineHeight + (lines - 1) * points * 1.2 * Number(style.rowSpacing)
+    }
+    return { fontSize, wraps, widths: widths.map(width => width * points / space), height, deepest }
+  }
+  const inColumn = fit => fit && fit.height <= COLUMN_TABLE_POINTS && (fit.deepest || 1) <= 5
+  for (const wrapped of [false, true]) for (const size of sizes) {
+    const fit = attempt(COLUMN_POINTS, size, wrapped)
+    if (wrapped ? inColumn(fit) : fit && fit.height <= PAGE_POINTS) return { ...fit, wide: false, long: false }
+  }
+  let fit = null
+  for (const wrapped of [false, true]) for (const size of sizes) fit ??= attempt(TEXT_POINTS, size, wrapped)
+  // Too many columns even for the whole page: the table is scaled down as a whole.
+  fit ??= { fontSize: sizes.at(-1)[0], wraps: layout.wraps, widths: layout.widths, height: rows.length * (sizes.at(-1)[1] * 1.2 * Number(style.rowSpacing) + 1) }
+  return { ...fit, wide: true, long: fit.height > PAGE_POINTS }
 }

@@ -3,9 +3,9 @@ import { normalizeDocumentSpacing } from '../document/DocumentSpacing.js'
 import { sanitizeSettings } from '../document/DocumentSettings.js'
 import { defaultDocumentTemplate, builtInDocumentTemplates } from '../document/DocumentTemplates.js'
 import { inferredHeading, textIn, normalizeDocumentHeadings } from '../document/DocumentHeadings.js'
-import { isChaptered } from '../document/References.js'
+import { isChaptered, isTwoColumn } from '../document/References.js'
 import { latexEscape, ensureLatexPackage } from './LatexPrimitives.js'
-import { isBibliographyHeadingNode, manualTableLabelDefinition, nodeLatex, safeLabel, strikethroughDefinition, highlightDefinition } from './LatexNodeSerializer.js'
+import { appendixDefinition, isBibliographyHeadingNode, manualTableLabelDefinition, nodeLatex, safeLabel, strikethroughDefinition, highlightDefinition } from './LatexNodeSerializer.js'
 import { curlyQuotes, withCurlyQuotes } from './TypographicQuotes.js'
 import { withSymbolFallbacks } from './TextSymbols.js'
 import { editorImageAnchors } from './LatexImages.js'
@@ -14,10 +14,9 @@ import { incrementalLatex } from './IncrementalLatex.js'
 import { fitMathDefinition } from './DisplayMath.js'
 import { storedFilesRevision } from '../workspace/StoredFiles.js'
 import { tableCaptionParts, tableCaptionText } from '../tables/TableCaptions.js'
+import { typedTableNote } from '../tables/TableNotes.js'
+import { wideTableDefinition } from './WideTables.js'
 import { attachTableText, twoColumnFloatSettings } from './LatexTables.js'
-
-// "Note. …" typed under a table, but not a sentence such as "Note that …".
-const typedTableNote = /^\s*(?:notes?|sources?|ghi chú|nguồn)\s*[.:]/iu
 
 const packageScanFrames = new Set([defaultDocumentTemplate, ...builtInDocumentTemplates.map(item => item.source)])
 
@@ -218,7 +217,7 @@ function serializeLatex(doc, title, templateSource, documentSettings, cache) {
   const blocks = normalized?.content || []
   const draftIndexes = prepared ? prepared.draftIndexes : draftBlockIndexes(spaced?.content || [], blocks)
   const manualCitationReuse = prepareManualCitationReuse(normalized, settings.bibliography, citationStyle)
-  const context = { images: [], settings, citationStyle, ieee: source.includes('IEEEtran'), twoColumn: /IEEEtran|twocolumn/.test(source), chaptered, tableIndex: 0, tableLabels: new Set(), ...manualCitationReuse }
+  const context = { images: [], settings, citationStyle, ieee: source.includes('IEEEtran'), twoColumn: isTwoColumn(source), chaptered, tableIndex: 0, tableLabels: new Set(), ...manualCitationReuse }
   cache?.begin(context, source, storedFilesRevision())
   const needsAutomaticBibliography = Boolean(settings.bibliography.trim() && context.hasCitations && !context.reusesManualBibliography)
   let inManualBibliography = false, skippedBlocks = false
@@ -297,8 +296,9 @@ function serializeLatex(doc, title, templateSource, documentSettings, cache) {
   if (settings.abstractEnabled) {
     latex = latex.replace(/\\begin\{document\}/, () => `${abstractDefinition}\n\\begin{document}`)
   }
-  if (context.twoColumn && /\\(?:begin\{table\*?\}|includegraphics)/.test(inspect())) {
-    latex = latex.replace(/\\begin\{document\}/, () => `${twoColumnFloatSettings}\n\\begin{document}`)
+  if (context.twoColumn && /\\(?:begin\{(?:table|vietlatexwidetable)\}|includegraphics)/.test(inspect())) {
+    const wide = /\\begin\{vietlatexwidetable\}/.test(inspect()) ? `${wideTableDefinition}\n` : ''
+    latex = latex.replace(/\\begin\{document\}/, () => `${twoColumnFloatSettings}\n${wide}\\begin{document}`)
   }
   if (/\\(?:includegraphics|resizebox|vietlatexfitmath)\b/.test(inspect())) latex = ensureLatexPackage(latex, 'graphicx')
   if (/\\vietlatexfitmath\{/u.test(inspect())) {
@@ -331,6 +331,7 @@ function serializeLatex(doc, title, templateSource, documentSettings, cache) {
     latex = latex.replace(/\\end\{document\}/, () => citationStyle === 'apa' ? '\\printbibliography\n\\end{document}' : `\\bibliographystyle{${bibliographyStyleName(citationStyle)}}\n\\bibliography{references}\n\\end{document}`)
     latex = ensureCitationPackages(latex, citationStyle)
   }
+  if (/\\vietlatexappendix\b/.test(inspect())) latex = latex.replace(/\\begin\{document\}/, () => `${appendixDefinition}\n\\begin{document}`)
   if (/\\vietlatexstrike\s*\{/.test(inspect())) latex = ensureLatexDefinition(latex, 'vietlatexstrike', strikethroughDefinition)
   if (/\\(?:textcolor|vietlatexhl)\b/.test(inspect())) latex = ensureLatexPackage(latex, 'xcolor')
   if (/\\vietlatexhl\s*\{/.test(inspect())) latex = ensureLatexDefinition(latex, 'vietlatexhl', highlightDefinition)

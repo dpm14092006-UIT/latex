@@ -1,19 +1,13 @@
 import { normalizeTableStyle } from '../tables/TableStyles.js'
 import { tableCaptionParts, tableCaptionText } from '../tables/TableCaptions.js'
 import { latexEscape } from './LatexPrimitives.js'
-import { analyzeTableLayout, naturalTableWidth, tableCellText } from './LatexTableLayout.js'
+import { analyzeTableLayout, fitTwoColumnTable } from './LatexTableLayout.js'
 
 const TABLE_STRIPE_COLOR = 'F2F2F2'
 const TABLE_HEADER_COLOR = 'E6E6E6'
-const FONT_POINTS = { scriptsize: 7, footnotesize: 8, small: 9, normalsize: 10 }
-// An IEEE column is 252 pt wide; a table up to a tenth wider is scaled into it.
-const COLUMN_POINTS = 252 * 1.1
-// The tallest table that still fits one IEEE page with its caption and note.
-const PAGE_POINTS = 560
-
-// LaTeX's own limits hold wide tables back for pages. These let each one take the
-// top of the next page while text fills both columns. Unbreakable tables, images
-// and equations would otherwise stretch the gaps inside a column.
+// LaTeX's own limits hold tables back for pages. These let one that does not
+// fit take the top of the next column or page. Unbreakable tables, images and
+// equations would otherwise stretch the gaps inside a column.
 export const twoColumnFloatSettings = String.raw`% Keep tables near their text and columns free of stretched gaps.
 \setcounter{topnumber}{4}
 \setcounter{dbltopnumber}{4}
@@ -33,7 +27,7 @@ export function attachTableText(table, { caption = '', number = '', note = '' })
   const plain = value => value.trim().replace(/^\{\\(?:raggedright|centering|raggedleft)\n([\s\S]*)\\par\}$/u, '$1').trim()
   const long = table.includes('\\begin{longtable}')
   const label = /\\vietlatextablelabel\{((?:[^{}]|\{\})*)\}(\{[^{}]*\}\}?\n)/u.exec(table)
-  const end = table.lastIndexOf(long ? '\\endgroup\n\\twocolumn' : '\\end{minipage}\n\\end{table')
+  const end = table.search(long ? /\\endgroup\n\\twocolumn\s*$/u : /(?:\\end\{minipage\}\n\\end\{table\}|\\end\{vietlatexwidetable\})\s*$/u)
   // longtable drops footnotes in its caption; such a caption stays a paragraph.
   if (!label || end < 0 || (long && caption.includes('\\footnote'))) return null
   const bodyStart = label.index + label[0].length
@@ -54,7 +48,9 @@ export function renderLatexTable(node, context, {nodeLatex, latexTextWithMath, t
   const style = normalizeTableStyle(node.attrs)
   const ruled = ['academic', 'striped', 'shaded'].includes(style.tableStyle)
   const layout = analyzeTableLayout(node, style)
-  const { grid, coloured, padded, rows, columns, headerRows, widths, alignments, wraps, spanContinues } = layout
+  const { grid, coloured, padded, rows, columns, headerRows, alignments, spanContinues } = layout
+  const fit = context.twoColumn && !context.inTable ? fitTwoColumnTable(layout, style) : null
+  const { widths, wraps } = fit || layout
   const ragged = align => align === 'right' ? '\\raggedleft' : align === 'center' ? '\\centering' : '\\raggedright'
   const columnType = (align, width, wrap) => wrap
     ? `>{${ragged(align)}\\arraybackslash}p{${width.toFixed(4)}\\linewidth}`
@@ -171,7 +167,7 @@ export function renderLatexTable(node, context, {nodeLatex, latexTextWithMath, t
   const header = rows.slice(0, headerRows).map(renderRow).join('')
   const body = rows.slice(headerRows).map((row, index) => renderRow(row, index + headerRows)).join('')
   // Coloured rows would otherwise show white gaps around the booktabs rules.
-  const sizeCommand = `\\${style.fontSize}`
+  const sizeCommand = `\\${fit?.fontSize || style.fontSize}`
   const tableStyle = String.raw`\begingroup
 ${sizeCommand}
 \setlength{\tabcolsep}{${grid ? 5 : 4}pt}
@@ -203,10 +199,7 @@ ${coloured ? String.raw`\setlength{\aboverulesep}{0pt}
   const designation = tableCaptionParts(node.attrs).tableNumber || '??'
   const labelBlock = `\\vietlatextablelabel{${latexEscape(designation)}}{${label}}`
   const captionBelow = style.captionPosition === 'bottom'
-  const points = FONT_POINTS[style.fontSize]
-  const wide = context.twoColumn && naturalTableWidth(layout, style.headerBold) * points + (columns - 1) * (grid ? 10 : 8) > COLUMN_POINTS
-  const estimatedLines = rows.reduce((total, row) => total + Math.max(1, ...row.map(({ cell, column, colspan }) => !wraps.slice(column, column + colspan).some(Boolean) ? 1 : Math.ceil(tableCellText(cell).length / Math.max(8, widths.slice(column, column + colspan).reduce((sum, width) => sum + width, 0) * (wide ? 90 : 45))))), 0)
-  const fullWidth = context.twoColumn && estimatedLines * (points * 1.2 * Number(style.rowSpacing) + 1) > PAGE_POINTS
+  const { wide, long: fullWidth } = fit || { wide: false, long: false }
   if (!context.twoColumn || fullWidth) {
     const heading = `${topRule}${header}${headerRule}`
     // longtable supports unnumbered captions without loading caption.sty,
@@ -222,13 +215,11 @@ ${coloured ? String.raw`\setlength{\aboverulesep}{0pt}
   const captionBlock = caption
     ? `\\par\\vspace{\\abovecaptionskip}\n{\\small ${caption}\\par}\n\\vspace{\\belowcaptionskip}\n`
     : ''
-  // Floats let the text go on filling both columns: a narrow table stays in
-  // place when it fits, a wide one takes the top of the next page. Forcing a
-  // position instead (\twocolumn[...]) ends the page and leaves columns empty.
+  // A narrow table stays in place when it fits and otherwise opens the next
+  // column; a wide one is set in place across both columns (WideTables.js).
   // The minipage keeps footnotes typed in cells, which a bare float drops.
-  const environment = wide ? 'table*' : 'table'
-  const start = `\\begin{${environment}}[${wide ? '!tp' : '!htbp'}]\n\\begin{minipage}{${wide ? '\\textwidth' : '\\linewidth'}}`
-  const end = `\\end{minipage}\n\\end{${environment}}`
+  const start = wide ? '\\begin{vietlatexwidetable}' : '\\begin{table}[!htp]\n\\begin{minipage}{\\linewidth}'
+  const end = wide ? '\\end{vietlatexwidetable}' : '\\end{minipage}\n\\end{table}'
   // The note comes last, as in a long table, and is set as wide as the table
   // so it lines up with its edges; under a very narrow table it gets more room.
   // A table still wider than the space it gets is scaled down to fit instead

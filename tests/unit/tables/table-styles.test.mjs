@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { tableLatexPreview, toLatex, delimitedMathReplacements } from '../../../src/services/latex/DocumentSerializer.js'
+import { analyzeTableLayout, fitTwoColumnTable } from '../../../src/services/latex/LatexTableLayout.js'
 import { isValidDocument } from '../../../src/services/document/DocumentData.js'
 import { importWordAst, toWordAst } from '../../../src/services/exchange/WordDocument.js'
 import { createPresetTable, normalizeTableStyle, tableHeaderRowCount, TABLE_PRESETS, TABLE_STYLE_DEFAULTS, TABLE_STYLES } from '../../../src/services/tables/TableStyles.js'
@@ -299,10 +300,29 @@ test('two-column tables too wide for one column span both and never overflow', (
   const headers = ['Window', 'Model', 'Configuration (n, k)', 'Total p', 'RMSE (pp)', 'MAE (pp)', 'R2 OOS']
   const wide = table({ caption: 'Rộng' }, [headers.map(text => cell('tableHeader', text)), headers.map(() => cell('tableCell', '2013Q1'))])
   const latex = toLatex({ type: 'doc', content: [wide, simple({ caption: 'Hẹp' })] }, 'T', template).latex
-  assert.match(latex, /\\begin\{table\*\}\[!tp\]\n\\begin\{minipage\}\{\\textwidth\}[\s\S]*?\{\\small Rộng\\par\}/)
-  assert.match(latex, /\\begin\{table\}\[!htbp\]\n\\begin\{minipage\}\{\\linewidth\}[\s\S]*?\{\\small Hẹp\\par\}/)
+  assert.match(latex, /\\newenvironment\{vietlatexwidetable\}[\s\S]*\\begin\{vietlatexwidetable\}[\s\S]*?\{\\small Rộng\\par\}[\s\S]*?\\end\{vietlatexwidetable\}/)
+  assert.match(latex, /\\begin\{table\}\[!htp\]\n\\begin\{minipage\}\{\\linewidth\}[\s\S]*?\{\\small Hẹp\\par\}/)
   assert.equal((latex.match(/\\resizebox\{\\linewidth\}\{!\}\{\\box0\}/g) || []).length, 2)
   assert.match(latex, /\\usepackage\{graphicx\}/)
+})
+
+test('a two-column table shrinks to 8 pt, then wraps, before it spans both columns', () => {
+  const fit = (rows, attrs = {}) => {
+    const node = table(attrs, rows.map((row, index) => row.map(value => cell(index ? 'tableCell' : 'tableHeader', value))))
+    const style = normalizeTableStyle(node.attrs)
+    return fitTwoColumnTable(analyzeTableLayout(node, style), style)
+  }
+  const windows = [['Specification', 'Long window', 'Short window'], ['Out-of-sample forecasts', '2013Q1–2026Q3', '2019Q4–2026Q3']]
+  assert.deepEqual([fit([['A', 'B'], ['x', '1']])].map(({ wide, fontSize, wraps }) => ({ wide, fontSize, wraps })), [{ wide: false, fontSize: 'small', wraps: [false, false] }])
+  assert.equal(fit(windows).wide, false)
+  assert.equal(fit(windows).fontSize, 'footnotesize')
+  const wrapped = fit([['Component', 'National', 'Regional'], ['Dependent variable', 'National GDP growth (YoY)', 'National GDP growth (YoY)']])
+  assert.equal(wrapped.wide, false)
+  assert.ok(wrapped.wraps.some(Boolean))
+  assert.ok(wrapped.widths.reduce((total, width) => total + width, 0) < 1)
+  const many = [Array(8).fill('Header'), Array(8).fill('0.0322')]
+  assert.equal(fit(many).wide, true)
+  assert.equal(fit([['One', 'Two'], ['long words that would otherwise wrap here', 'and some more words in this cell']], { tableWidth: 'natural' }).wide, true, 'a table set not to wrap keeps its lines')
 })
 
 test('two-column tables take a typed caption, its number and a typed note, and never force a page break', () => {
@@ -314,7 +334,7 @@ test('two-column tables take a typed caption, its number and a typed note, and n
   const latexOf = (...content) => toLatex({ type: 'doc', content }, 'T', template)
 
   const { latex, blockLines, sourceBlocks } = latexOf(paragraph('Table 3. Windows', 'left'), windows(4), paragraph('Note. Rounded.'), paragraph('Note that this is text.'))
-  assert.match(latex, /\\begin\{table\}\[!htbp\]\n\\begin\{minipage\}\{\\linewidth\}\n\\centering\n\\vietlatextablelabel\{3\}\{tab:table-1\}\n[^\n]*\n\\begingroup\\small Table 3\. Windows\\par\\endgroup/)
+  assert.match(latex, /\\begin\{table\}\[!htp\]\n\\begin\{minipage\}\{\\linewidth\}\n\\centering\n\\vietlatextablelabel\{3\}\{tab:table-1\}\n[^\n]*\n\\begingroup\\small Table 3\. Windows\\par\\endgroup/)
   assert.match(latex, /\\footnotesize\\noindent Note\. Rounded\.\\par\}\n\\end\{minipage\}\n\\end\{table\}\s+Note that this is text\./)
   assert.doesNotMatch(latex, /\\twocolumn|\\onecolumn/)
   assert.match(latex, /\\raggedbottom\n[\s\S]*\\begin\{document\}/)

@@ -1,7 +1,7 @@
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { inferredHeading } from '../services/document/DocumentHeadings.js'
-import { isBibliographyHeadingNode } from '../services/latex/LatexNodeSerializer.js'
+import { isAppendixHeadingNode, isBibliographyHeadingNode } from '../services/latex/LatexNodeSerializer.js'
 
 const ROMAN = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']]
 
@@ -12,12 +12,14 @@ function roman(value) {
 }
 const letter = value => String.fromCharCode(64 + Math.min(26, value))
 
-/** LaTeX's counters at each heading it numbers by itself, [2, 1] for 2.1; null for the others. Typed numbers move the count. */
+/** LaTeX's counters at each heading it numbers by itself, [2, 1] for 2.1; null for the others. Typed numbers move the count; the appendix starts it again, in letters. */
 export function headingCounters(headings) {
   const counters = [0, 0, 0]
+  let appendix = false
   return headings.map(({ level, text }) => {
     const node = { type: 'heading', content: [{ type: 'text', text }] }
     if (level > 3 || isBibliographyHeadingNode(node)) return null
+    if (isAppendixHeadingNode(node)) { appendix = true; counters.fill(0); return null }
     const typed = inferredHeading(node)
     if (typed?.kind === 'numbered') {
       if (!typed.automaticNumbering || typed.depth > 3) return null
@@ -27,20 +29,22 @@ export function headingCounters(headings) {
     }
     counters[level - 1] += 1
     counters.fill(0, level)
-    return counters.slice(0, level)
+    return Object.assign(counters.slice(0, level), { appendix })
   })
 }
 
 /** The number LaTeX adds in front of each heading; IEEE prints II, A and 1. */
 export function automaticNumbers(headings, ieee = false) {
-  return headingCounters(headings).map(own => !own ? '' : ieee ? [roman, letter, String][own.length - 1](own.at(-1)) : own.join('.'))
+  return headingCounters(headings).map(own => !own ? '' : ieee ? [own.appendix ? letter : roman, letter, String][own.length - 1](own.at(-1)) : headingReference(own))
 }
 
 /** What \\ref prints for a heading LaTeX numbers: IEEE writes II-A1 where other classes write 2.1.1. */
 export function headingReference(counters, ieee = false) {
-  if (!ieee) return counters.join('.')
   const [section, subsection, subsubsection] = counters
-  return `${roman(section)}${subsection ? `-${letter(subsection)}` : ''}${subsubsection || ''}`
+  // Right under the appendix heading there is no section, and the letter counts the next level.
+  if (counters.appendix && !section) return `${letter(subsection)}${subsubsection ? `${ieee ? '' : '.'}${subsubsection}` : ''}`
+  if (!ieee) return [counters.appendix ? letter(section) : section, ...counters.slice(1)].join('.')
+  return `${counters.appendix ? letter(section) : roman(section)}${subsection ? `-${letter(subsection)}` : ''}${subsubsection || ''}`
 }
 
 export const numberKey = new PluginKey('manualHeadingNumber')

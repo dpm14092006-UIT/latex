@@ -1,5 +1,17 @@
 # Kế hoạch triển khai toàn diện
 
+## Bảng tại chỗ, khung soạn hai cột, thẻ Phụ lục và Tài liệu tham khảo trong 0.11.5 (31/12/2026)
+
+- **Tự khớp cột:** với mẫu hai cột, `fitTwoColumnTable` thử giữ cỡ chữ, rồi 8 pt, rồi xuống dòng trong ô. Bảng chỉ trải hai cột khi cả ba cách không vừa 252 pt. Bảng đặt “Không xuống dòng trong ô” giữ nguyên dòng.
+- **Bảng rộng tại chỗ:** `WideTables.js` thu lại phần trang đã xếp, chia đều hai cột, đặt bảng ngay dưới rồi chạy tiếp. Không thêm gói TeX. Bảng không còn vừa trang thì lên đầu trang sau.
+- **Khung soạn thảo:** mẫu IEEE hiện hai cột 252 pt, dùng chung phép khớp bảng với PDF. Cửa sổ hẹp thì thu nhỏ trang, không đổi cách ngắt dòng. Bài 56 trang: lần chia lại trang lâu nhất 1.356 → 70 ms.
+- **Ba thẻ:** Bài viết, Phụ lục, Tài liệu tham khảo là ba phần của cùng một tài liệu, nhận theo tiêu đề. Phụ lục mới tạo đứng trước danh mục. Mẫu hai cột chạy nối tiếp, mẫu một cột sang trang mới, đổi được trên thẻ. Mục trong phụ lục đánh số A, B.
+- Trong mẫu hai cột, “Ngắt trang” nay sang trang mới thay vì chỉ sang cột kế tiếp.
+- `audit:ci` hỏng vì hai cảnh báo mới; đã nâng `tar` 8.2.3 và `minimatch` 11.0.31 trong lockfile, nay đạt. `cargo audit` cũng hỏng; đã nâng `zbus` 5.19.2 và `zvariant` 5.15.2, hai gói không có trong bản dựng Windows và macOS.
+- Kiểm thử: unit, electron và tooling 660 đạt, 3 bỏ qua; tích hợp với XeLaTeX và Pandoc thật 45/45, gồm phụ lục đứng trước danh mục gõ tay lẫn sinh từ BibTeX; giao diện 37/37; hai bài kiểm tra XeLaTeX riêng, lint, kiến trúc, build và `audit:ci` đạt. Không đổi mã Rust; `cargo check --locked` cả workspace và `cargo audit` đạt, không chạy lại test Rust.
+- Thử riêng 80 tài liệu ngẫu nhiên bằng XeLaTeX: không mất, lặp hay sai thứ tự nội dung. Một tài liệu dày bảng (18 bảng) còn một cột trống; một tài liệu dư 3,2 pt chiều cao, mã LaTeX gốc cũng bị. Trong tài liệu thưa bảng, 78/171 bảng rộng nằm cùng trang với đầu đoạn liền trước, 87 ở trang kế, 6 xa hơn. Chín hạt giống được giữ làm test hồi quy.
+- **Giới hạn:** số trang trong khung soạn chỉ gần đúng vì phông chữ và ngắt từ khác PDF; bảng không vừa trang thì khung soạn để trống phần còn lại, còn PDF cho chữ chạy tiếp. Bảng cao hơn một trang vẫn chiếm trang riêng. Sửa tiêu đề “Appendix” hay “References” thành tên khác thì phần đó trở về Bài viết. Chưa kiểm trên macOS, app Tauri thật và tài liệu thật của người dùng.
+
 ## Sửa bố cục bảng hai cột trong 0.11.4 (31/12/2026)
 
 - **Lỗi do 0.11.2:** bảng rộng đặt bằng `\twocolumn[...]` nên luôn ngắt trang và bỏ trống cột phải. Nay dùng `table*` đầu trang kế tiếp, bảng hẹp dùng `table` tại chỗ nếu đủ chỗ; giới hạn float được nới và cột dùng `\raggedbottom` để không kéo giãn khoảng trống. Bảng rộng vì vậy có thể đứng sau vài đoạn tiếp theo, đúng thông lệ bài IEEE.

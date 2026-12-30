@@ -1,0 +1,47 @@
+/* ---------- Tabs of one document: text, appendix, references ---------- */
+.part-tabs { display:flex; flex:0 0 auto; align-items:center; gap:14px; padding:0 24px 0 44px; border-bottom:1px solid var(--line-strong); }
+.part-tabs [role='tablist'] { display:flex; gap:20px; }
+.part-tabs [role='tab'] { padding:9px 0 8px; border:0; border-bottom:2px solid transparent; background:transparent; color:var(--muted); font:500 12.5px/1.3 var(--font-sans); white-space:nowrap; }
+.part-tabs [role='tab']:hover { color:var(--fg); }
+.part-tabs [role='tab'][aria-selected='true'] { border-bottom-color:var(--fg); color:var(--fg); }
+.part-tabs .part-tabs-page, .part-tabs .part-tabs-note { display:inline-flex; align-items:center; gap:4px; border:0; background:transparent; color:var(--muted); font:400 11.5px/1.3 var(--font-sans); }
+.part-tabs .part-tabs-page { margin-left:auto; white-space:nowrap; }
+.part-tabs .part-tabs-note { overflow:hidden; text-align:left; text-overflow:ellipsis; white-space:nowrap; }
+.part-tabs :is(.part-tabs-page,.part-tabs-note):hover { color:var(--fg); }
+@media (max-width:900px) { .part-tabs { padding-left:16px; padding-right:12px; } .part-tabs-note { display:none!important; } }
+.studio-paper .ProseMirror > .is-other-part { display:none!important; }
+
+/* ---------- Two-column (IEEE) sheet ----------
+   One point of the printed page is 1.56 px: text of 10 pt on 12 pt lines in
+   columns of 252 pt, 12 pt apart. ColumnLayout.js places the page ends. */
+.mono-root .studio-paper.is-two-column { width:861px; max-width:none; }
+.mono-root .studio-paper.is-two-column .ProseMirror { width:805px; max-width:none; column-count:2; column-gap:19px; column-fill:balance; orphans:1; widows:1; font-size:15.6px; line-height:18.7px; }
+.mono-root .studio-paper.is-two-column.is-measuring-pages .ProseMirror { width:393px; column-count:auto; }
+.is-two-column .ProseMirror > * { max-width:393px; }
+.is-two-column .ProseMirror > .is-wide { width:805px; max-width:805px; column-span:all; }
+.is-two-column .ProseMirror .studio-page-spacer { column-span:all; }
+.is-two-column .ProseMirror > p { margin:0; text-align:justify; text-indent:1em; }
+.is-two-column .ProseMirror > :is(ul,ol) { margin:4px 0; }
+.is-two-column .ProseMirror > blockquote { margin:8px 0; }
+.mono-root .is-two-column .ProseMirror > :is(h1,h2,h3) { margin:14px 0 6px; font-size:1em; font-weight:400; letter-spacing:0; line-height:18.7px; break-after:avoid; break-inside:avoid; }
+.mono-root .is-two-column .ProseMirror > :first-child { margin-top:0; }
+.is-two-column .ProseMirror > h1 { font-variant-caps:small-caps; text-align:center; }
+.is-two-column .ProseMirror > :is(h2,h3) { font-style:italic; }
+.is-two-column .ProseMirror > h3 { padding-left:1em; }
+/* The gap between the columns has no room for numbers beside a heading. */
+.is-two-column .ProseMirror .heading-number { position:static; transform:none; margin-right:.45em; padding:0; color:inherit; font:inherit; }
+.is-two-column .ProseMirror h1 .heading-number::before { content:attr(data-number) '.'; }
+.is-two-column .ProseMirror .heading-number[data-number='#'] { display:none; }
+.is-two-column .ProseMirror > :not(p,ul,ol,blockquote,pre) { break-inside:avoid; }
+.mono-root .is-two-column .ProseMirror .tiptap-mathematics-render[data-type='block-math'] { margin:6px 0; padding:4px 0; }
+.is-two-column .ProseMirror :is(.latex-image-block,.latex-image-figure) { margin:12px auto; }
+.is-two-column .ProseMirror > .tableWrapper { margin:10px 0; }
+.is-two-column .ProseMirror > .tableWrapper table { width:auto; min-width:0!important; margin:0 auto; line-height:1.3; }
+.is-two-column .ProseMirror > .tableWrapper :is(th,td) { padding:3px 6px; }
+.is-two-column .ProseMirror > .is-scriptsize-table { font-size:10.9px; }
+.is-two-column .ProseMirror > .is-footnotesize-table { font-size:12.5px; }
+.is-two-column .ProseMirror > .is-small-table { font-size:14px; }
+.is-two-column .ProseMirror > .is-typed-caption { margin-top:12px; break-after:avoid; break-inside:avoid; text-align:center; text-indent:0; }
+.is-two-column .ProseMirror > .is-typed-caption + .tableWrapper { margin-top:4px; }
+.is-two-column .ProseMirror > .is-typed-note { margin-bottom:12px; font-size:12.5px; line-height:15px; text-indent:0; }
+.is-two-column .is-current-block { box-shadow:-5px 0 0 1px var(--bg),-7px 0 0 var(--fg); }
