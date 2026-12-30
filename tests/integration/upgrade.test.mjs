@@ -25,14 +25,18 @@ const { createWorkspaceStore } = require('../../electron/storage/workspace-store
 const sample = () => ({ version: 1, projects: [createProject('Dự án thử', createTask('Công thức'))] })
 const text = value => ({ type: 'text', text: value })
 const paragraph = value => ({ type: 'paragraph', content: [text(value)] })
-async function pdfText(bytes) {
+async function pdfPages(bytes) {
   const loading = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true })
   const pdf = await loading.promise
   try {
     const pages = []
     for (let number = 1; number <= pdf.numPages; number++) pages.push((await (await pdf.getPage(number)).getTextContent()).items.map(item => item.str).join(' '))
-    return pages.join(' ').replace(/\s+/g, ' ')
+    return pages
   } finally { await loading.destroy() }
+}
+
+async function pdfText(bytes) {
+  return (await pdfPages(bytes)).join(' ').replace(/\s+/g, ' ')
 }
 
 test('automatically recognized Unicode chemical formulas compile with scripts in a real PDF', async () => {
@@ -347,6 +351,55 @@ test('the draft shows the numbers that XeLaTeX prints for references and footnot
     labels.forEach((label, index) => assert.ok(printed.includes(`Q${index}<${shown.get(label)}>`), `${label} is ${shown.get(label)} in the draft; PDF: ${printed}`))
     for (const { node, number } of footnotes) assert.ok(printed.includes(`${number}${node.attrs.text.replace(' ', '')}`), `footnote ${number}; PDF: ${printed}`)
   }
+})
+
+test('IEEE level-three headings occupy a separate line before each kind of content', async () => {
+  const heading = title => ({ type: 'heading', attrs: { level: 3 }, content: [text(title)] })
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC'
+  const document = { type: 'doc', content: [
+    heading('3.1.1 Satellite'), paragraph('Observations begin here.'),
+    heading('Indicators'), paragraph('Measurements follow.'),
+    heading('(a) Categories'), { type: 'bulletList', content: [{ type: 'listItem', content: [paragraph('Vegetation')] }] },
+    heading('Equation'), { type: 'blockMath', attrs: { latex: 'x=9876' } },
+    heading('Dataset'), { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [paragraph('Coverage')] }] }] },
+    heading('First'), heading('Second'),
+    heading('Diagram'), { type: 'imageBlock', attrs: { src: 'data:image/png;base64,' + png, caption: 'Example' } },
+  ] }
+  for (const id of ['ieee-conference', 'ieee-journal']) {
+    const template = builtInDocumentTemplates.find(item => item.id === id)
+    const { latex, images } = toLatex(document, 'Survey', template.source, { automaticHeadings: true })
+    assert.match(latex, /\\subsubsection\*\{3\.1\.1 Satellite\}/)
+    assert.match(latex, /\\subsubsection\{Indicators\}/)
+    const bytes = await backend.compileLatex(latex, images, { fresh: true })
+    const loading = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true })
+    try {
+      const page = await (await loading.promise).getPage(1)
+      const { items } = await page.getTextContent()
+      const y = word => items.find(item => item.str.includes(word))?.transform[5]
+      for (const [title, next] of [
+        ['Satellite', 'Observations'], ['Indicators', 'Measurements'], ['Categories', 'Vegetation'],
+        ['Equation', '9876'], ['Dataset', 'Coverage'], ['First', 'Second'], ['Diagram', 'Example'],
+      ]) assert.ok(y(title) > y(next), id + ' ' + title + ' before ' + next)
+    } finally { await loading.destroy() }
+  }
+})
+
+test('IEEE keeps a typed caption and wide table together before the next heading', async () => {
+  const source = builtInDocumentTemplates.find(item => item.id === 'ieee-conference').source
+  const headers = ['Observations', 'National predictors', 'Regional predictors', 'Coverage']
+  const document = { type: 'doc', content: [
+    paragraph('Previous paragraph.'),
+    paragraph('Table 2. Composition'),
+    { type: 'table', content: [{ type: 'tableRow', content: headers.map(value => ({
+      type: 'tableHeader', content: [paragraph(value)],
+    })) }] },
+    { type: 'heading', attrs: { level: 3 }, content: [text('3.1.1 Satellite')] },
+    paragraph('Following paragraph.'),
+  ] }
+  const { latex } = toLatex(document, 'Survey', source, { automaticHeadings: false })
+  const pages = await pdfPages(await backend.compileLatex(latex, [], { fresh: true }))
+  const page = pages.find(value => value.includes('Composition'))
+  assert.match(page, /Composition[\s\S]*Observations[\s\S]*Satellite[\s\S]*Following/)
 })
 
 test('real XeLaTeX paginates long tables and repeats headers in single-column and IEEE documents', async () => {

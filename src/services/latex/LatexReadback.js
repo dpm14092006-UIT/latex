@@ -132,6 +132,12 @@ function readableTables(source) {
     return columns ? `${body.slice(0, columns.end)}\n\\caption{${caption}}\\label{${label[1]}} \\\\${body.slice(columns.end)}` : table
   })
   text = text.replace(/\\nopagebreak\n\\par\\vspace\{3pt\}\n\{\\footnotesize\\setlength\{\\parindent\}\{0pt\}([\s\S]*?)\\par\}\n\\vspace\{\\LTpost\}/gu, (_match, note) => noteBlock(note))
+  // Restore only the editor's inline boxes to a form Pandoc understands.
+  // A separately typed caption precedes the centering command.
+  text = text.replace(/(?:\\twocolumn\[\{|\\par\\medskip\\noindent)\\begin\{minipage\}\{\\(?:text|line)width\}\n([\s\S]*?)\\end\{minipage\}(?:\}\]|\\par\\medskip)/gu, (box, body) => {
+    const start = body.indexOf('\\centering\n\\vietlatextablelabel')
+    return start < 0 ? box : body.slice(0, start) + '\\begin{table}\n' + body.slice(start) + '\\end{table}'
+  })
   text = text.replace(/\\begin\{(table\*?)\}[\s\S]*?\\end\{\1\}/gu, table => {
     if (!table.includes('\\setbox0=\\hbox{\\begin{tabular}')) return table
     let note = ''

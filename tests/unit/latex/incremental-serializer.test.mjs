@@ -80,11 +80,24 @@ test('plain blocks keep whitespace and line positions, and custom/raw frames sta
     String.raw`\documentclass{article}\begin{document}{{content}}{{content}}\end{document}`,
     String.raw`\documentclass{report}\hypersetup{note={{content}}}\begin{document}{{title}}{{content}}\end{document}`]
   const blocks = [paragraph('   leading '), paragraph('Greek α and ℝ'), paragraph('tail   ')]
+  const tail = paragraph('   final paragraph \t\r\n\n\n')
   for (const source of sources) for (const content of [blocks, [paragraph('new'), ...blocks],
+    [tail], [paragraph('keep this gap   '), tail], [tail, paragraph('next')], [tail, paragraph('   ')],
     [paragraph(''), ...blocks], [paragraph('one\n\n\nline'), ...blocks],
     [paragraph('\t text\r\nnext'), paragraph('last')], []]) {
     check(serialize, document(content), 'Title α', source, { abstractEnabled: true, abstract: 'Abstract ℝ' })
     check(serialize, document(content), 'Title', source, {})
+  }
+})
+
+test('draft anchors include images hidden by a generated bibliography and reset after deletion', () => {
+  const serialize = createLatexSerializer()
+  const blocks = [paragraph('See ', citation('alpha')), heading('References')]
+  const options = { bibliography, citationStyle: 'numeric' }
+  for (const suffix of [[png], [], [png]]) {
+    const result = check(serialize, document([...blocks, ...suffix]), 'Draft', undefined, options)
+    assert.equal(result.images.length, 0)
+    assert.equal(result.imageAnchors.length, suffix.length)
   }
 })
 

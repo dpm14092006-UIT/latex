@@ -13,27 +13,36 @@ const documentControls = /\\(?:begin\{document\}|end\{document\}|documentclass\b
 // Only immutable editor snapshots enter this cache. Each weak key has one
 // result, and the current settings/context replaces the rendering cache.
 export function incrementalLatex() {
-  const spacing = new WeakMap(), quotes = new WeakMap(), headings = new WeakMap()
+  const spacing = new WeakMap(), headings = new WeakMap()
   const features = new WeakMap()
   const sources = new WeakMap()
-  let rendered = new WeakMap(), contextKey, frameSymbols, bodySymbols, bodyMarkers, bodyControls, signals
+  let rendered = new WeakMap(), contextKey, frameSymbols, bodySymbols, bodyMarkers, bodyControls, bodyImages, signals
   const memo = (cache, node, transform) => {
-    if (!cache.has(node)) cache.set(node, transform(node))
-    return cache.get(node)
+    const known = cache.get(node)
+    if (known) return known
+    const value = transform(node)
+    cache.set(node, value)
+    return value
   }
+
+  const normalizeBlock = node => normalizeHeadingBlocks(withCurlyQuotes(node))
 
   function normalize(doc) {
     if (doc?.type !== 'doc' || !Array.isArray(doc.content) || doc.content.some(node => !node || typeof node !== 'object' || node.type === 'text')) return null
     const spaced = { ...doc, content: doc.content.map(node => memo(spacing, node, normalizeDocumentSpacing)) }
     const bibliography = normalizeBibliographyMathNodes(spaced)
-    const quoted = { ...bibliography, content: bibliography.content.map(node => memo(quotes, node, withCurlyQuotes)) }
-    const groups = quoted.content.map(node => memo(headings, node, normalizeHeadingBlocks))
-    const content = groups.flat()
-    return {
-      spaced: quoted,
-      normalized: { ...quoted, content },
-      draftIndexes: content.length === quoted.content.length ? null : groups.flatMap((group, index) => group.map(() => index)),
+    const content = []
+    let draftIndexes = null
+    for (let index = 0; index < bibliography.content.length; index++) {
+      const group = memo(headings, bibliography.content[index], normalizeBlock)
+      // Keep a draft index map only once heading normalization splits a block.
+      if (group.length > 1 && !draftIndexes) draftIndexes = content.map((_, i) => i)
+      for (const block of group) {
+        content.push(block)
+        draftIndexes?.push(index)
+      }
     }
+    return { normalized: { ...bibliography, content }, draftIndexes }
   }
 
   function begin(context, source, revision) {
@@ -47,6 +56,7 @@ export function incrementalLatex() {
     bodySymbols = false
     bodyMarkers = false
     bodyControls = false
+    bodyImages = false
     signals = new Set()
   }
 
@@ -54,12 +64,14 @@ export function incrementalLatex() {
     bodySymbols ||= record.symbols
     bodyMarkers ||= record.markers
     bodyControls ||= record.controls
+    bodyImages ||= record.flags.images
     for (const command of record.signals) signals.add(command)
   }
 
   function render(node, context) {
     if (!node || typeof node !== 'object') return nodeLatex(node, context)
-    const flags = memo(features, node, function visit(block) {
+    const old = rendered.get(node)
+    const flags = old?.flags ?? memo(features, node, function visit(block) {
       let images = block?.type === 'imageBlock', tables = block?.type === 'table'
       for (const child of block?.content || []) {
         const nested = memo(features, child, visit)
@@ -68,7 +80,6 @@ export function incrementalLatex() {
       }
       return { images, tables }
     })
-    const old = rendered.get(node)
     if (old && !flags.images && !flags.tables) {
       remember(old)
       return old.latex
@@ -91,7 +102,7 @@ export function incrementalLatex() {
     const markers = /[\u{F0000}-\u{FFFFD}]/u.test(latex)
     const images = context.images.slice(imageCount).map(image => ({ ...image }))
     const added = flags.tables ? [...context.tableLabels].filter(label => !labels.has(label)) : []
-    const record = { latex, before, images, labels: added, tableIndex: context.tableIndex, symbols, markers,
+    const record = { latex, before, flags, images, labels: added, tableIndex: context.tableIndex, symbols, markers,
       controls: documentControls.test(latex), signals: [...new Set([...latex.matchAll(packageCommands)].map(match => match[0]))] }
     remember(record)
     rendered.set(node, record)
@@ -111,5 +122,5 @@ export function incrementalLatex() {
   return { normalize, begin, render, needsSymbols: title => frameSymbols || bodySymbols || hasFallbackSymbols(title),
     safeBody: () => !bodyControls, packageSignals: () => [...signals].join('\n'), hasMarkers: () => bodyMarkers, sourceInfo,
     addCommands: text => { for (const match of text.matchAll(packageCommands)) signals.add(match[0]) },
-    hasImageNodes: blocks => blocks.some(node => features.get(node)?.images ?? true) }
+    hasImageNodes: () => bodyImages }
 }

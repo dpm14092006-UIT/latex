@@ -31,11 +31,19 @@ export const defaultDocumentTemplate = String.raw`\documentclass[{{fontSize}}pt,
 
 \end{document}`
 
+// IEEEtran's zero after-skip runs level-three headings into the next paragraph.
+// A positive skip keeps both regular and starred headings on their own line.
+const ieeeBlockHeading = String.raw`\makeatletter
+\renewcommand{\subsubsection}{\@startsection{subsubsection}{3}{\parindent}%
+  {0.7ex plus 0.5ex}{0.5ex plus 0.2ex}{\normalfont\normalsize\itshape}}
+\makeatother`
+
 const ieeeDocumentTemplate = String.raw`\documentclass[conference]{IEEEtran}
 \usepackage{amsmath,amssymb}
 \usepackage{fontspec}
 \setmainfont{Latin Modern Roman}
 \usepackage{graphicx}
+${ieeeBlockHeading}
 
 \title{{{title}}}
 \author{\IEEEauthorblockN{{{author}}}}
@@ -108,6 +116,7 @@ const ieeeJournalTemplate = String.raw`\documentclass[journal]{IEEEtran}
 \usepackage{amsmath,amssymb,graphicx}
 \usepackage{fontspec}
 \setmainfont{Latin Modern Roman}
+${ieeeBlockHeading}
 
 \title{{{title}}}
 \author{{{author}}}

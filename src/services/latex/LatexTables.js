@@ -175,15 +175,17 @@ ${coloured ? String.raw`\setlength{\aboverulesep}{0pt}
   const captionBlock = caption
     ? `\\par\\vspace{\\abovecaptionskip}\n{\\small ${caption}\\par}\n\\vspace{\\belowcaptionskip}\n`
     : ''
-  // A table whose natural width needs more than one column spans both
-  // columns (table*), as journals set wide tables.
+  // A double-column float can silently pass several sections. Start wide
+  // tables above the next pair of columns and keep narrow ones inline.
   const naturalWidth = lengths.reduce((sum, length, index) => sum + (wraps[index] ? Math.min(length, 20) : length) + 2, 0)
-  const environment = naturalWidth > 52 ? 'table*' : 'table'
+  const wide = naturalWidth > 52
+  const start = wide ? '\\twocolumn[{\\begin{minipage}{\\textwidth}' : '\\par\\medskip\\noindent\\begin{minipage}{\\linewidth}'
+  const end = wide ? '\\end{minipage}}]' : '\\end{minipage}\\par\\medskip'
   // The note comes last, as in a long table, and is set exactly as wide as
   // the table so it lines up with the table edges instead of the text block.
   // A table still wider than the space it gets is scaled down to fit instead
   // of running into the margin or the other column.
   // The style settings stay outside the box, where their line ends are not spaces.
   const noteBox = note ? `\\noindent\\parbox{\\vietlatextablewidth}{\\vspace{3pt}\n\\footnotesize\\setlength{\\parindent}{0pt}\\setlength{\\parskip}{0pt}${note}\\par}\n` : ''
-  return `\\begin{${environment}}[${environment === 'table' ? 'htbp' : 'tp'}]\n\\centering\n${labelBlock}\n${captionBelow ? '' : captionBlock}${tableStyle}\\setbox0=\\hbox{${tabularBody}}%\n\\ifdim\\wd0>\\linewidth\\setbox0=\\hbox{\\resizebox{\\linewidth}{!}{\\box0}}\\fi\n\\xdef\\vietlatextablewidth{\\the\\wd0}%\n\\leavevmode\\box0\\par\n\\endgroup\n${captionBelow ? captionBlock : ''}${noteBox}\\end{${environment}}\n\n`
+  return `${start}\n\\centering\n${labelBlock}\n${captionBelow ? '' : captionBlock}${tableStyle}\\setbox0=\\hbox{${tabularBody}}%\n\\ifdim\\wd0>\\linewidth\\setbox0=\\hbox{\\resizebox{\\linewidth}{!}{\\box0}}\\fi\n\\xdef\\vietlatextablewidth{\\the\\wd0}%\n\\leavevmode\\box0\\par\n\\endgroup\n${captionBelow ? captionBlock : ''}${noteBox}${end}\n\n`
 }

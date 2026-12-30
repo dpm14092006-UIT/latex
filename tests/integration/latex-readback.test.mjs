@@ -85,6 +85,17 @@ test('every table style is read back as a table with the same cells', async () =
   }
 })
 
+test('a separately formatted table caption stays editable in IEEE source', async () => {
+  const template = builtInDocumentTemplates.find(item => item.id === 'ieee-conference').source
+  const content = [p(t('Table 2.', 'bold'), ' Caption'), table({ caption: '', tableNumber: '' }), p('Next')]
+  const { latex, sourceBlocks } = toLatex({ type: 'doc', content }, 'Title', template)
+  for (const edited of [latex.replace('Caption', 'Edited'), latex.replace('Next', 'Edited')]) {
+    const { document } = await readLatexSource(edited, [], [], sourceBlocks)
+    assert.deepEqual(document.content.map(node => node.type), ['paragraph', 'table', 'paragraph'])
+    assert.equal(text(document.content[0]), edited.includes('Caption') ? 'Table 2. Caption' : 'Table 2. Edited')
+  }
+})
+
 test('blocks inside a rewritten environment fall back to reading the whole source', async () => {
   const { latex, sourceBlocks } = toLatex({ type: 'doc', content: [p('Một.'), p('Hai.')] }, 'Tên')
   const moved = latex.replace('Một.\n\nHai.', 'Hai.\n\nMột. Thêm \\emph{nhấn}.')

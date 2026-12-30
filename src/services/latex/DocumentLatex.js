@@ -12,6 +12,7 @@ import { editorImageAnchors } from './LatexImages.js'
 import { normalizeBibliographyMathNodes } from './DocumentMathNormalizer.js'
 import { incrementalLatex } from './IncrementalLatex.js'
 import { storedFilesRevision } from '../workspace/StoredFiles.js'
+import { tableCaptionParts, tableCaptionText } from '../tables/TableCaptions.js'
 
 const packageScanFrames = new Set([defaultDocumentTemplate, ...builtInDocumentTemplates.map(item => item.source)])
 
@@ -114,6 +115,7 @@ function prepareManualCitationReuse(doc, bibliography, citationStyle) {
   const bibliographyByKey = new Map(bibliographyEntries.map(entry => [entry.key, entry]))
   const citedKeys = [...new Set(occurrences.flat())]
   const emptyReuse = {
+    hasCitations: citedKeys.length > 0,
     bibliographyByKey,
     citationNumbers: citationNumbers(occurrences, bibliographyEntries, citationStyle),
     manualCitationKeys: new Set(),
@@ -206,31 +208,43 @@ function serializeLatex(doc, title, templateSource, documentSettings, cache) {
   const chaptered = isChaptered(source)
   const citationStyle = resolveCitationStyle(settings.citationStyle, source)
   const prepared = cache?.normalize(doc)
-  const spaced = prepared?.spaced ?? withCurlyQuotes(normalizeBibliographyMathNodes(normalizeDocumentSpacing(doc)))
+  const spaced = prepared ? null : withCurlyQuotes(normalizeBibliographyMathNodes(normalizeDocumentSpacing(doc)))
   const normalized = prepared?.normalized ?? normalizeDocumentHeadings(spaced)
   const blocks = normalized?.content || []
   const draftIndexes = prepared ? prepared.draftIndexes : draftBlockIndexes(spaced?.content || [], blocks)
-  const hasCitations = citationOccurrences(normalized).some(keys => keys.length > 0)
   const manualCitationReuse = prepareManualCitationReuse(normalized, settings.bibliography, citationStyle)
   const context = { images: [], settings, citationStyle, ieee: source.includes('IEEEtran'), twoColumn: /IEEEtran|twocolumn/.test(source), chaptered, tableIndex: 0, tableLabels: new Set(), ...manualCitationReuse }
   cache?.begin(context, source, storedFilesRevision())
-  const needsAutomaticBibliography = Boolean(settings.bibliography.trim() && hasCitations && !context.reusesManualBibliography)
-  let inManualBibliography = false
+  const needsAutomaticBibliography = Boolean(settings.bibliography.trim() && context.hasCitations && !context.reusesManualBibliography)
+  let inManualBibliography = false, skippedBlocks = false
   const pieces = blocks.map((node, index) => {
-    if (node.type === 'heading') {
-      inManualBibliography = isBibliographyHeadingNode(node)
-      if (needsAutomaticBibliography && inManualBibliography) return ''
+    if (node.type === 'heading') inManualBibliography = isBibliographyHeadingNode(node)
+    if (needsAutomaticBibliography && inManualBibliography) {
+      skippedBlocks = true
+      return ''
     }
-    if (needsAutomaticBibliography && inManualBibliography) return ''
-    const anchors = (context.manualReferenceTargetsByIndex.get(index) || [])
-      .map(target => `\\hypertarget{${target}}{}`)
-      .join('')
+    const anchors = context.manualReferenceTargetsByIndex.get(index)
+      ?.map(target => `\\hypertarget{${target}}{}`)
+      .join('') ?? ''
     if (anchors) cache?.addCommands(anchors)
     const rendered = anchors + (cache ? cache.render(node, context) : nodeLatex(node, context))
     if (inManualBibliography && node.type === 'paragraph' && textIn(node).trim()) {
       return `\\begin{samepage}\n${rendered.trim()}\n\\par\n\\end{samepage}\n`
     }
     return rendered
+  })
+  // Older drafts may have a separately formatted "Table 2." paragraph.
+  // Bring it inside the non-floating box, retaining both source line numbers.
+  const pairedTables = new Set()
+  if (context.twoColumn && context.tableIndex) blocks.forEach((node, index) => {
+    const previous = blocks[index - 1]
+    if (node.type !== 'table' || previous?.type !== 'paragraph' || tableCaptionText(node.attrs)) return
+    if (!tableCaptionParts({ caption: textIn(previous) }).tableNumber || !pieces[index - 1].trim()) return
+    const split = pieces[index].indexOf('\n\\centering\n')
+    if (split < 0 || !pieces[index].slice(0, split).includes('\\begin{minipage}')) return
+    pieces[index - 1] = pieces[index].slice(0, split) + '\n' + pieces[index - 1]
+    pieces[index] = pieces[index].slice(split + 1)
+    pairedTables.add(index)
   })
   const sourceInfo = cache ? pieces.map((piece, index) => cache.sourceInfo(blocks[index], piece)) : null
   // Text that already uses these characters keeps them; it just gets no line map.
@@ -306,9 +320,16 @@ function serializeLatex(doc, title, templateSource, documentSettings, cache) {
   const sourceBlocks = []
   pieces.forEach((piece, index) => {
     const node = draftIndexes ? blocks[index] : doc.content[index]
-    if (sourceInfo ? sourceInfo[index].latex : piece.trim()) sourceBlocks.push({
-      ...(sourceInfo ? { latex: sourceInfo[index].latex, paragraph: sourceInfo[index].paragraph }
-        : { latex: piece.replace(/(?:[\t ]*\r?\n){3,}/g, '\n\n').trim(), paragraph: piece.endsWith('\n\n') }), nodes: [node],
+    if (pairedTables.has(index)) {
+      // The two halves share a box. Keep or reparse them together on readback.
+      const previous = sourceBlocks.at(-1)
+      previous.latex = (pieces[index - 1] + piece).replace(/(?:[\t ]*\r?\n){3,}/g, '\n\n').trim()
+      previous.paragraph = false
+      previous.nodes.push(node)
+    } else if (sourceInfo ? sourceInfo[index].latex : piece.trim()) sourceBlocks.push({
+      latex: sourceInfo ? sourceInfo[index].latex : piece.replace(/(?:[\t ]*\r?\n){3,}/g, '\n\n').trim(),
+      paragraph: sourceInfo ? sourceInfo[index].paragraph : piece.endsWith('\n\n'),
+      nodes: [node],
     })
     // A typed reference list that gives way to the BibTeX one prints nothing but stays in the draft.
     else if (sourceBlocks.length && textIn(node).trim()) sourceBlocks.at(-1).nodes.push(node)
@@ -319,17 +340,25 @@ function serializeLatex(doc, title, templateSource, documentSettings, cache) {
     // only change the preamble. Cached newline counts replace a manuscript
     // scan, and the single marked body can be removed in one slice.
     const at = latex.indexOf(body)
-    let line = (latex.slice(0, at).match(/\n/g) || []).length + 1
+    // Join the frame and blocks once. Concatenating a joined body to the frame
+    // would copy the whole manuscript again on the first slice of the result.
+    const parts = [latex.slice(0, at)]
+    let line = (parts[0].match(/\n/g) || []).length + 1
     blockLines = []
     sourceInfo.forEach((info, index) => {
       blockLines[draftIndexes ? draftIndexes[index] : index] ??= line
       line += info.newlines
+      parts.push(info.collapsed)
     })
-    latex = latex.slice(0, at) + sourceInfo.map(info => info.collapsed).join('').trimEnd() + latex.slice(at + body.length)
+    // flatBody guarantees a non-blank last block, so trimming stops there.
+    parts[parts.length - 1] = parts.at(-1).trimEnd()
+    parts.push(latex.slice(at + body.length))
+    latex = parts.join('')
   } else {
     blockLines = markable ? takeBlockLines(latex) : null
     if (markable) latex = latex.replace(BLOCK_MARKS, '')
   }
   return { latex, blockLines, sourceBlocks, images: context.images,
-    imageAnchors: cache && !cache.hasImageNodes(blocks) ? [] : editorImageAnchors(normalized) }
+    // Automatic bibliography can hide draft blocks that still contain images.
+    imageAnchors: cache && !skippedBlocks && !cache.hasImageNodes() ? [] : editorImageAnchors(normalized) }
 }
