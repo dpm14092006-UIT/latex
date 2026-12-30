@@ -134,7 +134,7 @@ function readableTables(source) {
     return columns ? `${body.slice(0, columns.end)}\n\\caption{${caption}}\\label{${label[1]}} \\\\${body.slice(columns.end)}` : table
   })
   text = text.replace(/\\nopagebreak\n\\par\\vspace\{3pt\}\n\{\\footnotesize\\setlength\{\\parindent\}\{0pt\}([\s\S]*?)\\par\}\n\\vspace\{\\LTpost\}/gu, (_match, note) => noteBlock(note))
-  // Restore only the editor's inline boxes to a form Pandoc understands.
+  // Versions 0.11.2 and 0.11.3 wrote tables in place; sources saved then keep that form.
   // A separately typed caption precedes the centering command.
   text = text.replace(/(?:\\twocolumn\[\{|\\par\\medskip\\noindent)\\begin\{minipage\}\{\\(?:text|line)width\}\n([\s\S]*?)\\end\{minipage\}(?:\}\]|\\par\\medskip)/gu, (box, body) => {
     const start = body.indexOf('\\centering\n\\vietlatextablelabel')
@@ -142,13 +142,18 @@ function readableTables(source) {
   })
   text = text.replace(/\\begin\{(table\*?)\}[\s\S]*?\\end\{\1\}/gu, table => {
     if (!table.includes('\\setbox0=\\hbox{\\begin{tabular}')) return table
-    let note = ''
+    let note = '', typedCaption = ''
     const body = table
+      .replace(/\\(?:begin\{minipage\}\{\\(?:text|line)width\}|end\{minipage\})\n/gu, '')
+      // A caption or note typed as its own paragraph goes back to being one.
+      .replace(/\\par\\vspace\{\\abovecaptionskip\}\n\\begingroup\\small ([\s\S]*?)\\par\\endgroup\n\\vspace\{\\belowcaptionskip\}\n/u, (_match, caption) => { typedCaption = `\n\n${caption}\n\n`; return '' })
+      .replace(/\\noindent\\parbox\{\\vietlatextablewidth\}\{\\vspace\{3pt\}\n\\footnotesize\\noindent ([\s\S]*?)\\par\}\n/u, (_match, value) => { note = `\n\n${value}\n\n`; return '' })
+      .replace(/\\vspace\{4pt\}\n/u, '')
       .replace(/\\vietlatextablelabel\{(?:[^{}]|\{\})*\}\{([^{}]*)\}/u, '\\label{$1}')
       .replace(/\\par\\vspace\{\\abovecaptionskip\}\n\{\\small ([\s\S]*?)\\par\}\n\\vspace\{\\belowcaptionskip\}/u, (_match, caption) => `\\caption{${caption}}`)
       .replace(/\\setbox0=\\hbox\{(\\begin\{tabular\}[\s\S]*?\\end\{tabular\})\}%\n[\s\S]*?\\leavevmode\\box0\\par/u, (_match, tabular) => tabular)
       .replace(/\\noindent\\parbox\{\\vietlatextablewidth\}\{\\vspace\{3pt\}\n\\footnotesize(?:\\setlength\{\\par\w+\}\{0pt\})*([\s\S]*?)\\par\}\n/u, (_match, value) => { note = noteBlock(value); return '' })
-    return body + note
+    return typedCaption + body + note
   })
   text = text.replace(/\\\\\*(?=\s)/gu, '\\\\')
   // A row colour in front of a merged cell makes Pandoc lose that cell.

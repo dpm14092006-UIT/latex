@@ -187,7 +187,7 @@ test('IEEE keeps compact tables in columns and moves long tables to breakable fu
   const row = value => ({ type: 'tableRow', content: [{ type: 'tableCell', content: [para(text(value))] }] })
   const table = count => ({ type: 'doc', content: [{ type: 'table', content: Array.from({ length: count }, (_, i) => row(`Row ${i}`)) }] })
   const compact = toLatex(table(2), 'Compact', template).latex
-  assert.match(compact, /\\noindent\\begin\{minipage\}\{\\linewidth\}/)
+  assert.match(compact, /\\begin\{table\}\[!htbp\]/)
   assert.doesNotMatch(compact, /\\onecolumn|\\begin\{longtable\}/)
   const long = toLatex(table(100), 'Long', template).latex
   assert.match(long, /\\onecolumn\s*\\begingroup/)

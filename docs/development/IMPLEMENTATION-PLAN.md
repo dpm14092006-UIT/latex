@@ -1,5 +1,15 @@
 # Kế hoạch triển khai toàn diện
 
+## Sửa bố cục bảng hai cột trong 0.11.4 (31/12/2026)
+
+- **Lỗi do 0.11.2:** bảng rộng đặt bằng `\twocolumn[...]` nên luôn ngắt trang và bỏ trống cột phải. Nay dùng `table*` đầu trang kế tiếp, bảng hẹp dùng `table` tại chỗ nếu đủ chỗ; giới hạn float được nới và cột dùng `\raggedbottom` để không kéo giãn khoảng trống. Bảng rộng vì vậy có thể đứng sau vài đoạn tiếp theo, đúng thông lệ bài IEEE.
+- Tên “Table N.” gõ riêng được căn giữa cùng bảng, cách đường kẻ 4 pt, và cấp số cho tham chiếu chéo (trước đây ra `??`). Đoạn “Note.”, “Source:”, “Ghi chú:”, “Nguồn:” ngay sau bảng đi cùng bảng. Áp dụng cả với bảng dài.
+- Độ rộng bảng ước theo bề rộng chữ thay cho số ký tự, nên bảng vừa một cột ở lại trong cột. Bảng chỉ chuyển sang `longtable` toàn trang khi ước tính cao quá một trang.
+- Mẫu dựng lại theo ảnh người dùng gửi: IEEE Conference 13 → 10 trang, không cảnh báo tràn khung ở cả hai mẫu IEEE.
+- Rà toàn bộ thay đổi 0.11.1–0.11.3. Ngoài bảng, chỉ thấy thêm một lỗi: công thức dài có thể xuống dòng trong ngoặc `f(a,\quad b)`. Đã sửa trong `DisplayMath.js`.
+- Kiểm thử: unit 655 đạt, 3 bỏ qua; nâng cấp với XeLaTeX thật 28/28 (chạy ba nhóm, một nhóm hỏng lúc khởi động khi chạy cùng lúc với các bài khác, chạy lại riêng đạt; chưa rõ nguyên nhân); đọc lại qua Pandoc và Excel 13/13; giao diện 36/36; Rust toàn workspace, lint, kiến trúc và build đạt.
+- **Giới hạn:** bảng cao hơn một trang vẫn dùng `\onecolumn`, nên trang trước và sau nó có thể còn chỗ trống. Tên bảng dài có chú thích cuối trang vẫn là đoạn riêng. Chưa kiểm trên macOS, chưa chạy app Tauri thật và chưa thử trên chính tài liệu của người dùng.
+
 ## Bản vá công thức 0.11.3
 
 - Kiểm tra trên bản sao tài liệu hai cột với 7 hình và 7 số công thức. Trước sửa hai công thức tràn 32,03 và 93,76 pt, một đường dẫn tràn 128,98 pt. Sau sửa XeLaTeX tạo 19 trang, không báo tràn khung, đủ 7 số. Khoảng cách nhỏ nhất từ công thức tới số là 13,7 pt.

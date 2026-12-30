@@ -87,12 +87,13 @@ test('every table style is read back as a table with the same cells', async () =
 
 test('a separately formatted table caption stays editable in IEEE source', async () => {
   const template = builtInDocumentTemplates.find(item => item.id === 'ieee-conference').source
-  const content = [p(t('Table 2.', 'bold'), ' Caption'), table({ caption: '', tableNumber: '' }), p('Next')]
+  const content = [p(t('Table 2.', 'bold'), ' Caption'), table({ caption: '', tableNumber: '', note: '' }), p('Note. Rounded'), p('Next')]
   const { latex, sourceBlocks } = toLatex({ type: 'doc', content }, 'Title', template)
-  for (const edited of [latex.replace('Caption', 'Edited'), latex.replace('Next', 'Edited')]) {
+  for (const edited of [latex.replace('Caption', 'Edited'), latex.replace('Next', 'Edited'), latex.replace('Rounded', 'Edited')]) {
     const { document } = await readLatexSource(edited, [], [], sourceBlocks)
-    assert.deepEqual(document.content.map(node => node.type), ['paragraph', 'table', 'paragraph'])
+    assert.deepEqual(document.content.map(node => node.type), ['paragraph', 'table', 'paragraph', 'paragraph'])
     assert.equal(text(document.content[0]), edited.includes('Caption') ? 'Table 2. Caption' : 'Table 2. Edited')
+    assert.equal(text(document.content[2]), edited.includes('Rounded') ? 'Note. Rounded' : 'Note. Edited')
   }
 })
 

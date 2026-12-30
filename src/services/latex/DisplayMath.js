@@ -23,10 +23,11 @@ export const fitMathDefinition = String.raw`\newcommand{\vietlatexfitmath}[4]{%
 // Never break a grouped argument, paired delimiter or multiline environment.
 function expressionParts(body) {
   let depth = 0
-  for (const match of body.matchAll(/\\(?:[a-zA-Z]+|.)|[{}]/gu)) {
+  for (const match of body.matchAll(/\\(?:left|right)(?![a-zA-Z])\s*(?:\\(?:[a-zA-Z]+|.)|.)|\\(?:[a-zA-Z]+|.)|[{}()[\]]/gu)) {
     const token = match[0]
-    if (token === '{' || token === '\\left') depth++
-    if (token === '}' || token === '\\right') depth--
+    // \left and \right carry their delimiter, which may be of any kind or none.
+    if (/^(?:[{([]|\\left(?![a-zA-Z]))/u.test(token)) depth++
+    if (/^(?:[})\]]|\\right(?![a-zA-Z]))/u.test(token)) depth--
     if (!depth && /^\\q{1,2}uad$/u.test(token) && /[,;]\s*$/u.test(body.slice(0, match.index))) {
       return [body.slice(0, match.index), token, body.slice(match.index + token.length)]
     }

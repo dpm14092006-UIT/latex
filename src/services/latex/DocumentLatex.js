@@ -14,6 +14,10 @@ import { incrementalLatex } from './IncrementalLatex.js'
 import { fitMathDefinition } from './DisplayMath.js'
 import { storedFilesRevision } from '../workspace/StoredFiles.js'
 import { tableCaptionParts, tableCaptionText } from '../tables/TableCaptions.js'
+import { attachTableText, twoColumnFloatSettings } from './LatexTables.js'
+
+// "Note. …" typed under a table, but not a sentence such as "Note that …".
+const typedTableNote = /^\s*(?:notes?|sources?|ghi chú|nguồn)\s*[.:]/iu
 
 const packageScanFrames = new Set([defaultDocumentTemplate, ...builtInDocumentTemplates.map(item => item.source)])
 
@@ -234,18 +238,22 @@ function serializeLatex(doc, title, templateSource, documentSettings, cache) {
     }
     return rendered
   })
-  // Older drafts may have a separately formatted "Table 2." paragraph.
-  // Bring it inside the non-floating box, retaining both source line numbers.
-  const pairedTables = new Set()
+  // Older drafts may have a "Table 2." paragraph before a table and "Note. …"
+  // after it. Both move with the table; each keeps its own source line number.
+  const attachedBlocks = new Set()
   if (context.twoColumn && context.tableIndex) blocks.forEach((node, index) => {
     const previous = blocks[index - 1]
-    if (node.type !== 'table' || previous?.type !== 'paragraph' || tableCaptionText(node.attrs)) return
-    if (!tableCaptionParts({ caption: textIn(previous) }).tableNumber || !pieces[index - 1].trim()) return
-    const split = pieces[index].indexOf('\n\\centering\n')
-    if (split < 0 || !pieces[index].slice(0, split).includes('\\begin{minipage}')) return
-    pieces[index - 1] = pieces[index].slice(0, split) + '\n' + pieces[index - 1]
-    pieces[index] = pieces[index].slice(split + 1)
-    pairedTables.add(index)
+    const next = blocks[index + 1]
+    if (node.type !== 'table' || !pieces[index].trim()) return
+    const number = previous?.type === 'paragraph' && !attachedBlocks.has(index - 1) && !tableCaptionText(node.attrs) && pieces[index - 1].trim()
+      ? tableCaptionParts({ caption: textIn(previous) }).tableNumber : ''
+    const hasNote = next?.type === 'paragraph' && !String(node.attrs?.note || '').trim() && typedTableNote.test(textIn(next)) && pieces[index + 1].trim()
+    if (!number && !hasNote) return
+    const parts = attachTableText(pieces[index], { number, caption: number ? pieces[index - 1] : '', note: hasNote ? pieces[index + 1] : '' })
+    if (!parts) return
+    pieces[index] = parts[1]
+    if (number) { pieces[index - 1] = parts[0]; attachedBlocks.add(index) }
+    if (hasNote) { pieces[index + 1] = parts[2]; attachedBlocks.add(index + 1) }
   })
   const sourceInfo = cache ? pieces.map((piece, index) => cache.sourceInfo(blocks[index], piece)) : null
   // Text that already uses these characters keeps them; it just gets no line map.
@@ -289,6 +297,9 @@ function serializeLatex(doc, title, templateSource, documentSettings, cache) {
   if (settings.abstractEnabled) {
     latex = latex.replace(/\\begin\{document\}/, () => `${abstractDefinition}\n\\begin{document}`)
   }
+  if (context.twoColumn && /\\(?:begin\{table\*?\}|includegraphics)/.test(inspect())) {
+    latex = latex.replace(/\\begin\{document\}/, () => `${twoColumnFloatSettings}\n\\begin{document}`)
+  }
   if (/\\(?:includegraphics|resizebox|vietlatexfitmath)\b/.test(inspect())) latex = ensureLatexPackage(latex, 'graphicx')
   if (/\\vietlatexfitmath\{/u.test(inspect())) {
     latex = ensureLatexPackage(latex, 'amsmath')
@@ -326,12 +337,14 @@ function serializeLatex(doc, title, templateSource, documentSettings, cache) {
   if (!cache || cache.needsSymbols(title)) latex = withSymbolFallbacks(latex, needsAutomaticBibliography ? settings.bibliography : '')
   // Each block with the LaTeX it became, so an edited source can give untouched blocks back as they were.
   const sourceBlocks = []
+  let joined = ''
   pieces.forEach((piece, index) => {
     const node = draftIndexes ? blocks[index] : doc.content[index]
-    if (pairedTables.has(index)) {
-      // The two halves share a box. Keep or reparse them together on readback.
+    joined = attachedBlocks.has(index) ? joined + piece : piece
+    if (attachedBlocks.has(index)) {
+      // The parts share one float. Keep or reparse them together on readback.
       const previous = sourceBlocks.at(-1)
-      previous.latex = (pieces[index - 1] + piece).replace(/(?:[\t ]*\r?\n){3,}/g, '\n\n').trim()
+      previous.latex = joined.replace(/(?:[\t ]*\r?\n){3,}/g, '\n\n').trim()
       previous.paragraph = false
       previous.nodes.push(node)
     } else if (sourceInfo ? sourceInfo[index].latex : piece.trim()) sourceBlocks.push({

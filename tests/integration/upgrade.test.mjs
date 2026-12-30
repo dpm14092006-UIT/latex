@@ -384,22 +384,41 @@ test('IEEE level-three headings occupy a separate line before each kind of conte
   }
 })
 
-test('IEEE keeps a typed caption and wide table together before the next heading', async () => {
+test('IEEE keeps typed captions and notes with wide tables and fills both columns around them', async () => {
   const source = builtInDocumentTemplates.find(item => item.id === 'ieee-conference').source
   const headers = ['Observations', 'National predictors', 'Regional predictors', 'Coverage']
+  const prose = count => Array.from({ length: count }, () => paragraph('Evidence from agriculture shows the consequences of measuring conditions at different scales. '.repeat(6)))
   const document = { type: 'doc', content: [
-    paragraph('Previous paragraph.'),
+    ...prose(4),
+    { type: 'paragraph', content: [text('Reference '), { type: 'crossReference', attrs: { target: 'tab:table-1' } }, text(' resolved.')] },
     paragraph('Table 2. Composition'),
     { type: 'table', content: [{ type: 'tableRow', content: headers.map(value => ({
       type: 'tableHeader', content: [paragraph(value)],
     })) }] },
+    paragraph('Note. Rounded values.'),
     { type: 'heading', attrs: { level: 3 }, content: [text('3.1.1 Satellite')] },
-    paragraph('Following paragraph.'),
+    ...prose(16),
   ] }
   const { latex } = toLatex(document, 'Survey', source, { automaticHeadings: false })
-  const pages = await pdfPages(await backend.compileLatex(latex, [], { fresh: true }))
-  const page = pages.find(value => value.includes('Composition'))
-  assert.match(page, /Composition[\s\S]*Observations[\s\S]*Satellite[\s\S]*Following/)
+  const loading = getDocument({ data: new Uint8Array(await backend.compileLatex(latex, [], { fresh: true })), useSystemFonts: true })
+  try {
+    const pdf = await loading.promise
+    const pages = []
+    for (let number = 1; number <= pdf.numPages; number++) pages.push((await (await pdf.getPage(number)).getTextContent()).items)
+    assert.match(pages[0].map(item => item.str).join(' '), /Reference\s+2\s+resolved/)
+    const page = pages.findIndex(items => items.some(item => item.str.includes('Composition')))
+    const place = word => pages[page].find(item => item.str.includes(word))
+    const y = word => place(word)?.transform[5]
+    assert.ok(y('Composition') > y('Observations') && y('Observations') > y('Rounded'), 'caption, table and note stay in order')
+    assert.ok(y('Composition') - y('Observations') < 30, 'the caption sits right above the table')
+    const center = (from, to) => (place(from).transform[4] + place(to).transform[4] + place(to).width) / 2
+    assert.ok(Math.abs(center('Table', 'Composition') - center('Observations', 'Coverage')) < 6, 'the caption is centred on the table')
+    // The page before the table is full: both columns reach its lower part.
+    assert.ok(page > 0)
+    for (const inColumn of [x => x < 300, x => x > 300]) {
+      assert.ok(pages[page - 1].some(item => item.str.trim() && inColumn(item.transform[4]) && item.transform[5] < 150), 'no column is left empty')
+    }
+  } finally { await loading.destroy() }
 })
 
 test('real XeLaTeX paginates long tables and repeats headers in single-column and IEEE documents', async () => {

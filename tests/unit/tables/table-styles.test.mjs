@@ -264,9 +264,9 @@ test('table notes are typeset under the table, with inline math', () => {
   assert.ok(tableLatexPreview(simple({ note: 'Nguồn: Tổng cục Thống kê' })).includes('\\textit{Nguồn:} Tổng cục Thống kê'))
   assert.ok(tableLatexPreview(simple({ note: 'Lỗi $x}$' })).includes('Lỗi \\$x\\}\\$'))
   const inlineTable = toLatex({ type: 'doc', content: [simple({ caption: 'A', note: 'Đơn vị: %' })] }, 'T', '\\documentclass[twocolumn]{article}\n\\begin{document}\n{{content}}\n\\end{document}').latex
-  assert.ok(inlineTable.includes('{\\small A\\par}\n\\vspace{\\belowcaptionskip}\n\\begingroup\n'), inlineTable)
+  assert.ok(inlineTable.includes('{\\small A\\par}\n\\vspace{\\belowcaptionskip}\n\\vspace{4pt}\n\\begingroup\n'), inlineTable)
   assert.ok(inlineTable.includes('\\setlength{\\parindent}{0pt}\n\\setbox0=\\hbox{\\begin{tabular}'), 'no line end of the style settings is typeset as a space in the box')
-  assert.ok(inlineTable.includes('\\end{tabular}}%\n\\ifdim\\wd0>\\linewidth\\setbox0=\\hbox{\\resizebox{\\linewidth}{!}{\\box0}}\\fi\n\\xdef\\vietlatextablewidth{\\the\\wd0}%\n\\leavevmode\\box0\\par\n\\endgroup\n\\noindent\\parbox{\\vietlatextablewidth}{\\vspace{3pt}\n\\footnotesize\\setlength{\\parindent}{0pt}\\setlength{\\parskip}{0pt}\\textit{Đơn vị:} \\%\\par}\n\\end{minipage}\\par\\medskip'), inlineTable)
+  assert.ok(inlineTable.includes('\\end{tabular}}%\n\\ifdim\\wd0>\\linewidth\\setbox0=\\hbox{\\resizebox{\\linewidth}{!}{\\box0}}\\fi\n\\xdef\\vietlatextablewidth{\\ifdim\\wd0<0.6\\linewidth 0.6\\linewidth\\else\\the\\wd0\\fi}%\n\\leavevmode\\box0\\par\n\\endgroup\n\\noindent\\parbox{\\vietlatextablewidth}{\\vspace{3pt}\n\\footnotesize\\setlength{\\parindent}{0pt}\\setlength{\\parskip}{0pt}\\textit{Đơn vị:} \\%\\par}\n\\end{minipage}\n\\end{table}'), inlineTable)
   const below = toLatex({ type: 'doc', content: [simple({ caption: 'A', note: 'B', captionPosition: 'bottom' })] }, 'T', '\\documentclass[twocolumn]{article}\n\\begin{document}\n{{content}}\n\\end{document}').latex
   assert.ok(below.includes('\\leavevmode\\box0\\par\n\\endgroup\n\\par\\vspace{\\abovecaptionskip}\n{\\small A\\par}\n\\vspace{\\belowcaptionskip}\n\\noindent\\parbox{\\vietlatextablewidth}'), 'a caption below the table comes before the note')
   assert.ok(isValidDocument({ type: 'doc', content: [simple({ note })] }))
@@ -299,10 +299,37 @@ test('two-column tables too wide for one column span both and never overflow', (
   const headers = ['Window', 'Model', 'Configuration (n, k)', 'Total p', 'RMSE (pp)', 'MAE (pp)', 'R2 OOS']
   const wide = table({ caption: 'Rộng' }, [headers.map(text => cell('tableHeader', text)), headers.map(() => cell('tableCell', '2013Q1'))])
   const latex = toLatex({ type: 'doc', content: [wide, simple({ caption: 'Hẹp' })] }, 'T', template).latex
-  assert.match(latex, /\\twocolumn\[\{\\begin\{minipage\}\{\\textwidth\}[\s\S]*?\{\\small Rộng\\par\}/)
-  assert.match(latex, /\\noindent\\begin\{minipage\}\{\\linewidth\}[\s\S]*?\{\\small Hẹp\\par\}/)
+  assert.match(latex, /\\begin\{table\*\}\[!tp\]\n\\begin\{minipage\}\{\\textwidth\}[\s\S]*?\{\\small Rộng\\par\}/)
+  assert.match(latex, /\\begin\{table\}\[!htbp\]\n\\begin\{minipage\}\{\\linewidth\}[\s\S]*?\{\\small Hẹp\\par\}/)
   assert.equal((latex.match(/\\resizebox\{\\linewidth\}\{!\}\{\\box0\}/g) || []).length, 2)
   assert.match(latex, /\\usepackage\{graphicx\}/)
+})
+
+test('two-column tables take a typed caption, its number and a typed note, and never force a page break', () => {
+  const template = '\\documentclass[conference]{IEEEtran}\n\\begin{document}\n{{content}}\n\\end{document}'
+  const paragraph = (text, textAlign) => ({ type: 'paragraph', attrs: { textAlign }, content: [{ type: 'text', text }] })
+  // 47 characters across, yet it fits one IEEE column.
+  const windows = rows => table({}, [['Specification', 'Long window', 'Short window'].map(value => cell('tableHeader', value)),
+    ...Array.from({ length: rows }, () => ['Out-of-sample forecasts', '2013Q1–2026Q3', '2019Q4–2026Q3'].map(value => cell('tableCell', value)))])
+  const latexOf = (...content) => toLatex({ type: 'doc', content }, 'T', template)
+
+  const { latex, blockLines, sourceBlocks } = latexOf(paragraph('Table 3. Windows', 'left'), windows(4), paragraph('Note. Rounded.'), paragraph('Note that this is text.'))
+  assert.match(latex, /\\begin\{table\}\[!htbp\]\n\\begin\{minipage\}\{\\linewidth\}\n\\centering\n\\vietlatextablelabel\{3\}\{tab:table-1\}\n[^\n]*\n\\begingroup\\small Table 3\. Windows\\par\\endgroup/)
+  assert.match(latex, /\\footnotesize\\noindent Note\. Rounded\.\\par\}\n\\end\{minipage\}\n\\end\{table\}\s+Note that this is text\./)
+  assert.doesNotMatch(latex, /\\twocolumn|\\onecolumn/)
+  assert.match(latex, /\\raggedbottom\n[\s\S]*\\begin\{document\}/)
+  assert.equal(blockLines.length, 4)
+  assert.deepEqual(blockLines, [...blockLines].sort((a, b) => a - b))
+  assert.deepEqual(sourceBlocks.map(block => block.nodes.length), [3, 1])
+  assert.ok(latex.includes(sourceBlocks[0].latex))
+
+  assert.match(latexOf(windows(30)).latex, /\\begin\{table\}/, 'a table that fits one page does not leave the columns')
+  const long = latexOf(paragraph('Table 9. Long'), windows(75), paragraph('Nguồn: khảo sát')).latex
+  assert.match(long, /\\onecolumn\n[\s\S]*\\noalign\{\\vietlatextablelabel\{9\}\{tab:table-1\}\}\n\\caption\*\{Table 9\. Long\} \\\\/)
+  assert.match(long, /\\end\{longtable\}[\s\S]*Nguồn: khảo sát\\par\}\n\\endgroup\n\\twocolumn/)
+  const footnoted = { type: 'paragraph', content: [{ type: 'text', text: 'Table 9. Long' }, { type: 'footnote', attrs: { text: 'Kept' } }] }
+  assert.match(latexOf(footnoted, windows(75)).latex, /Table 9\. Long\\footnote\{Kept\}\n\n\\onecolumn/)
+  assert.doesNotMatch(latexOf(paragraph('Text')).latex, /\\raggedbottom/)
 })
 
 test('dollar-delimited math in table cells becomes inline math', async () => {

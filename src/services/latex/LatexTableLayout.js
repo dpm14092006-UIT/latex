@@ -7,6 +7,32 @@ export function tableCellText(node) {
   return (node?.content || []).map(tableCellText).join(' ')
 }
 
+// Widths of Latin Modern Roman in em: close enough to tell whether a table fits one column.
+function textWidth(value) {
+  let width = 0
+  for (const char of value) width += /\p{Lu}/u.test(char) ? 0.72 : /[\p{L}\d–+=<>−]/u.test(char) ? 0.5 : 0.32
+  return width
+}
+function cellWidth(node) {
+  if (node?.type === 'inlineMath' || node?.type === 'blockMath') {
+    return textWidth(tableCellText(node).replace(/\\(?:math\w+|text\w*|left|right|hat|bar|tilde|operatorname)\b/gu, '').replace(/\\[a-zA-Z]+/gu, 'x').replace(/[{}^_\\\s]/gu, ''))
+  }
+  if (node?.type === 'text') return textWidth(node.text || '')
+  return (node?.content || []).reduce((sum, child) => sum + cellWidth(child), 0)
+}
+
+/** Natural table width in em; wrapped columns count with the least width that still reads well. */
+export function naturalTableWidth({ rows, columns, headerRows, wraps }, headerBold) {
+  const widths = Array(columns).fill(1)
+  for (const [rowIndex, row] of rows.entries()) {
+    for (const { cell, column, colspan } of row) {
+      const width = cellWidth(cell) * (headerBold && rowIndex < headerRows ? 1.15 : 1) / colspan
+      for (let index = column; index < column + colspan; index += 1) widths[index] = Math.max(widths[index], wraps[index] ? Math.min(width, 10) : width)
+    }
+  }
+  return widths.reduce((sum, width) => sum + width, 0)
+}
+
 export function analyzeTableLayout(node, style) {
   const grid = style.tableStyle === 'grid'
   const coloured = style.tableStyle === 'striped' || style.tableStyle === 'shaded'
