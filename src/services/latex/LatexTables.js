@@ -1,5 +1,5 @@
 import { normalizeTableStyle } from '../tables/TableStyles.js'
-import { tableCaptionParts, tableCaptionText } from '../tables/TableCaptions.js'
+import { tableCaptionText, tableReferenceNumber } from '../tables/TableCaptions.js'
 import { latexEscape } from './LatexPrimitives.js'
 import { analyzeTableLayout, fitTwoColumnTable } from './LatexTableLayout.js'
 
@@ -28,15 +28,21 @@ export function attachTableText(table, { caption = '', number = '', note = '' })
   const long = table.includes('\\begin{longtable}')
   const label = /\\vietlatextablelabel\{((?:[^{}]|\{\})*)\}(\{[^{}]*\}\}?\n)/u.exec(table)
   const end = table.search(long ? /\\endgroup\n\\twocolumn\s*$/u : /(?:\\end\{minipage\}\n\\end\{table\}|\\end\{vietlatexwidetable\})\s*$/u)
-  // longtable drops footnotes in its caption; such a caption stays a paragraph.
-  if (!label || end < 0 || (long && caption.includes('\\footnote'))) return null
+  if (!label || end < 0) return null
   const bodyStart = label.index + label[0].length
+  const designation = label[1] === '??' && number ? latexEscape(number) : label[1]
+  const numberedStart = `${table.slice(0, label.index)}\\vietlatextablelabel{${designation}}${label[2]}`
   let before = '', body = table.slice(0, end)
-  if (caption) {
-    const designation = label[1] === '??' && number ? latexEscape(number) : label[1]
-    const typed = long ? `\\caption*{${plain(caption)}} \\\\\n`
+  if (caption && long && caption.includes('\\footnote')) {
+    // longtable drops caption footnotes. Keep the paragraph outside but
+    // retain its number for references and attach any note below the table.
+    before = caption
+    body = numberedStart + table.slice(bodyStart, end)
+  } else if (caption) {
+    // Keep a typed paragraph distinguishable from the table's native caption on readback.
+    const typed = long ? `\\caption*{\\begingroup ${plain(caption)}\\endgroup} \\\\\n`
       : `\\par\\vspace{\\abovecaptionskip}\n\\begingroup\\small ${plain(caption)}\\par\\endgroup\n\\vspace{\\belowcaptionskip}\n\\vspace{4pt}\n`
-    before = `${table.slice(0, label.index)}\\vietlatextablelabel{${designation}}${label[2]}${typed}`
+    before = numberedStart + typed
     body = table.slice(bodyStart, end)
   }
   const typedNote = !note ? '' : long ? `\\nopagebreak\n\\par\\vspace{3pt}\n{\\footnotesize\\noindent ${plain(note)}\\par}\n`
@@ -196,7 +202,7 @@ ${coloured ? String.raw`\setlength{\aboverulesep}{0pt}
   context.tableLabels.add(label)
   // Cross-references must follow the author's designation, never longtable's
   // internal counter. Missing designations remain unresolved instead of guessing.
-  const designation = tableCaptionParts(node.attrs).tableNumber || '??'
+  const designation = tableReferenceNumber(node.attrs) || '??'
   const labelBlock = `\\vietlatextablelabel{${latexEscape(designation)}}{${label}}`
   const captionBelow = style.captionPosition === 'bottom'
   const { wide, long: fullWidth } = fit || { wide: false, long: false }

@@ -7,6 +7,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { REFERENCE_KINDS, referenceName, referenceNumber, suggestLabel } from '../services/document/References.js'
 import { headingCounters, headingPrefix, headingReference } from './HeadingNumbers.js'
 import { isBibliographyHeadingNode } from '../services/latex/LatexNodeSerializer.js'
+import { typedTableCaption } from '../services/tables/TableCaptions.js'
 
 const referenceNumbersKey = new PluginKey('referenceNumbers')
 export const REFERENCE_REFRESH = 'referenceRefresh'
@@ -35,7 +36,7 @@ const documentItems = doc => {
 const headingText = node => node.textBetween(0, node.content.size, '', leaf => leaf.type.name === 'inlineMath' ? leaf.attrs.latex : '')
 
 /** What \ref prints for every target, plus the references and the numbered footnotes of the draft. */
-export function numberReferences(doc, { chaptered = false, numberedEquations = false, automaticHeadings = false, ieee = false } = {}, items = documentItems(doc)) {
+export function numberReferences(doc, { chaptered = false, numberedEquations = false, automaticHeadings = false, ieee = false, twoColumn = ieee } = {}, items = documentItems(doc)) {
   const counted = automaticHeadings ? headingCounters(items.filter(({ node }) => node.type.name === 'heading').map(({ node }) => ({ level: node.attrs.level, text: node.textContent }))) : []
   const targets = [], references = [], footnotes = []
   let heading = 0, chapter = 0, equation = 0, footnote = 0
@@ -62,7 +63,14 @@ export function numberReferences(doc, { chaptered = false, numberedEquations = f
       if (!tag && (numberedEquations || node.attrs.label)) equation = next
       number = tag ? tag[1] : `${chapter ? `${chapter}.` : ''}${next}`
     } else number = referenceNumber(type, node.attrs)
-    targets.push({ kind: REFERENCE_KINDS[type], pos, label: node.attrs.label || '', number, name: referenceName(type, node.attrs, name) })
+    name = referenceName(type, node.attrs, name)
+    if (twoColumn && type === 'table' && !number && !name) {
+      const at = doc.resolve(pos)
+      const previous = at.depth === 0 && at.nodeBefore
+      const caption = previous?.type?.name === 'paragraph' && typedTableCaption(node.attrs, previous.textContent)
+      if (caption) { number = caption.tableNumber; name = caption.caption }
+    }
+    targets.push({ kind: REFERENCE_KINDS[type], pos, label: node.attrs.label || '', number, name })
   }
   return { targets, references, footnotes }
 }

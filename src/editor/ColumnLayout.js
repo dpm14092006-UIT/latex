@@ -3,7 +3,7 @@
 // columns; this module decides where each page ends and which tables span.
 import { analyzeTableLayout, fitTwoColumnTable } from '../services/latex/LatexTableLayout.js'
 import { normalizeTableStyle } from '../services/tables/TableStyles.js'
-import { tableCaptionParts, tableCaptionText } from '../services/tables/TableCaptions.js'
+import { typedTableCaption } from '../services/tables/TableCaptions.js'
 import { typedTableNote } from '../services/tables/TableNotes.js'
 import { PAGE_BOTTOM_INSET, PAGE_GAP, PAGE_HEIGHT, PAGE_STEP, PAGE_TOP_INSET, measureLines, lineStartPosition, pageBlocks } from './PageLayout.js'
 
@@ -18,29 +18,31 @@ function tableFit(node) {
   return fits.get(node)
 }
 
-// Share of its natural size at which a long formula fits a column. A formula is
-// measured once, at full size, so the result does not depend on itself.
-const formulaScales = new WeakMap()
-export function measureFormulas(view) {
-  view.state.doc.forEach((node, offset) => {
-    if (node.type.name !== 'blockMath' || formulaScales.has(node)) return
-    const dom = view.nodeDOM(offset)
-    if (dom?.clientWidth && dom.querySelector('.katex')) formulaScales.set(node, Math.max(0.5, Math.min(1, Math.floor(100 * (dom.clientWidth - 2) / dom.scrollWidth) / 100)))
-  })
+// Measure against the current scale: KaTeX fonts may replace fallback glyphs
+// after the first pass. The automatic number's padding stays fixed in pixels.
+function formulaScale(dom) {
+  const width = dom.clientWidth, scale = parseFloat(dom.style.fontSize) || 1
+  if (!width || dom.scrollWidth <= width || !dom.querySelector('.katex')) return scale
+  const fixed = dom.hasAttribute('data-equation-number') ? parseFloat(getComputedStyle(dom, '::after').paddingLeft) : 0
+  const fit = scale * (width - fixed - 2) / (dom.scrollWidth - fixed)
+  return Math.max(0.5, Math.floor(100 * fit) / 100)
 }
 
 /** Looks of the blocks that depend on the column: tables with the caption and note typed around them, and long formulas. */
-export function columnBlocks(doc) {
+export function columnBlocks(view) {
   const blocks = []
-  doc.forEach((node, offset, index) => {
-    const scale = formulaScales.get(node)
-    if (scale < 1) blocks.push({ from: offset, to: offset + node.nodeSize, style: `font-size: ${scale}em` })
+  const { doc } = view.state
+  pageBlocks(view).forEach(({ node, dom, from: offset, to }, index) => {
+    if (node.type.name === 'blockMath') {
+      const scale = formulaScale(dom)
+      if (scale < 1) blocks.push({ from: offset, to, style: `font-size: ${scale}em` })
+    }
     if (node.type.name !== 'table') return
     const { wide, fontSize } = tableFit(node)
     blocks.push({ from: offset, to: offset + node.nodeSize, class: `is-${fontSize}-table${wide ? ' is-wide' : ''}` })
     const span = wide ? 'is-wide ' : ''
     const previous = index ? doc.child(index - 1) : null, next = index + 1 < doc.childCount ? doc.child(index + 1) : null
-    if (previous?.type.name === 'paragraph' && !tableCaptionText(node.attrs) && tableCaptionParts({ caption: previous.textContent }).tableNumber) {
+    if (previous?.type.name === 'paragraph' && typedTableCaption(node.attrs, previous.textContent)) {
       blocks.push({ from: offset - previous.nodeSize, to: offset, class: `${span}is-typed-caption` })
     }
     if (next?.type.name === 'paragraph' && !String(node.attrs.note || '').trim() && typedTableNote.test(next.textContent)) {

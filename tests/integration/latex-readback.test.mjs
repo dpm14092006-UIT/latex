@@ -97,6 +97,20 @@ test('a separately formatted table caption stays editable in IEEE source', async
   }
 })
 
+test('editing a multipage IEEE table preserves the separately typed caption and note', async () => {
+  const template = builtInDocumentTemplates.find(item => item.id === 'ieee-conference').source
+  const long = { type: 'table', content: Array.from({ length: 65 }, (_, i) => row(cell('tableCell', String(i)))) }
+  const content = [p(t('Table 2.', 'bold'), ' Caption'), long, p('Note. Rounded'), p('Next')]
+  const { latex, sourceBlocks } = toLatex({ type: 'doc', content }, 'Title', template)
+  assert.match(latex, /\\begin\{longtable\}/)
+  const { document } = await readLatexSource(latex.replace('Caption', 'Edited'), [], [], sourceBlocks)
+  assert.deepEqual(document.content.map(node => node.type), content.map(node => node.type))
+  assert.equal(text(document.content[0]), 'Table 2. Edited')
+  assert.equal(document.content[0].content[0].marks[0].type, 'bold')
+  assert.equal(document.content[1].content.length, 65)
+  assert.equal(text(document.content[2]), 'Note. Rounded')
+})
+
 test('a table across both columns and the appendix are read back from IEEE source', async () => {
   const template = builtInDocumentTemplates.find(item => item.id === 'ieee-conference').source
   const heading = value => ({ type: 'heading', attrs: { level: 1 }, content: [t(value)] })

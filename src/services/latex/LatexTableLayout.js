@@ -116,25 +116,31 @@ const FONT_POINTS = { scriptsize: 7, footnotesize: 8, small: 9, normalsize: 10 }
 
 // Widths of Latin Modern Roman in em, rounded up a little so that a word
 // estimated to fit really does.
-function textWidth(value) {
+function textWidth(value, math = false) {
   let width = 0
-  for (const char of value) width += /[mwMW]/u.test(char) ? 0.9 : /\p{Lu}/u.test(char) ? 0.74 : /[\p{L}\d–+=<>−]/u.test(char) ? 0.51 : 0.33
+  for (const char of value) {
+    if (math && /[+\-=<>−]/u.test(char)) width += 0.8
+    else width += /[mwMW]/u.test(char) ? 0.9 : /\p{Lu}/u.test(char) ? 0.74 : /[\p{L}\d–+=<>−]/u.test(char) ? 0.51 : 0.33
+  }
   return width
 }
 
 /** Natural width of a cell and that of its widest unbreakable part, both in em. */
-function cellWidths(cell) {
+function cellWidths(cell, bold) {
   let natural = 0, word = 0, widest = 0
   const visit = node => {
+    const weight = bold || node?.marks?.some(mark => mark.type === 'bold') ? 1.15 : 1
     if (node?.type === 'inlineMath' || node?.type === 'blockMath') {
-      const width = textWidth(tableCellText(node).replace(/\\(?:math\w+|text\w*|left|right|hat|bar|tilde|operatorname)\b/gu, '').replace(/\\[a-zA-Z]+/gu, 'x').replace(/[{}^_\\\s]/gu, ''))
+      // An explicit TeX space takes room even inside an unbreakable formula.
+      const formula = tableCellText(node).replace(/\\ /gu, '~').replace(/\\(?:math\w+|text\w*|left|right|hat|bar|tilde|operatorname)\b/gu, '').replace(/\\[a-zA-Z]+/gu, 'x').replace(/[{}^_\\\s]/gu, '')
+      const width = textWidth(formula, true) * weight
       natural += width
       word += width
       widest = Math.max(widest, word)
     } else if (node?.type === 'text') {
       for (const part of String(node.text || '').split(/(\s+|(?<=[-–/]))/u)) {
         if (!part) continue
-        const width = /^\s/u.test(part) ? 0.33 : textWidth(part)
+        const width = /^\s/u.test(part) ? 0.33 : textWidth(part) * weight
         natural += width
         word = /^\s/u.test(part) || /[-–/]$/u.test(part) ? 0 : word + width
         widest = Math.max(widest, word, /^\s/u.test(part) ? 0 : width)
@@ -158,9 +164,7 @@ export function fitTwoColumnTable(layout, style) {
   const { grid, padded, rows, columns, headerRows } = layout
   const natural = Array(columns).fill(0.5), least = Array(columns).fill(0.5)
   const cells = rows.map((row, rowIndex) => row.map(({ cell, column, colspan }) => {
-    const bold = rowIndex < headerRows && style.headerBold ? 1.15 : 1
-    const width = cellWidths(cell)
-    const item = { column, colspan, natural: width.natural * bold, widest: width.widest * bold }
+    const item = { column, colspan, ...cellWidths(cell, rowIndex < headerRows && style.headerBold) }
     for (let index = column; index < column + colspan; index += 1) {
       natural[index] = Math.max(natural[index], item.natural / colspan)
       least[index] = Math.max(least[index], item.widest / colspan)

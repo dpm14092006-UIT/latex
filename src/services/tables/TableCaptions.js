@@ -12,6 +12,29 @@ export function tableCaptionText(attrs = {}) {
   return tableNumber ? `Table ${tableNumber}${caption ? `. ${caption}` : ''}` : caption
 }
 
+// The legacy caption field can omit punctuation. In a normal paragraph that
+// would also capture prose such as "Table 2 shows ..." and move it into a table.
+function parseDesignation(paragraph) {
+  if (!paragraph) return null
+  const text = paragraph.trim().replace(/\s+/gu, ' ')
+  const parts = tableCaptionParts({ caption: text })
+  if (!parts.tableNumber) return null
+  const suffix = text.slice(text.indexOf(' ') + 1 + parts.tableNumber.length)
+  if (suffix && !/^[.:]/u.test(suffix)) return null
+  return parts
+}
+
+export function typedTableCaption(attrs, paragraph) {
+  return tableCaptionText(attrs) ? null : parseDesignation(paragraph)
+}
+
+// Some imports put "Table 6. Results" in the title and leave the separate
+// number field blank. Use the printed number for references only.
+export function tableReferenceNumber(attrs) {
+  const { tableNumber, caption } = tableCaptionParts(attrs)
+  return tableNumber || parseDesignation(caption)?.tableNumber || ''
+}
+
 export function normalizeTableCaptions(node) {
   if (!node || typeof node !== 'object') return node
   let attrs = node.attrs

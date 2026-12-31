@@ -43,6 +43,19 @@ test('tables with long cells wrap into one IEEE column at 8 pt or more', async (
   for (const { text: value, x, width } of words.filter(item => item.text !== 'Two columns')) assert.ok(x > 45 && x + width < 567 && !(x < 299 && x + width > 303), `“${value}” leaves its column`)
 })
 
+test('wrapped IEEE columns leave room for signed math intervals and bold totals', async () => {
+  const interval = { type: 'inlineMath', attrs: { latex: '-1.23\\ [-12.45,\\ 2.67]' } }
+  const total = { ...text('100.00'), marks: [{ type: 'bold' }] }
+  const { layout, words } = await compile([
+    table([['Group definition', 'First interval (%)', 'Second interval (%)'],
+      ['Fixed number of included variables', interval, interval]]),
+    table([['Group definition', '2023 (%)', '2024Q1-2026Q2 (%)'],
+      ['Atmospheric and environmental monitoring indicators', '14.10', '16.50'], ['Total', total, total]]),
+  ])
+  assert.doesNotMatch(layout, /table:h/)
+  assert.match(words.map(item => item.text).join(' '), /Total.*100\.00.*100\.00/)
+})
+
 test('a wide table stays where it was typed, between full columns, with its caption and note', async () => {
   const { words } = await compile([
     paragraph(`FIRST ${prose.repeat(12)}`),

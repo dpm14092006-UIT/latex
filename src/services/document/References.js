@@ -1,6 +1,6 @@
 // Labels, and what a cross-reference can point at. Shared by the draft, the LaTeX and Word output.
 import { foldSearchText } from '../editing/TextSearch.js'
-import { tableCaptionParts } from '../tables/TableCaptions.js'
+import { tableCaptionParts, tableReferenceNumber } from '../tables/TableCaptions.js'
 import { textIn } from './DocumentHeadings.js'
 
 export const REFERENCE_KINDS = { heading: 'heading', blockMath: 'equation', imageBlock: 'figure', table: 'table' }
@@ -26,7 +26,7 @@ export function figureCaptionParts(caption) {
 /** The number an author typed for a figure or a table; headings and formulas are counted instead. */
 export function referenceNumber(type, attrs) {
   if (type === 'imageBlock') return figureCaptionParts(attrs.caption).number
-  return type === 'table' ? tableCaptionParts(attrs).tableNumber : ''
+  return type === 'table' ? tableReferenceNumber(attrs) : ''
 }
 
 /** The words that name a target in a list or a tooltip; a formula is named by its LaTeX. */

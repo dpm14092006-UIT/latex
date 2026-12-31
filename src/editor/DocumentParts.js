@@ -4,7 +4,7 @@
 // of the others. The part holding the caret is the one shown, so whatever
 // moves the caret (search, outline, a click in the PDF) also opens its tab.
 import { Extension } from '@tiptap/core'
-import { Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state'
+import { AllSelection, NodeSelection, Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { isAppendixHeadingNode, isBibliographyHeadingNode } from '../services/latex/LatexNodeSerializer.js'
 
@@ -49,17 +49,26 @@ function positionOf(doc, index) {
   return position
 }
 
-function build(state, enabled, carets = {}) {
+// A node selection ends just after the selected block, possibly in another tab.
+const caretOf = selection => selection instanceof NodeSelection ? selection.$from : selection.$head
+
+function build(state, enabled, carets = {}, placeholder) {
   const { doc, selection } = state
   const parts = enabled ? documentParts(doc) : []
   if (parts.length < 2) return { enabled, parts, active: 'body', carets, decorations: DecorationSet.empty }
-  const index = selection.$head.index(0)
+  const caret = caretOf(selection)
+  const index = caret.index(0)
   const active = parts.find(part => index < part.to) || parts.at(-1)
   const hidden = []
   doc.forEach((node, offset, at) => {
     if (at < active.heading || at >= active.to) hidden.push(Decoration.node(offset, offset + node.nodeSize, { class: 'is-other-part' }))
   })
-  return { enabled, parts, active: active.id, carets: { ...carets, [active.id]: selection.head }, decorations: DecorationSet.create(doc, hidden) }
+  // Only discard the exact, untouched pair created by opening a new tab.
+  // Existing headings can carry labels and page breaks even with no body text.
+  const temporary = placeholder && active.to === active.heading + 2 &&
+    doc.child(active.heading) === placeholder.heading && doc.child(active.heading + 1) === placeholder.blank
+  return { enabled, parts, active: active.id, carets: { ...carets, [active.id]: caret.pos },
+    placeholder: temporary ? placeholder : undefined, decorations: DecorationSet.create(doc, hidden) }
 }
 
 export const partsState = state => partsKey.getState(state)
@@ -70,31 +79,28 @@ export function enableParts(editor, enabled) {
   editor.view.dispatch(editor.state.tr.setMeta(partsKey, { enabled }).setMeta('addToHistory', false))
 }
 
-const isEmptyPart = (doc, part) => {
-  if (doc.child(part.heading).textContent !== TITLES[part.id]) return false
-  for (let at = part.heading + 1; at < part.to; at += 1) if (doc.child(at).type.name !== 'paragraph' || doc.child(at).content.size) return false
-  return true
-}
-
-/** Opens a tab. The appendix and the references get their heading the first time; one left empty is removed again. */
+/** Opens a part and removes an untouched placeholder on leaving its tab. */
 export function openPart(editor, id, { newPage = false } = {}) {
   const { state } = editor
-  const { active, carets } = partsState(state)
+  const { active, carets, parts: current, placeholder } = partsState(state)
   if (id === active) { editor.view.focus(); return }
   const { nodes } = state.schema
   const tr = state.tr
-  const left = documentParts(state.doc).find(part => part.id === active)
-  if (left && active !== 'body' && isEmptyPart(state.doc, left)) tr.delete(positionOf(state.doc, left.from), positionOf(state.doc, left.to))
+  const left = current.find(part => part.id === active)
+  if (placeholder && left) tr.delete(positionOf(state.doc, left.from), positionOf(state.doc, left.to))
   let parts = documentParts(tr.doc)
   let part = parts.find(item => item.id === id)
   let caret = carets[id] === undefined ? null : tr.mapping.map(carets[id])
   if (!part || part.from === part.to) {
     const references = parts.find(item => item.id === 'references')
     const at = id === 'body' ? 0 : positionOf(tr.doc, id === 'appendix' && references ? references.from : tr.doc.childCount)
+    const heading = id === 'body' ? null : nodes.heading.create({ level: 1 }, state.schema.text(TITLES[id]))
+    const blank = nodes.paragraph.create()
+    if (heading) tr.setMeta(partsKey, { placeholder: { heading, blank } })
     tr.insert(at, [
       ...(newPage && at ? [nodes.pageBreak.create()] : []),
-      ...(id === 'body' ? [] : [nodes.heading.create({ level: 1 }, state.schema.text(TITLES[id]))]),
-      nodes.paragraph.create(),
+      ...(heading ? [heading] : []),
+      blank,
     ])
     parts = documentParts(tr.doc)
     part = parts.find(item => item.id === id)
@@ -103,7 +109,7 @@ export function openPart(editor, id, { newPage = false } = {}) {
   const start = positionOf(tr.doc, part.heading), end = positionOf(tr.doc, part.to)
   if (caret === null || caret <= start || caret >= end) {
     const first = id === 'body' || part.heading + 1 >= part.to ? start : positionOf(tr.doc, part.heading + 1)
-    tr.setSelection(Selection.near(tr.doc.resolve(first + 1)))
+    tr.setSelection(Selection.near(tr.doc.resolve(first)))
   } else tr.setSelection(Selection.near(tr.doc.resolve(caret)))
   editor.view.dispatch(tr.scrollIntoView())
   editor.view.focus()
@@ -123,6 +129,15 @@ const edgeKeys = {
   Delete: ['down', 'forward'], ArrowDown: ['down', 'down'], ArrowRight: ['down', 'right'],
 }
 
+function selectPart(doc, part) {
+  const first = positionOf(doc, part.heading + (part.id === 'body' ? 0 : 1))
+  const end = positionOf(doc, part.to)
+  if (first >= end) return null
+  const range = TextSelection.between(doc.resolve(first), doc.resolve(end))
+  // between() may find text outside an atom-only part.
+  return range.from < first || range.to > end ? Selection.near(doc.resolve(first)) : range
+}
+
 // The caret stays inside the open tab: hidden blocks are neither reached with
 // the arrows, joined with Backspace or Delete, nor taken in by "select all".
 function handleKeyDown(view, event) {
@@ -135,8 +150,8 @@ function handleKeyDown(view, event) {
   const select = selection => { view.dispatch(state.tr.setSelection(selection).scrollIntoView()); return true }
   if (mod && !event.altKey && !event.shiftKey) {
     if (event.key.toLowerCase() === 'a') {
-      const first = part.id === 'body' ? start : start + state.doc.child(part.heading).nodeSize
-      return first >= end || select(TextSelection.between(state.doc.resolve(first), state.doc.resolve(end)))
+      const range = selectPart(state.doc, part)
+      return range ? select(range) : true
     }
     if (event.key === 'Home') return select(Selection.near(state.doc.resolve(start), 1))
     if (event.key === 'End') return select(Selection.near(state.doc.resolve(end), -1))
@@ -168,10 +183,35 @@ export const DocumentParts = Extension.create({
         init: (_, state) => build(state, !readOnly()),
         apply(tr, previous, _oldState, state) {
           const meta = tr.getMeta(partsKey)
-          if (!tr.docChanged && !tr.selectionSet && !meta) return previous
+          if (!tr.docChanged && !meta) {
+            if (!tr.selectionSet || previous.parts.length < 2 || state.selection instanceof AllSelection) return previous
+            // A cursor move within one tab changes neither the ranges nor the
+            // decorations, even when thousands of blocks are hidden.
+            const caret = caretOf(state.selection)
+            const part = previous.parts.find(item => item.id === previous.active)
+            const index = caret.index(0)
+            if (index >= part.heading && index < part.to) {
+              return { ...previous, carets: { ...previous.carets, [part.id]: caret.pos } }
+            }
+          }
           const carets = tr.docChanged ? Object.fromEntries(Object.entries(previous.carets).map(([id, position]) => [id, tr.mapping.map(position)])) : previous.carets
-          return build(state, meta?.enabled ?? previous.enabled, carets)
+          return build(state, meta?.enabled ?? previous.enabled, carets, meta?.placeholder ?? previous.placeholder)
         },
+      },
+      // Menu commands and native range extensions bypass the key handler.
+      // Keep the editable range visible before a subsequent cut or delete.
+      appendTransaction(_transactions, before, state) {
+        const { doc, selection } = state
+        if (doc !== before.doc || selection.empty || selection === before.selection || !partsState(state).enabled) return null
+        const { parts, active } = partsState(before)
+        if (parts.length < 2) return null
+        const part = parts.find(item => item.id === active)
+        if (selection instanceof AllSelection) return state.tr.setSelection(selectPart(doc, part) ?? before.selection)
+        if (!(selection instanceof TextSelection)) return null
+        const anchor = selection.$anchor.index(0), head = selection.$head.index(0)
+        if (anchor < part.heading || anchor >= part.to || (head >= part.heading && head < part.to)) return null
+        const edge = head < part.heading ? part.heading : part.to
+        return state.tr.setSelection(TextSelection.between(selection.$anchor, doc.resolve(positionOf(doc, edge))))
       },
       props: { decorations: state => partsKey.getState(state).decorations, handleKeyDown },
     })]

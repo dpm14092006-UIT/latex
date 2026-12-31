@@ -29,6 +29,16 @@ const note = text => schema.node('footnote', { text })
 const doc = (...blocks) => schema.node('doc', null, blocks)
 const numbers = (document, options) => numberReferences(document, options).targets.map(target => target.number)
 
+test('two-column table references use the typed caption but never a preceding sentence', () => {
+  const table = schema.node('table', { label: 'tab:sales' }, p())
+  const target = (caption, twoColumn = true) => numberReferences(doc(p(caption), table), { twoColumn }).targets[0]
+  assert.equal(target('Table 2 shows these results.').number, '')
+  assert.equal(target('Bảng 2.3 trình bày số liệu.').number, '')
+  assert.equal(target('Table 2. Results', false).number, '')
+  assert.equal(target('Table 2. Results').number, '2')
+  assert.equal(target('Bảng A.3: Dữ liệu').name, 'Dữ liệu')
+})
+
 test('targets get the number LaTeX prints for \\ref', () => {
   const document = doc(h('1 Mở đầu'), h('1.1 Phạm vi', 2), eq('a=b', 'eq:a'), eq('c=d'), schema.node('blockquote', null, [eq('e=f', 'eq:e')]), h('2 Kết quả'), h('Tài liệu tham khảo'),
     schema.node('imageBlock', { caption: 'Figure 4. Sơ đồ' }), schema.node('table', { tableNumber: 'II', caption: 'Số liệu' }, p()))

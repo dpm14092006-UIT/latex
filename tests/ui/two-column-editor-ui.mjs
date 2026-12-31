@@ -16,7 +16,7 @@ const wide = table([['Window', 'Model', 'RMSE', 'MAE', 'MAPE', 'R2 OOS', 'Rank',
 const body = Array.from({ length: 60 }, (_, index) => index % 12 === 0 ? [heading(`Section ${index / 12 + 1}`), paragraph(text(index, 60))]
   : index % 12 === 4 ? [paragraph(`Table ${index}. Narrow`), narrow]
     : index % 12 === 8 ? [paragraph(`Table ${index}. Wide`), wide, paragraph('Note. Values are rounded.')]
-      : index % 12 === 10 ? [{ type: 'blockMath', attrs: { latex: '\\int_0^1 f(x)\\,dx' } }]
+      : index % 12 === 10 ? [{ type: 'blockMath', attrs: { latex: index === 10 ? 'a+'.repeat(15) + 'z\\tag{5}' : '\\int_0^1 f(x)\\,dx' } }]
         : [paragraph(text(index, 40 + (index * 37) % 140))]).flat()
 const makeTask = (title, content, template) => ({ ...createTask(title, { type: 'doc', content }), activeDocumentTemplateId: template })
 const ieee = makeTask('IEEE', body, 'ieee-conference')
@@ -37,6 +37,11 @@ try {
       localStorage.setItem('latex-workspace-v1', JSON.stringify(value))
       localStorage.setItem('latex-pdf-batch-mode', 'manual')
     }, { version: 1, projects: [{ ...project, activeTaskId }], activeProjectId: project.id, mode: 'write' })
+    // Exercise an initial column pass with fallback glyphs, before KaTeX arrives.
+    if (activeTaskId === ieee.id) await page.route('**/KaTeX*.woff2*', async route => {
+      await new Promise(resolve => setTimeout(resolve, 400))
+      await route.continue()
+    })
     await page.goto(server.resolvedUrls.local[0])
     await page.waitForSelector('.part-tabs')
     await page.waitForTimeout(1800)
@@ -52,6 +57,11 @@ try {
 
   const page = await open(ieee.id)
   const checkPages = async label => {
+    const formulas = await page.locator('.tiptap [data-type="block-math"]').evaluateAll(nodes =>
+      nodes.map(node => ({ overflow: node.scrollWidth - node.clientWidth, size: node.style.fontSize })))
+    assert.equal(formulas.length, 5)
+    assert.ok(formulas[0].size && formulas[0].overflow === 0, `${label}: a long equation and its explicit tag fit the column`)
+    assert.equal(formulas[1].size, '', `${label}: short equations keep their natural size`)
     const layout = await page.evaluate(() => {
       const paper = document.querySelector('.studio-paper'), root = document.querySelector('.tiptap')
       const zoom = parseFloat(paper.style.zoom) || 1, origin = paper.getBoundingClientRect(), left = root.getBoundingClientRect().left

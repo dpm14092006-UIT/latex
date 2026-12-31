@@ -13,7 +13,7 @@ import { normalizeBibliographyMathNodes } from './DocumentMathNormalizer.js'
 import { incrementalLatex } from './IncrementalLatex.js'
 import { fitMathDefinition } from './DisplayMath.js'
 import { storedFilesRevision } from '../workspace/StoredFiles.js'
-import { tableCaptionParts, tableCaptionText } from '../tables/TableCaptions.js'
+import { typedTableCaption } from '../tables/TableCaptions.js'
 import { typedTableNote } from '../tables/TableNotes.js'
 import { wideTableDefinition } from './WideTables.js'
 import { attachTableText, twoColumnFloatSettings } from './LatexTables.js'
@@ -244,14 +244,14 @@ function serializeLatex(doc, title, templateSource, documentSettings, cache) {
     const previous = blocks[index - 1]
     const next = blocks[index + 1]
     if (node.type !== 'table' || !pieces[index].trim()) return
-    const number = previous?.type === 'paragraph' && !attachedBlocks.has(index - 1) && !tableCaptionText(node.attrs) && pieces[index - 1].trim()
-      ? tableCaptionParts({ caption: textIn(previous) }).tableNumber : ''
+    const number = previous?.type === 'paragraph' && !attachedBlocks.has(index - 1) && pieces[index - 1].trim()
+      ? typedTableCaption(node.attrs, textIn(previous))?.tableNumber : ''
     const hasNote = next?.type === 'paragraph' && !String(node.attrs?.note || '').trim() && typedTableNote.test(textIn(next)) && pieces[index + 1].trim()
     if (!number && !hasNote) return
     const parts = attachTableText(pieces[index], { number, caption: number ? pieces[index - 1] : '', note: hasNote ? pieces[index + 1] : '' })
     if (!parts) return
     pieces[index] = parts[1]
-    if (number) { pieces[index - 1] = parts[0]; attachedBlocks.add(index) }
+    if (number && parts[0] !== pieces[index - 1]) { pieces[index - 1] = parts[0]; attachedBlocks.add(index) }
     if (hasNote) { pieces[index + 1] = parts[2]; attachedBlocks.add(index + 1) }
   })
   const sourceInfo = cache ? pieces.map((piece, index) => cache.sourceInfo(blocks[index], piece)) : null

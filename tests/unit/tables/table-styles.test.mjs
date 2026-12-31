@@ -232,6 +232,17 @@ test('legacy captions split into manual numbers and English Table captions in ev
   assert.doesNotMatch(blank, /\\caption|\\tablename|\\thetable/)
 })
 
+test('a number typed in the title is usable by references without rewriting the title', () => {
+  for (const [caption, tableNumber, number] of [
+    ['Table 6. Forecast', '', '6'], ['Bảng 7: Số liệu', '', '7'],
+    ['Table 2 shows results', '', '??'], ['Table 2. Results', 'A', 'A'],
+  ]) {
+    const source = tableLatexPreview(simple({ caption, tableNumber }))
+    assert.ok(source.includes('\\vietlatextablelabel{' + number + '}{tab:table-1}'))
+    assert.equal(source.split(caption).length, 2)
+  }
+})
+
 test('Table No. is independent of the title and survives Word roundtrip', async () => {
   for (const tableNumber of ['5.2.2', '???', 'S1', '']) {
     const attrs = { tableNumber, caption: 'Forecast comparison', label: 'tab:manual' }
@@ -332,6 +343,11 @@ test('two-column tables take a typed caption, its number and a typed note, and n
   const windows = rows => table({}, [['Specification', 'Long window', 'Short window'].map(value => cell('tableHeader', value)),
     ...Array.from({ length: rows }, () => ['Out-of-sample forecasts', '2013Q1–2026Q3', '2019Q4–2026Q3'].map(value => cell('tableCell', value)))])
   const latexOf = (...content) => toLatex({ type: 'doc', content }, 'T', template)
+  for (const sentence of ['Table 2 shows earlier results.', 'Bảng 1.2 trình bày kết quả.']) {
+    const prose = latexOf(paragraph(sentence), windows(4))
+    assert.equal(prose.sourceBlocks.length, 2)
+    assert.ok(prose.latex.includes('\\vietlatextablelabel{??}'))
+  }
 
   const { latex, blockLines, sourceBlocks } = latexOf(paragraph('Table 3. Windows', 'left'), windows(4), paragraph('Note. Rounded.'), paragraph('Note that this is text.'))
   assert.match(latex, /\\begin\{table\}\[!htp\]\n\\begin\{minipage\}\{\\linewidth\}\n\\centering\n\\vietlatextablelabel\{3\}\{tab:table-1\}\n[^\n]*\n\\begingroup\\small Table 3\. Windows\\par\\endgroup/)
@@ -345,10 +361,13 @@ test('two-column tables take a typed caption, its number and a typed note, and n
 
   assert.match(latexOf(windows(30)).latex, /\\begin\{table\}/, 'a table that fits one page does not leave the columns')
   const long = latexOf(paragraph('Table 9. Long'), windows(75), paragraph('Nguồn: khảo sát')).latex
-  assert.match(long, /\\onecolumn\n[\s\S]*\\noalign\{\\vietlatextablelabel\{9\}\{tab:table-1\}\}\n\\caption\*\{Table 9\. Long\} \\\\/)
+  assert.match(long, /\\onecolumn\n[\s\S]*\\noalign\{\\vietlatextablelabel\{9\}\{tab:table-1\}\}\n\\caption\*\{\\begingroup Table 9\. Long\\endgroup\} \\\\/)
   assert.match(long, /\\end\{longtable\}[\s\S]*Nguồn: khảo sát\\par\}\n\\endgroup\n\\twocolumn/)
   const footnoted = { type: 'paragraph', content: [{ type: 'text', text: 'Table 9. Long' }, { type: 'footnote', attrs: { text: 'Kept' } }] }
-  assert.match(latexOf(footnoted, windows(75)).latex, /Table 9\. Long\\footnote\{Kept\}\n\n\\onecolumn/)
+  const { latex: withFootnote, sourceBlocks: groups } = latexOf(footnoted, windows(75), paragraph('Note. Rounded.'))
+  assert.deepEqual(groups.map(block => block.nodes.length), [1, 2])
+  assert.match(withFootnote, /Table 9\. Long\\footnote\{Kept\}\n\n\\onecolumn/)
+  assert.match(withFootnote, /\\vietlatextablelabel\{9\}[\s\S]*\\end\{longtable\}[\s\S]*Note\. Rounded\.\\par\}/)
   assert.doesNotMatch(latexOf(paragraph('Text')).latex, /\\raggedbottom/)
 })
 

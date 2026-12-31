@@ -1,5 +1,14 @@
 # Kế hoạch triển khai toàn diện
 
+## Rà soát lại 0.11.5 và vá 0.11.6 (31/12/2026)
+
+- **Bảo toàn nội dung khi chuyển thẻ.** Giữ tiêu đề trống có sẵn, nhãn và ngắt trang. Chỉ dọn phần tạm chưa sửa do thao tác mở thẻ tạo ra. Giới hạn vùng chọn trong phần đang hiện. Với thẻ toàn khối phi văn bản, thao tác chọn tất cả vẫn có thể chỉ chọn khối đầu.
+- **Đổi vị trí con trỏ.** Dùng lại vùng ẩn trong cùng thẻ. Đo 200 lần đổi vùng chọn trong trạng thái ProseMirror 10.000 khối, sau một lượt làm nóng. Ba lượt trước 12.189,1 / 11.676,4 / 12.420,4 ms, sau 1,8 / 2,6 / 0,8 ms. Phép đo loại trừ DOM và thao tác gõ làm đổi tài liệu.
+- **Công thức hai cột.** Đo lại khi phông tải xong. Công thức (5) từng rộng 443 px khi đánh số tay và 444 px khi tự đánh số, nay cả hai vừa cột 391 px. Kiểm tra cửa sổ 1440 → 900 → 1440 px. Công thức quá dài sau khi thu đến 50% vẫn cuộn ngang.
+- **Bảng và mã nguồn.** Tính cả chữ đậm, toán tử và khoảng cách trong ô. Tách tên bảng gõ riêng khỏi tên tích hợp khi đọc lại bảng dài mới xuất. Mã cũ đã mất dấu phân biệt có thể không khôi phục đúng kiểu chữ gốc. Giữ chú thích chân trang ngoài bảng dài và liên kết số bảng. Phân biệt tên bảng với câu văn dẫn bảng.
+- **Đối chiếu bản sao bài IEEE.** XeLaTeX hai lượt, cảnh báo tràn ngang từ 7 xuống 0 và nhãn bảng chưa xác định từ 6 xuống 0. Giữ dãy số tác giả đã nhập, thiếu số 5. Vẫn có cảnh báo thay phông.
+- **Kiểm tra tại máy.** Kiến trúc và ESLint đạt. Unit 666 đạt, 3 bỏ qua. Hiệu năng 15/15, tích hợp 47/47 và 5 kịch bản UI đạt. Kiểm tra riêng 35/35 ca bảng và tham chiếu sau khi sửa chú thích chân trang.
+
 ## Bảng tại chỗ, khung soạn hai cột, thẻ Phụ lục và Tài liệu tham khảo trong 0.11.5 (31/12/2026)
 
 - **Tự khớp cột:** với mẫu hai cột, `fitTwoColumnTable` thử giữ cỡ chữ, rồi 8 pt, rồi xuống dòng trong ô. Bảng chỉ trải hai cột khi cả ba cách không vừa 252 pt. Bảng đặt “Không xuống dòng trong ô” giữ nguyên dòng.

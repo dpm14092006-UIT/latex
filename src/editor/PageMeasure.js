@@ -1,4 +1,4 @@
-import { columnBlocks, layoutColumns, measureFormulas } from './ColumnLayout.js'
+import { columnBlocks, layoutColumns } from './ColumnLayout.js'
 import { changedBlocks, layoutPages } from './PageLayout.js'
 import { hasPageSpacer, pageSpacers, setPageSpacers } from './PageSpacers.js'
 
@@ -91,8 +91,7 @@ export class PageMeasure {
   runColumns(paper, full) {
     const { view } = this
     if (full) this.lost = []
-    measureFormulas(view)
-    const blocks = columnBlocks(view.state.doc)
+    const blocks = columnBlocks(view)
     // Tables get their width before anything is measured; old page ends collapse while measuring.
     const drawn = pageSpacers(view.state)
     // Page ends stay drawn while typing; a replaced table or formula has lost its looks and needs them again.

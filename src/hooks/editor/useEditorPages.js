@@ -110,13 +110,16 @@ export function useEditorPages({ editor, documentId, title, settings, twoColumn 
     resizeObserver.observe(view.dom)
     const onWindowResize = () => schedulePagination()
     window.addEventListener('resize', onWindowResize)
-    // KaTeX and web fonts change block heights after the first layout.
-    document.fonts?.ready.then(() => schedulePagination())
+    // KaTeX can load after the initial fonts.ready, changing only a formula's
+    // scroll width. ResizeObserver cannot see that change.
+    const onFontsLoaded = () => schedulePagination()
+    document.fonts?.addEventListener('loadingdone', onFontsLoaded)
     schedulePagination()
 
     return () => {
       editor.off('update', scheduleAfterEdit)
       resizeObserver.disconnect()
+      document.fonts?.removeEventListener('loadingdone', onFontsLoaded)
       window.removeEventListener('resize', onWindowResize)
       window.clearTimeout(paginationTimer)
       paginationTimer = -1

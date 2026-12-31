@@ -128,12 +128,17 @@ function readableTables(source) {
   let text = source.replace(/\\begin\{longtable\}[\s\S]*?\\end\{longtable\}/gu, table => {
     const label = /\\noalign\{\\vietlatextablelabel\{(?:[^{}]|\{\})*\}\{([^{}]*)\}\}\n?/u.exec(table)
     if (!label) return table
-    let caption = ''
-    let body = replaceCommand(table.replace(label[0], ''), '\\caption*', 1, value => { caption = value; return '' })
+    let caption = '', typedCaption = ''
+    let body = replaceCommand(table.replace(label[0], ''), '\\caption*', 1, value => {
+      const typed = /^\\begingroup ([\s\S]*)\\endgroup$/u.exec(value)
+      if (typed) typedCaption = '\n\n' + typed[1] + '\n\n'
+      else caption = value
+      return ''
+    })
     body = body.replace(/\\endfirsthead[\s\S]*?\\endhead/u, '\\endhead').replace(/\\endhead[\s\S]*?\\endlastfoot/u, '\\endhead')
       .replace(/^[ \t]*\\\\[ \t]*\n/gmu, '')
     const columns = groupsAfter(body, '\\begin{longtable}'.length, 1)
-    return columns ? `${body.slice(0, columns.end)}\n\\caption{${caption}}\\label{${label[1]}} \\\\${body.slice(columns.end)}` : table
+    return columns ? typedCaption + `${body.slice(0, columns.end)}\n\\caption{${caption}}\\label{${label[1]}} \\\\${body.slice(columns.end)}` : table
   })
   text = text.replace(/\\nopagebreak\n\\par\\vspace\{3pt\}\n\{\\footnotesize\\setlength\{\\parindent\}\{0pt\}([\s\S]*?)\\par\}\n\\vspace\{\\LTpost\}/gu, (_match, note) => noteBlock(note))
   // Versions 0.11.2 and 0.11.3 wrote tables in place; sources saved then keep that form.

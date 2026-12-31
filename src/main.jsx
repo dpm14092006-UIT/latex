@@ -409,7 +409,7 @@ function App({ initialWorkspace }) {
   const ieee = effectiveLatex.slice(0, 2000).includes('IEEEtran')
   const twoColumn = isTwoColumn(effectiveLatex.slice(0, 2000))
   const { props: referenceProps, dialog: referenceTool, open: openReferenceTool, close: closeReferenceTool } = useReferenceTools({
-    editor, summaryModeRef, chaptered: isChaptered(activeDocumentTemplate?.source || ''), numberedEquations: settings.numberedEquations, automaticHeadings: settings.automaticHeadings, ieee,
+    editor, summaryModeRef, chaptered: isChaptered(activeDocumentTemplate?.source || ''), numberedEquations: settings.numberedEquations, automaticHeadings: settings.automaticHeadings, ieee, twoColumn,
     tasks: activeProject.tasks, activeTaskId: activeTask.id, focusEditorAfterDialogRef,
   })
   const numberedOutline = useMemo(() => {
